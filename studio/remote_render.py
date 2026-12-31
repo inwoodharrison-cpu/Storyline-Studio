@@ -94,11 +94,14 @@ class Queue:
         @app.get("/api/worker/job")
         def next_job(providers: str = ""):
             self.heartbeat([p for p in providers.split(",") if p in PROVIDERS])
-            specs = self.pending()
-            if not specs:
+            from studio import production
+            for spec in self.pending():
+                episode = self.store.get_episode(spec["episode_id"])
+                if not production.parked(episode):
+                    break
+                self._done(spec, "failed", "Skipped: an old pre-written script. The agents write their own now.")
+            else:
                 return {"job": None}
-            spec = specs[0]
-            episode = self.store.get_episode(spec["episode_id"])
             cast = character_library.cast_for(self.store, spec["episode_id"])
             story = build_story(episode, cast, spec["style_profile"])
             return {"job": {**spec, "story": kit.dress(self.store, story, spec["episode_id"])}}
