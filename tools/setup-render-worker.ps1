@@ -56,6 +56,13 @@ foreach ($hdri in @(@('indoor','studio_small_09'), @('outdoor','kloofendal_48d_p
   $target = "$root\assets\polyhaven\$($hdri[0]).hdr"
   if (-not (Test-Path $target)) { Invoke-WebRequest "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/$($hdri[1])_1k.hdr" -OutFile $target }
 }
+New-Item -ItemType Directory -Force "$root\assets\polyhaven\tex" | Out-Null
+foreach ($set in @(@('floor','concrete_floor_worn_001'), @('brick','red_brick_03'), @('plate','metal_plate'), @('wood','wood_table_001'))) {
+  foreach ($map in @('diff','rough','nor_gl')) {
+    $target = "$root\assets\polyhaven\tex\$($set[0])_$map.jpg"
+    if (-not (Test-Path $target)) { Invoke-WebRequest "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/$($set[1])/$($set[1])_$($map)_1k.jpg" -OutFile $target }
+  }
+}
 if (-not (Get-Command ollama -ErrorAction SilentlyContinue)) { Write-Host "Ollama was not found. Videos still render; Jarvis free-form changes need Ollama from ollama.com" }
 elseif (-not ((ollama list) -match '\d+(\.\d+)?\s*[GM]B')) { Write-Host "Ollama has no local model. Run:  ollama pull llama3.1:8b" }
 $secure = Read-Host "Paste your site password (Railway, Variables, STUDIO_PASSWORD)" -AsSecureString

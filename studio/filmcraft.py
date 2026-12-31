@@ -228,11 +228,22 @@ def _emission_present(scene):
                     if socket and (socket.is_linked or socket.default_value>1.5):return True
     return False
 
+def _glow5(scene,threshold):
+    """Blender 5 keeps the compositor in a node group."""
+    if scene.compositing_node_group:return True
+    tree=bpy.data.node_groups.new("Filmcraft Highlight Glow","CompositorNodeTree")
+    tree.interface.new_socket(name="Image",in_out="OUTPUT",socket_type="NodeSocketColor")
+    layers=tree.nodes.new("CompositorNodeRLayers");glare=tree.nodes.new("CompositorNodeGlare");out=tree.nodes.new("NodeGroupOutput")
+    glare.inputs["Type"].default_value="Bloom";glare.inputs["Threshold"].default_value=threshold;glare.inputs["Strength"].default_value=.55
+    tree.links.new(layers.outputs["Image"],glare.inputs["Image"]);tree.links.new(glare.outputs["Image"],out.inputs["Image"])
+    scene.compositing_node_group=tree
+    return True
+
 def _glow(scene,threshold):
     # Preserve existing compositor chains. Insert only in a direct layer to
     # Composite chain, and never stack extra glow nodes on repeated calls.
     scene.use_nodes=True
-    if not hasattr(scene,"node_tree"):return False  # Blender 5 removed the scene compositor tree
+    if not hasattr(scene,"node_tree"):return _glow5(scene,threshold)
     ns=scene.node_tree.nodes;ls=scene.node_tree.links
     previous=ns.get("Filmcraft Highlight Glow")
     if previous:

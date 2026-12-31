@@ -273,6 +273,7 @@ def pose_frame(shot,i,*,record_keys=False):
     cam.location=(cx+.09*ease,-distance,cz);cam.rotation_euler=(target-cam.location).to_track_quat("-Z","Y").to_euler();cam.data.lens=lens
     cam.data.dof.use_dof=scene.render.engine!="BLENDER_WORKBENCH";cam.data.dof.focus_distance=(target-cam.location).length;cam.data.dof.aperture_fstop=7.1
     if record_keys:cam.keyframe_insert(data_path="location",frame=i+1);cam.keyframe_insert(data_path="rotation_euler",frame=i+1)
+    if shot.get("graphics_update"):shot["graphics_update"](i)
     bpy.context.view_layer.update();return shot
 def render(job):
     w,h=job["width"],job["height"];fps=job["sample_fps"];scenes=job["scenes"]

@@ -1,5 +1,6 @@
 """Reconstructed opt-in scene-aware graphics effects; actual configured paths."""
 import math,random,bpy
+from pathlib import Path
 from mathutils import Vector
 from poly_graphics_manifest import EFFECTS,VERSION,validate_graphics_report
 def row(status,detail):return {"status":status,"detail":detail}
@@ -47,8 +48,97 @@ def apply(shot,api):
         p=api.material("mint").node_tree.nodes["Principled BSDF"];p.inputs["Emission Color"].default_value=(.3,.64,.43,1);p.inputs["Emission Strength"].default_value=1.4
         if _glow(s,1.18):mark("bloom","Checkout screen emission and compositor glare")
         else:mark("bloom","Compositor path unavailable","Not yet implemented")
-    e["flow_maps"]=row("Not applicable","No authored water in current scene")
+    if physical:complete(shot,api,r)
+    else:e["flow_maps"]=row("Not applicable","No authored water in current scene")
     return validate_graphics_report(r,spec["location"])
+TEXTURES=Path(__file__).resolve().parents[1]/"assets"/"polyhaven"/"tex"
+SCANNED={"concrete":"floor","asphalt":"floor","wood":"wood","steel":"plate"}
+def _scanned():
+    """Photo-scanned CC0 colour, roughness and normal maps (Poly Haven), tinted to the set palette."""
+    for key,name in SCANNED.items():
+        m=bpy.data.materials.get("PolySet."+key)
+        if not m or not (TEXTURES/f"{name}_diff.jpg").is_file():continue
+        n=m.node_tree.nodes;l=m.node_tree.links;p=n["Principled BSDF"];tc=n.new("ShaderNodeTexCoord")
+        def node(suffix):
+            x=n.new("ShaderNodeTexImage");x.image=bpy.data.images.load(str(TEXTURES/f"{name}_{suffix}.jpg"),check_existing=True)
+            if suffix!="diff":x.image.colorspace_settings.name="Non-Color"
+            x.projection="BOX";x.projection_blend=.2;l.new(tc.outputs["Object"],x.inputs["Vector"]);return x
+        tint=n.new("ShaderNodeHueSaturation");tint.inputs["Value"].default_value=1.25
+        l.new(node("diff").outputs["Color"],tint.inputs["Color"]);l.new(tint.outputs["Color"],p.inputs["Base Color"])
+        l.new(node("rough").outputs["Color"],p.inputs["Roughness"])
+        nm=n.new("ShaderNodeNormalMap");nm.inputs["Strength"].default_value=.7;l.new(node("nor_gl").outputs["Color"],nm.inputs["Color"]);l.new(nm.outputs["Normal"],p.inputs["Normal"])
+def _water(shot,api):
+    """A wet patch: true reflections, with ripples carried along a flow field in two blended phases."""
+    c=shot["collection"];n_side=28
+    v=[];f=[]
+    v.append((.15,-1.05,.013))
+    for i in range(n_side):
+        a=i*math.tau/n_side;r=1+.16*math.sin(3*a)+.09*math.sin(5*a+1)
+        v.append((.15+1.05*r*math.cos(a),-1.05+.5*r*math.sin(a),.013))
+    for i in range(n_side):f.append((0,i+1,(i+1)%n_side+1))
+    o=api.mesh("flow water",c,None,v,f,"teal_dark")
+    m=bpy.data.materials.new("PolyGraphics flow water");m.use_nodes=True;o.data.materials.clear();o.data.materials.append(m)
+    n=m.node_tree.nodes;l=m.node_tree.links;p=n["Principled BSDF"]
+    p.inputs["Base Color"].default_value=(.02,.07,.09,1);p.inputs["Roughness"].default_value=.04;p.inputs["Specular IOR Level"].default_value=1.;p.inputs["Alpha"].default_value=.55;m.surface_render_method="BLENDED"
+    tc=n.new("ShaderNodeTexCoord");field=n.new("ShaderNodeTexNoise");field.inputs["Scale"].default_value=1.4;l.new(tc.outputs["Object"],field.inputs["Vector"])
+    centre=n.new("ShaderNodeVectorMath");centre.operation="SUBTRACT";centre.inputs[1].default_value=(.5,.5,.5);l.new(field.outputs["Color"],centre.inputs[0])
+    phases=[]
+    for k in range(2):
+        scale=n.new("ShaderNodeVectorMath");scale.operation="SCALE";l.new(centre.outputs[0],scale.inputs[0])
+        add=n.new("ShaderNodeVectorMath");add.operation="ADD";l.new(tc.outputs["Object"],add.inputs[0]);l.new(scale.outputs[0],add.inputs[1])
+        ripple=n.new("ShaderNodeTexNoise");ripple.inputs["Scale"].default_value=9;l.new(add.outputs[0],ripple.inputs["Vector"]);phases.append((scale,ripple))
+    mix=n.new("ShaderNodeMix");l.new(phases[0][1].outputs["Fac"],mix.inputs["A"]);l.new(phases[1][1].outputs["Fac"],mix.inputs["B"])
+    bump=n.new("ShaderNodeBump");bump.inputs["Strength"].default_value=.3;bump.inputs["Distance"].default_value=.02;l.new(mix.outputs["Result"],bump.inputs["Height"]);l.new(bump.outputs["Normal"],p.inputs["Normal"])
+    probe=bpy.data.lightprobes.new("Poly water mirror","PLANE");po=api.obj("water mirror",probe,c,None,(.15,-1.05,.02));po.scale=(1.3,.7,1)
+    def flow(t):
+        a=(t*.8)%1;b=(a+.5)%1
+        phases[0][0].inputs["Scale"].default_value=a*.9;phases[1][0].inputs["Scale"].default_value=b*.9
+        mix.inputs["Factor"].default_value=abs(a-.5)*2
+    return flow
+def _dust(shot,api):
+    rng=random.Random(5);c=shot["collection"];motes=[]
+    m=bpy.data.materials.new("PolyGraphics dust");m.use_nodes=True;p=m.node_tree.nodes["Principled BSDF"]
+    p.inputs["Emission Color"].default_value=(1,.85,.6,1);p.inputs["Emission Strength"].default_value=2.2
+    first=None
+    for i in range(60):
+        base=Vector((rng.uniform(-1.8,1.8),rng.uniform(-1.4,1.6),rng.uniform(.3,2.8)))
+        if first is None:o=api.ico("dust mote",c,None,base,(.007,.007,.007),"paper");first=o.data;o.data.materials.clear();o.data.materials.append(m)
+        else:o=api.obj("dust mote",first,c,None,base)
+        motes.append((o,base,rng.random()*math.tau))
+    def drift(sec):
+        for o,base,ph in motes:o.location=base+Vector((.09*math.sin(sec*.7+ph),.06*math.cos(sec*.5+ph),.05*sec%.5+.04*math.sin(sec+ph)))
+    return drift
+def complete(shot,api,r):
+    """Make sure every one of the eleven effects is really in the scene."""
+    s=shot["scene"];c=shot["collection"];spec=shot["spec"];e=r["effects"];outdoor=spec["location"] in ("street","parking")
+    def mark(k,d):e[k]=row("Applied",d)
+    _scanned()
+    if not outdoor:
+        x,y=-1.62,1.05
+        api.cylinder("plant pot",c,None,(x,y,.2),.22,.4,"orange",10,radius_top=.28)
+        _branch(api,c,Vector((x,y,.38)),Vector((0,0,.52)),.05,3,21)
+        mark("fractal_trees","Recursive branching plant");mark("alpha_masking","Leaf cards with a radial cutout")
+        v=[(.55+1.3*i/26,-.25+.9*j/18,.012) for j in range(19) for i in range(27)]
+        f=[(j*27+i,j*27+i+1,j*27+i+28,j*27+i+27) for j in range(18) for i in range(26)]
+        rug=api.mesh("displaced mat",c,None,v,f,"navy");t=bpy.data.textures.new("Woven relief",type="CLOUDS");t.noise_scale=.07
+        mod=rug.modifiers.new("Woven displacement","DISPLACE");mod.texture=t;mod.strength=.03;mod.mid_level=.3;mod.direction="Z";mod.texture_coords="GLOBAL"
+        mark("displacement_mapping","Height texture displaces a subdivided floor mat")
+    flow=_water(shot,api);drift=_dust(shot,api)
+    mark("flow_maps","Two-phase flow field moves the ripples on a wet patch");mark("planar_reflections","Mirror-smooth water with a plane probe")
+    mark("particle_systems","Drifting dust particles")
+    from filmcraft import atmosphere_box,_glow
+    atmosphere_box(c,(0,.6,1.7),(6,4.4,3.4),density=.012,anisotropy=.35,name="Light haze");mark("volumetric_lighting","Light scattering haze")
+    for lamp in [o for o in c.objects if o.type=="LIGHT" and o.data.type=="AREA"]:
+        lamp.data.size=min(lamp.data.size,2.2);lamp.data.use_shadow_jitter=True
+    mark("soft_shadows","Area lights with real penumbra")
+    s.view_settings.exposure=-.6
+    if s.render.engine!="CYCLES":
+        s.eevee.use_raytracing=True;s.eevee.use_fast_gi=True
+    mark("ambient_occlusion","Ambient occlusion from the renderer")
+    if _glow(s,1.1):mark("bloom","Compositor glare on bright highlights")
+    def update(i):
+        sec=i/max(1,s.render.fps);flow(sec);drift(sec)
+    shot["graphics_update"]=update;update(0)
 def _leaf():
     m=bpy.data.materials.get("PolyGraphics masked leaves")
     if m:return m

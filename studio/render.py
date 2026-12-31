@@ -348,7 +348,7 @@ def render_episode(storyboard,out_dir,preview=True,*,resolution=None,sample_fps=
         visual_recipe={"width":w,"height":h,"sample_fps":fps,"scenes":[{k:r[k] for k in ("scene_type","props","location","action","character","frames","shot")} for r in scenes],
                        "source_sha256":hashlib.sha256(script.read_bytes()+script.with_name("filmcraft.py").read_bytes()+script.with_name("render_techniques.py").read_bytes()).hexdigest(),
                        "filmcraft":os.getenv("STORYLINE_FILMCRAFT","0" if preview else "1"),
-                       "engine":os.getenv("STORYLINE_RENDER_ENGINE","EEVEE"),"hdri":sorted(p.name for p in (Path(__file__).resolve().parents[1]/"assets"/"polyhaven").glob("*.hdr")),"samples":os.getenv("STORYLINE_RENDER_SAMPLES","default")}
+                       "engine":os.getenv("STORYLINE_RENDER_ENGINE","EEVEE"),"hdri":sorted(p.name for p in (Path(__file__).resolve().parents[1]/"assets"/"polyhaven").glob("*.hdr"))+sorted(p.name for p in (Path(__file__).resolve().parents[1]/"assets"/"polyhaven"/"tex").glob("*.jpg")),"samples":os.getenv("STORYLINE_RENDER_SAMPLES","default")}
         if any(r["character"]=="dex" for r in scenes):
             native=Path(__file__).resolve().parents[1]/"assets"/"new-cast"/"Dex_character.blend"
             if not native.is_file():
