@@ -220,7 +220,7 @@ def _sensible(reply):
 
 def follows(generate, lines):
     """A second, stricter read of the finished script. Returns what is wrong, or ""."""
-    reply = generate("Read this script as someone hearing it once who knows nothing about it.\n"
+    reply = generate(BRIEF + "\nYou are the reviewer. Read this script as someone hearing it once who knows nothing about it.\n"
                      + "\n".join(f"{i}. {x}" for i, x in enumerate(lines, 1))
                      + "\nDoes every line clearly happen because of the one before, about the same problem? "
                        "Could you explain the story to a friend? Be harsh. "
@@ -232,7 +232,7 @@ def follows(generate, lines):
 
 def judge(generate, idea):
     """The local model marks it as a tired viewer would. Lowest score counts most."""
-    reply = generate("You are scrolling your phone, bored and hard to impress. Score this video idea from 1 to 10.\n"
+    reply = generate(BRIEF + "\nYou are the reviewer. You are scrolling your phone, bored and hard to impress. Score this video idea from 1 to 10.\n"
                      f"Idea: {idea}\nReply with JSON only: "
                      '{"makes_sense": n, "relatable": n, "surprising": n, "easy_to_picture": n, "would_send_to_a_friend": n}')
     if not _sensible(reply):
@@ -253,7 +253,7 @@ def best_idea(generate, used=(), minimum=6.5, rng=None, learned=""):
 def write(generate, premise, tries=4, learned=""):
     """A six-beat script for the premise that passes every check, with camera and prop choices."""
     # Think it through as the person first; the script is then written from those thoughts.
-    thoughts = generate(f"{HUMAN}\nThis is happening to you: {premise}\nWhat actually goes through your head, moment by moment? "
+    thoughts = generate(f"{BRIEF}\n{HUMAN}\nThis is happening to you: {premise}\nWhat actually goes through your head, moment by moment? "
                         'Reply with JSON only: {"thoughts": [str, str, str, str, str, str]}').get("thoughts")
     thoughts = " / ".join(str(t) for t in thoughts[:8])[:900] if isinstance(thoughts, list) else ""
     feedback = ""
