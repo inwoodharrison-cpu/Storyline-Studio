@@ -237,6 +237,6 @@ def own_idea(store, idea):
 def retry(store, episode_id):
     store.get_episode(episode_id)
     with store.connect(True) as c:
-        n = c.execute("UPDATE render_job_attempts SET status='retried' WHERE episode_id=? AND status='failed'", (episode_id,)).rowcount
+        n = c.execute("UPDATE render_job_attempts SET status='interrupted' WHERE episode_id=? AND status='failed'", (episode_id,)).rowcount
         store._event(c, "renderer", "retry_requested", "complete", "You asked for another try.", episode_id)
     return {"cleared": n}

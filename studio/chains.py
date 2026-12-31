@@ -3,6 +3,7 @@
 Studied from the owner's reference: every line there is a physical thing you can see, held together by one
 clear cause. A plan fixes what happens and what is on screen for all six lines; the writer finds the words.
 """
+import hashlib
 import random
 import re
 
@@ -89,6 +90,105 @@ WORLDS = {
                                ("crowd", "DAY, then HOW MANY PEOPLE in the QUEUE, all with theirs", "queue|people"),
                                ("hold", "PAY it. {again}", "pay|paid"))},
 }
+# Other ways the same kind of story can go. Which one a video gets depends on its opening, so two videos of one kind do not tell the same story twice.
+MORE = {
+    "a baby": (
+        (("crowd", "SHUSHING it on the BUS, everybody has turned round", "shush|shushing|bus|staring|stare"),
+         ("bath", "a warm BATH, and the one thing it likes in there", "bath"),
+         ("dinner", "TEA with your NAN. She says who it looks like", "nan|tea|table"),
+         ("swarm", "DAY, it has set HOW MANY OTHERS off, all crying at once", "others|all crying|set off|set them|started"),
+         ("carry", "CARRYING it up and down the STAIRS at three in the morning. {again}", "carry|carrying|stairs|landing")),
+        (("carry", "PASSING it to somebody else, and how fast it comes back", "pass|hand|hold|somebody"),
+         ("dinner", "FEEDING it, a spoon at a time, what ends up on the wall", "feed|spoon|spoonful"),
+         ("crowd", "at NURSERY. What they tell you at the gate about its day", "nursery"),
+         ("legs", "DAY, it is up and WALKING, what it gets hold of first", "walking|walks|crawling|steps"),
+         ("hold", "one PHOTO where it is smiling. {again}", "photo|picture"))),
+    "a poorly relative": (
+        (("help", "GIVING it your MEDICINE, and what the packet says", "medicine|tablets|packet"),
+         ("bath", "a hot BATH, something in it for the chest", "bath"),
+         ("bed", "RINGING its WORK to say it is not coming in. What they say", "ring|phone|work"),
+         ("swarm", "DAY, HOW MANY others in the house have CAUGHT it", "caught|catch|sneezing"),
+         ("carry", "out for some fresh AIR, wrapped up. {again}", "air|wrapped|outside")),
+        (("crowd", "taking it on the BUS, who moves SEAT", "bus|seat|seats"),
+         ("dinner", "something hot at the TABLE, a towel over its head", "table|towel"),
+         ("sick", "the NEIGHBOUR leans in with the advice neighbours always give about a cold", "neighbour|next door"),
+         ("legs", "DAY, it is up and about, and how many TISSUES it has got through", "tissue|tissues"),
+         ("line", "HANKIES on the washing LINE. {again}", "hankies|hanky|line"))),
+    "a plant": (
+        (("carry", "BRINGING it INDOORS, and what that does to the carpet", "indoors|inside|carpet"),
+         ("bath", "standing it in the BATH while you are away", "bath"),
+         ("help", "NEXT DOOR over the fence. What a neighbour says about anybody's garden", "next door|neighbour|fence"),
+         ("swarm", "DAY, it has SPREAD, HOW MANY across the lawn", "spread|lawn"),
+         ("hold", "PICK one and give it to your MUM. {again}", "pick|mum")),
+        (("help", "TALKING to it where people can see", "talk|talking|chat"),
+         ("pot", "a CANE and a bit of string, so it stands up straight", "cane|string"),
+         ("counter", "the VILLAGE SHOW. What the JUDGE says", "judge|show"),
+         ("crowd", "DAY, HOW MANY PEOPLE have come to look at it", "people|visitors|queue"),
+         ("dinner", "middle of the TABLE, where everybody admires it. {again}", "table"))),
+    "a stray dog": (
+        (("help", "telling it to SIT in front of people, what it does instead", "sit|stay"),
+         ("bath", "BATH first, you do not know where it has been", "bath"),
+         ("lead", "the PARK. What another OWNER says while the two of them sniff about", "park|owner"),
+         ("swarm", "DAY, HOW MANY of its MATES are waiting outside", "mates|outside|others"),
+         ("dinner", "it sits by your PLATE at tea and stares. {again}", "plate|tea|stares|stare")),
+        (("crowd", "asking round if it is ANYBODY'S, nobody puts a hand up", "anybody|anyone|theirs|poster|posters"),
+         ("carry", "CARRYING it over every PUDDLE, it will not get its feet wet", "carry|puddle"),
+         ("counter", "the KENNELS, because you have a holiday booked. What they ask", "kennels|holiday"),
+         ("legs", "DAY, it GETS OUT, where they find it", "gets out|got out|gate|found|find"),
+         ("hold", "it waits by the DOOR for you every night at six. {again}", "door|waits|waiting"))),
+    "a house guest": (
+        (("carry", "putting its SUITCASE on the step as a hint, what it thinks you mean", "suitcase|case|step|hint"),
+         ("bath", "clean TOWELS, and showing it how your shower works", "towel|towels|shower"),
+         ("line", "it has done its own WASHING. What it says about your machine", "washing|line"),
+         ("swarm", "DAY, HOW MANY of its FAMILY have come to stay too", "family|cousins|relatives"),
+         ("desk", "it sits you down to talk about the BILLS. {again}", "bills|rent")),
+        (("help", "fighting it for the REMOTE, and what it likes watching", "remote|telly|channel"),
+         ("bed", "the SPARE ROOM, clean sheets, two pillows", "spare|sheets|pillow|pillows"),
+         ("dinner", "it COOKS for once. What it says about your kitchen", "cook|cooks|cooked|kitchen"),
+         ("crowd", "DAY, HOW MANY people in your STREET know it better than you", "street|neighbours|people"),
+         ("hold", "waving it GOODBYE, and what it has left behind. {again}", "goodbye|wave|left"))),
+    "your new boss": (
+        (("help", "asking for your CHAIR back, and who gets told", "chair"),
+         ("crowd", "the Monday MEETING, sit near the back and write things down", "meeting"),
+         ("desk", "your yearly REVIEW. What somebody from UPSTAIRS says about you", "review|upstairs"),
+         ("giant", "DAY, how BIG it has got here, which floor is all its own", "floor|building|big|bigger"),
+         ("dinner", "the Christmas DO, sat next to it at DINNER. {again}", "do|dinner|christmas")),
+        (("carry", "slipping off HOME EARLY, it always sees", "early|home"),
+         ("parked", "it has your PARKING SPACE now, where you leave yours", "parking|space"),
+         ("counter", "the CANTEEN. What the dinner lady says about it", "canteen|dinner lady"),
+         ("crowd", "DAY, HOW MANY PEOPLE now laugh at its jokes", "people|laugh|staff"),
+         ("hold", "everybody signs a CARD for it. {again}", "card"))),
+    "the washing": (
+        (("carry", "drying it on the RADIATOR, and what the house smells of", "radiator|smell|smells"),
+         ("bath", "washing it by HAND, warm, not hot", "hand|warm"),
+         ("counter", "the LAUNDERETTE. What the woman in there tells everybody", "launderette|laundrette"),
+         ("swarm", "DAY, HOW MANY ODD ones you have, and none of them match", "odd|match|pair|pairs"),
+         ("bed", "FOLD it on the BED and put it away. {again}", "fold|folded")),
+        (("help", "the TUMBLE DRIER, and the noise it makes going round", "drier|dryer|tumble"),
+         ("line", "RAIN again, running out to bring it in off the LINE", "rain|line"),
+         ("crowd", "somebody on the BUS has noticed it is still damp. What they say", "bus|damp"),
+         ("pile", "DAY, HOW MANY other things have come out PINK", "pink"),
+         ("dinner", "over the back of a CHAIR overnight, like everybody does. {again}", "chair"))),
+    "a parked car": (
+        (("help", "saying it has BROKEN DOWN, and what they ask you next", "broken|breakdown"),
+         ("parked", "leaving a NOTE on it, back in five minutes, and nobody has ever believed one", "note"),
+         ("crowd", "a BLOKE walking past. What blokes always tell you about a ticket", "bloke|man"),
+         ("legs", "DAY, it has been CLAMPED, and it tries to leave anyway", "clamp|clamped"),
+         ("counter", "the POUND, fetching it back. {again}", "pound")),
+        (("crowd", "HIDING the ticket before anybody at home sees", "hide|hiding|nobody"),
+         ("carry", "LOADING. Keep picking it up and putting it down, and you are only loading", "loading|unloading"),
+         ("parked", "the WARDEN has brought his boss to look at it. What the boss says", "warden|boss"),
+         ("swarm", "DAY, HOW MANY TICKETS it has now", "tickets|fines"),
+         ("hold", "get it a PERMIT. {again}", "permit"))),
+}
+
+
+def steps(world, opening=""):
+    """The five steps this video follows, always the same ones for the same opening."""
+    ways = (WORLDS[world]["steps"], *MORE[world])
+    return ways[int(hashlib.md5(" ".join(re.findall(r"[a-z]+", str(opening).lower())).encode()).hexdigest(), 16) % len(ways)]
+
+
 WHERE = {"hold": "kitchen", "help": "kitchen", "carry": "street", "crowd": "station", "giant": "street", "legs": "street", "swarm": "street", "bed": "bedroom", "pile": "street", **PLACE}
 ACTS = ("shrug", "stop", "explain", "think", "facepalm", "nod")  # what the host does on each line unless the storyboard artist picks better
 KINDS = (("Hook", "intro", "point"), ("The obvious move", "object", "react"), ("What to do instead", "inspection", "scan"),
@@ -128,7 +228,7 @@ def hook(text):
 def outline(world, opening="you did it"):
     """The five steps as notes, for the writer. Words in capitals have to be in the line."""
     again = "Then one short tip for next time, so that " + re.split(r' and it\b', opening)[0] + " does not happen"
-    return "\n".join(f"Line {i}: {what}." for i, (_, what, _) in enumerate(WORLDS[world]["steps"], 2)).replace("{again}", again)
+    return "\n".join(f"Line {i}: {what}." for i, (_, what, _) in enumerate(steps(world, opening), 2)).replace("{again}", again)
 
 
 def copied(line, notes, run=7):
@@ -137,10 +237,10 @@ def copied(line, notes, run=7):
     return next((" ".join(words[i:i + run]) for i in range(len(words) - run + 1) if " " + " ".join(words[i:i + run]) + " " in notes), "")
 
 
-def scenes(world, thing, lines):
+def scenes(world, thing, lines, opening=""):
     """What is on screen for every line. Decided by the plan, so words and picture always agree."""
     w, out = WORLDS[world], []
-    stagings = ["hold", *(s for s, _, _ in w["steps"])]
+    stagings = ["hold", *(s for s, _, _ in steps(world, opening))]
     stagings[0] = next(s for s in ("hold", "carry", "help", "legs") if s not in stagings[1:])
     views = ("front", "front", "front", "front", "low" if stagings[4] in ("giant", "legs") else "front", "front")
     for i, ((title, kind, action), staging, line) in enumerate(zip(KINDS, stagings, lines)):
@@ -170,7 +270,7 @@ def check_line(world, thing, n, line, opening):
     if not isinstance(line, str) or not line.strip():
         return ["it is empty"]
     low, out = line.lower().replace("’", "'"), []
-    count, steps = len(re.findall(r"[a-z0-9']+", low)), WORLDS[world]["steps"]
+    count, plot = len(re.findall(r"[a-z0-9']+", low)), steps(world, opening)
     if n == 0:
         if not low.startswith("if you"):
             out.append("start with 'If you'")
@@ -181,7 +281,7 @@ def check_line(world, thing, n, line, opening):
     if n == 2 and not low.startswith("instead"):
         out.append("start with Instead")
     if n:
-        staging, what, proof = steps[n - 1]
+        staging, what, proof = plot[n - 1]
         # Two people disagreeing suits any warning, so that picture needs no special word.
         if not (n == 1 and staging in ("help", "crowd")) and not re.search(rf"\b(?:{proof})", low):
             out.append(f"it must be about {what.replace(' {again}', '')}")
@@ -192,7 +292,7 @@ def check_line(world, thing, n, line, opening):
     if n == 4:
         if not re.search(WHEN, low):
             out.append("start with a day, such as By Thursday")
-        if steps[3][0] not in ("giant", "legs") and not re.search(NUMBER, low):
+        if plot[3][0] not in ("giant", "legs") and not re.search(NUMBER, low):
             out.append("give an exact number")
     if not (8 if n == 0 else 6) <= count <= (32 if n == 0 else 30):
         out.append(f"it is {count} words, aim for 12 to 20")
@@ -200,7 +300,7 @@ def check_line(world, thing, n, line, opening):
         out.append("sound like a person talking, not like the notes")
     if re.search(ODD, low):
         out.append("nobody finds this odd, so never say what it is or is not")
-    other = [name for t, name in THINGS.items() if t != thing and re.search(rf"\b{name}s?\b(?! park)", low) and name not in opening.lower()]
+    other = [name for t, name in THINGS.items() if t != thing and re.search(rf"\b{name}s?\b(?! park)", low) and name not in opening.lower() and not (n and re.search(rf"\b{name}\b", plot[n - 1][1].lower()))]
     if other:
         out.append(f"leave out the {', '.join(other)}")
     return out
@@ -223,7 +323,7 @@ def pick(rng, used, count):
     from studio.ideas import EXAMPLES, _same_subject
     from studio.things import mentioned
     recent = [t for u in list(used)[-5:] for t in mentioned(u)[:1]]
-    last = {p[0] for u in list(used)[-3:] if (p := plan(u))}
+    last = {p[0] for u in list(used)[-5:] if (p := plan(u))}
     shown = {(world, plan(f"What to do {lines[0]}")[1]) for world, lines in EXAMPLES}  # already told, as the writer's examples
     options = [o for o in openings() if (o[2], o[0]) not in shown and o[0] not in recent and not any(_same_subject(premise(o[1], o[2]), u) for u in used)]
     rng.shuffle(options)

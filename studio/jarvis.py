@@ -74,9 +74,12 @@ POLISH = ("Make every line funnier and punchier, open with a stronger hook and e
 
 
 def apply_polish(store, edits, episode_id, scenes, title=None):
-    """Improve an unfilmed episode in place; fall back to the original lines if the new ones fail."""
+    """Put the written script in place. If it is refused, a real older script is kept, but a placeholder goes back to the writer."""
+    from studio import production
     old = store.get_episode(episode_id)
-    (edits.folder / f"polished-{episode_id}").write_text("done")
+    placeholder, marker = production.stand_in(old), edits.folder / f"polished-{episode_id}"
+    scenes = [{**s, "character": "auto"} if isinstance(s, dict) and s.get("character") in OLD_CAST else s for s in scenes] if isinstance(scenes, list) else scenes
+    marker.write_text("done")
     for attempt in (scenes, old["storyboard"]["scenes"]):
         try:
             new = store.revise_episode(episode_id, {**({"title": title} if title and attempt is scenes else {}), "custom_storyboard": {"scenes": attempt}})
@@ -87,9 +90,16 @@ def apply_polish(store, edits, episode_id, scenes, title=None):
         except (WorkflowError, ValueError) as exc:
             store.log("writer", "script_polish", "blocked", str(exc)[:300], episode_id)
             continue
-        if attempt is scenes:
+        if attempt is scenes and not production.stand_in(new):
             store.log("writer", "script_polish", "complete", "Lines rewritten by the local writer.", episode_id)
-        return
+            return
+        break
+    if placeholder:  # never call a placeholder finished
+        marker.unlink(missing_ok=True)
+        edits.failed(episode_id)
+
+
+OLD_CAST = ("dex", "barry", "milo", "captain", "clerk", "pip")
 
 
 def pick_episode(store, request, selected):
@@ -159,6 +169,24 @@ class Edits:
             if str(e.get("idempotency_key", "")).startswith("auto-own-") and not e.get("render") and not e.get("approval") and scenes and not any(s.get("sign") for s in scenes):
                 for name in (f"polished-{e['id']}", f"tries-{e['id']}"):
                     (self.folder / name).unlink(missing_ok=True)
+                count += 1
+        done.write_text("done")
+        return count
+
+    def rescue(self, store):
+        """Once: scripts lost to the refused placeholder cast go back to the writer, with the XP they cost. Returns how many."""
+        from studio import production
+        done, count = self.folder / "rescued-scripts", 0
+        if done.exists():
+            return 0
+        for e in store.state()["episodes"]:
+            if not production.stand_in(e):
+                continue
+            for name in (f"polished-{e['id']}", f"tries-{e['id']}"):
+                (self.folder / name).unlink(missing_ok=True)
+            binned = e.get("approval") or {}
+            if binned.get("decision") == "rejected" and not str(binned.get("notes") or "").startswith("Replaced by") and "treat it like" in str(e.get("premise")).lower():
+                store.reopen(e["id"])
                 count += 1
         done.write_text("done")
         return count

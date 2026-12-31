@@ -140,7 +140,7 @@ export function FilmIt({id,onDone}){
 
 function Episode({e,onDecide,onEdit,onReopen}){
   const job=e.render_job,running=job?.status==='running',at=Math.max(0,STATIONS.findIndex(s=>s[0]===e.station)),decided=e.approval&&!e.replaced;
-  const [tab,setTab]=useState(e.approval==='approved'?'post':'script'),[sure,setSure]=useState(''),[note,setNote]=useState(''),[busy,setBusy]=useState(false);
+  const [tab,setTab]=useState(e.approval==='approved'?'post':'script'),[sure,setSure]=useState(''),[note,setNote]=useState(''),[busy,setBusy]=useState(false),[again,setAgain]=useState('');
   const undo=async then=>{setBusy(true);setNote('');try{await send('/api/episodes/'+e.id+'/reopen');await onReopen(e.id,then)}catch(x){setNote(x.message)}finally{setBusy(false);setSure('')}};
   const tabs=[...(e.approval==='approved'?[['post','Post it']]:[]),['script',e.writing?'Idea':'Script'],['journey','Journey'],['made','How it was made']];
   return <section className="ep" style={{'--c':STATIONS[at][3]}}>
@@ -149,7 +149,8 @@ function Episode({e,onDecide,onEdit,onReopen}){
       <div className="ep-title"><span className="ep-chip">{e.approval==='rejected'?'Binned':status(e)}</span><h2>{short(e.title)}</h2><small>Video {e.id}{e.version>1?', version '+e.version:''}{e.scenes.length&&!e.writing?', '+e.scenes.length+' lines':''}</small></div></header>
     <Rail at={at}/>
     {running&&<div className="ep-now" role="status"><b>{job.stage||'Waiting for your PC to pick this up'}</b>{job.frames_total?<><progress value={job.frames_rendered||0} max={job.frames_total}/><small>{Math.round((job.frames_rendered||0)/job.frames_total*100)}% filmed{minutes(job.seconds_left)}</small></>:null}</div>}
-    {job?.status==='failed'&&!e.video&&<div className="ep-now"><b>Filming stopped</b><p>{job.error}</p><button className="btn primary" onClick={()=>send('/api/episodes/'+e.id+'/retry').catch(()=>{})}>Try again</button></div>}
+    {job?.status==='failed'&&!e.video&&<div className="ep-now"><b>Filming stopped</b><p>{job.error}</p><button className="btn primary" disabled={busy} onClick={async()=>{setBusy(true);setNote('');try{const j=await send('/api/episodes/'+e.id+'/retry');setAgain(j.say);await onReopen(e.id)}catch(x){setAgain('That did not work: '+x.message)}finally{setBusy(false)}}}>{busy?'One moment…':'Try again'}</button></div>}
+    {again&&<p className="ep-now" role="status">{again}</p>}
     {e.video&&!e.approval&&<div className="ep-act"><button className="btn primary" onClick={()=>onDecide(e.id,'approved')}>Approve</button><button className="btn outline" onClick={()=>onEdit(e.id)}>Edit and leave notes</button><button className="btn outline bad" onClick={()=>onDecide(e.id,'rejected')}>Bin it</button></div>}
     {!e.video&&!e.approval&&!running&&['script','render'].includes(e.station)&&<div className="ep-act">{e.needs_ok&&<FilmIt id={e.id} onDone={()=>onReopen(e.id)}/>}<button className="btn outline bad" onClick={()=>onDecide(e.id,'rejected')}>Bin this idea</button></div>}
     {decided&&<div className="ep-mind"><p>{e.approval==='approved'?'You approved this one.':'You binned this one.'} Changed your mind?</p>

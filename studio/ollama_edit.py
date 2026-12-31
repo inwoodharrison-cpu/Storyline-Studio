@@ -163,6 +163,7 @@ def _taste(learned):
     """What the owner likes, and their standing instructions for each agent."""
     from studio import ideas
     learned = dict(learned or {})
+    ideas.RECENT[:] = [r for r in learned.pop("recent", None) or [] if isinstance(r, list)]
     ideas.ORDERS = learned.pop("orders", None) or {}
     ideas.STYLE.update({k: v for k, v in (learned.pop("style", None) or {}).items() if k in ideas.STYLE})
     return ideas.taste(**learned)
@@ -172,4 +173,5 @@ def write(premise, scenes, learned=None):
     """Script an idea from scratch, keeping the technical fields the renderer needs."""
     from studio.ideas import write as script
     title, new = script(ask, premise, learned=_taste(learned))
-    return title, [{**scenes[min(i, len(scenes) - 1)], **s} for i, s in enumerate(new)]
+    # The new scenes are complete. Nothing is taken from the placeholder they replace: its old cast member got good scripts refused.
+    return title, [{"character": "auto", **s} for s in new]

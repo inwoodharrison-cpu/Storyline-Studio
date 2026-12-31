@@ -289,23 +289,24 @@ style=Style(DATA)
 from studio.idea_bank import Bank
 bank=Bank(edit_queue.folder.parent)
 edit_queue.rewrite_old(STORE.state()["episodes"])
+edit_queue.rescue(STORE)
 
 def _own(episode):
     """The agents write this one from the idea: their own ideas, and any script that is still only the built-in stand-in."""
     return production.stand_in(episode) or str(episode.get("idempotency_key","")).startswith("auto-own-")
 
-def _learned(orders=False):
+def _learned(orders=False,skip=None):
     """Opening lines the owner approved, and titles they binned, teach the writer."""
     liked,binned=[],[]
     for e in STORE.state()["episodes"]:
         decision=(e.get("approval") or {}).get("decision")
         if decision=="approved":liked+=[s["narration"] for s in (e.get("storyboard") or {}).get("scenes",[])[:2]]
         elif decision=="rejected" and not str(e["approval"].get("notes") or "").startswith("Replaced by episode"):binned.append(f"{e['title']}: {e['premise'][:200]}")
-    return {"liked":liked[-6:],"binned":binned[-6:],"best":kit.best_lines(STORE),**({"orders":notes.for_prompts(STORE)} if orders else {}),"style":style.for_agents()}
+    return {"liked":liked[-6:],"binned":binned[-6:],"best":kit.best_lines(STORE),"recent":[[s["narration"] for s in e["storyboard"]["scenes"]] for e in STORE.state()["episodes"] if e.get("storyboard") and e["id"]!=skip and not production.stand_in(e) and (e.get("approval") or {}).get("decision")!="rejected"][-16:],**({"orders":notes.for_prompts(STORE)} if orders else {}),"style":style.for_agents()}
 
 def _awaiting_writer(episode):
     # An idea without a written script is never filmed from the stand-in template.
-    if _own(episode):return not edit_queue.polished(episode["id"])
+    if _own(episode):return not edit_queue.polished(episode["id"]) or production.stand_in(episode)
     # While the PC writer is connected, let it improve a draft before it is filmed.
     return edit_queue.writer_ready() and not edit_queue.polished(episode["id"]) and not str(episode.get("idempotency_key","")).startswith("auto-edit-")
 
@@ -321,7 +322,7 @@ def jarvis_command(payload:dict):
 def _facts():
     from studio import knowledge
     used=[x["title"] for x in STORE.state()["episodes"]][-60:]
-    return knowledge.Facts(STORE,remote_queue.at_desk() if remote_queue else {},bank.fresh(used),style.read(),_worker_online(),style.needs_ok,lambda e:_own(e) and not edit_queue.polished(e["id"]),jobs)
+    return knowledge.Facts(STORE,remote_queue.at_desk() if remote_queue else {},bank.fresh(used),style.read(),_worker_online(),style.needs_ok,lambda e:_own(e) and (not edit_queue.polished(e["id"]) or production.stand_in(e)),jobs)
 
 @app.get("/api/jarvis/answer/{ident}")
 def jarvis_answer(ident:str):return edit_queue.answer_to(ident)
@@ -362,7 +363,7 @@ def worker_edit(writer:int=0):
         if ident:
             e=STORE.get_episode(ident)
             spec_out={"id":f"polish-{ident}","episode_id":ident,"request":jarvis.POLISH,"title":e["title"],"scenes":e["storyboard"]["scenes"]}
-            if _own(e):spec_out.update(request="Write this idea",idea=e["premise"][:600],learned=_learned(writer>1))
+            if _own(e):spec_out.update(request="Write this idea",idea=e["premise"][:600],learned=_learned(writer>1,ident))
             return {"edit":spec_out}
     if not spec:
         state=STORE.state()
@@ -373,7 +374,7 @@ def worker_edit(writer:int=0):
         spare=[x for x in state["episodes"] if writer and _own(x) and x.get("storyboard") and edit_queue.polished(x["id"]) and not x.get("render") and not x.get("approval") and not (remote_queue and x["id"] in remote_queue.busy_episodes())]
         if spare:
             e=min(spare,key=lambda x:(edit_queue.goes(x["id"]),x["id"]));edit_queue.went(e["id"])
-            return {"edit":{"id":f"sharpen-{e['id']}","episode_id":e["id"],"request":"Try to beat this script","title":e["title"],"idea":e["premise"][:600],"scenes":e["storyboard"]["scenes"],"learned":_learned(writer>1)}}
+            return {"edit":{"id":f"sharpen-{e['id']}","episode_id":e["id"],"request":"Try to beat this script","title":e["title"],"idea":e["premise"][:600],"scenes":e["storyboard"]["scenes"],"learned":_learned(writer>1,e["id"])}}
         return {"edit":None}
     e=STORE.get_episode(spec["episode_id"])
     from studio.render_job import as_filmed
@@ -491,7 +492,14 @@ def post_info(episode_id:int):return kit.post_view(STORE,episode_id)
 def post_done(episode_id:int,payload:dict):return kit.mark_posted(STORE,episode_id,payload.get("platform"),payload.get("url"),payload.get("views"))
 
 @app.post("/api/episodes/{episode_id}/retry")
-def episode_retry(episode_id:int):return kit.retry(STORE,episode_id)
+def episode_retry(episode_id:int):
+    with lock:
+        e=STORE.get_episode(episode_id);out=kit.retry(STORE,episode_id)
+        if remote_queue and (remote_queue.jobs.get(episode_id) or {}).get("status")=="failed":remote_queue.jobs.pop(episode_id,None)
+        if _awaiting_writer(e):return {**out,"say":"Wren is writing this one again first. It comes back to you to read."}
+        style.green(episode_id)
+        busy=remote_queue.busy_episodes() if remote_queue else set()
+        return {**out,"say":"It's next. Your PC will film it when it finishes the one it is on." if busy else "On it. Your PC starts filming it in a minute." if _worker_online() else "Your PC will film it as soon as it is on."}
 
 @app.get("/api/episodes/{episode_id}/edit")
 def edit_window(episode_id:int):return notes.view(STORE,episode_id)
@@ -547,7 +555,7 @@ def factory_floor(all:bool=False):
     return factory.view(STORE,jobs_now,worker_seen=remote_queue.last_seen_seconds() if remote_queue else 0,limit=500 if all else 25,
         # Old pre-written scripts and ideas the writer gave up on are not work in progress.
         hidden=lambda e:not e["render"] and not e["approval"] and (production.parked(e) or edit_queue.stuck(e["id"])),
-        unwritten=lambda e:_own(e) and not edit_queue.polished(e["id"]),needs_ok=style.needs_ok)|{
+        unwritten=lambda e:_own(e) and (not edit_queue.polished(e["id"]) or production.stand_in(e)),needs_ok=style.needs_ok)|{
         "desk":remote_queue.at_desk() if remote_queue else {},"bank":bank.fresh([x["title"] for x in STORE.state()["episodes"]][-60:])[:12]}
 
 @app.get("/api/game-state")

@@ -417,6 +417,8 @@ def next_line(generate, world, thing, lines, opening, learned="", after=(), why=
     at("writer", f"Rewriting line {n + 1}")
     model = next(e for w, e in EXAMPLES if w == world)
     others = random.sample([e for w, e in EXAMPLES if w != world], 3)
+    if chains.steps(world, opening) is not chains.WORLDS[world]["steps"]:
+        model = others[0]  # its example tells a different version of this story
     note_for = chains.outline(world, opening).split("\n")[n - 1].split(": ", 1)[1] if n else f"If {opening}, ..."
     story = "\n".join(f"{i}. {x}" for i, x in enumerate(lines, 1)) or "(nothing yet)"
     ahead = "\nWhat comes after it, already written:\n" + "\n".join(f"{i}. {x}" for i, x in enumerate(after, n + 2)) if after else ""
@@ -437,6 +439,7 @@ def next_line(generate, world, thing, lines, opening, learned="", after=(), why=
             wrong += [f"nobody says it like that: {p}" for p in stiffness(line) if n or "20 words" not in p] + [f"remove '{b}'" for b in _banned(line)]
             same = next((c for e in [*others, model] if n and (c := chains.copied(line, e[n], 10))), "")
             wrong += [f"'{same}' is from another video"] if same else []
+            wrong += [f"another video already says '{before[:90]}'"] if (before := told(n, line)) else []
             if line in good:
                 continue
             if wrong:
@@ -476,6 +479,26 @@ def draft(generate, world, thing, opening, learned=""):
     return [spoken(igtools.clean(" ".join(str(r).split()))) for r in rows][:6]
 
 
+RECENT = []  # the lines of the other scripts waiting or filmed lately, sent from the site
+COMMON = set("""it it's it'll its the a an you you'll you've your and to of in on at for with by be will that that's this they they'll then so if don't instead say says said
+there there'll he he'll she she'll him her them one just only not no is are was have has had get got next time what up out down off back over after before from as but do""".split())
+
+
+def told(n, line):
+    """The line of another recent script that already says this, or ''. Two videos may share a kind of story, never the same line."""
+    mine = {_stemmed(w) for w in re.findall(r"[a-z']+", line.lower()) if w not in COMMON}
+    for lines in RECENT:
+        if n and n < len(lines) and len(mine) >= 3:
+            his = {_stemmed(w) for w in re.findall(r"[a-z']+", str(lines[n]).lower()) if w not in COMMON}
+            if len(mine & his) >= max(3, .5 * min(len(mine), len(his))):
+                return str(lines[n])
+    return ""
+
+
+def _stemmed(word):
+    return re.sub(r"(?:ing|ed|es|s)$", "", word) if len(word) > 4 else word
+
+
 def faults(world, thing, lines, opening):
     """{line number: what is wrong with it}"""
     out = {}
@@ -484,6 +507,8 @@ def faults(world, thing, lines, opening):
         same = next((c for _, e in EXAMPLES if n and (c := chains.copied(line, e[n], 10))), "")
         if same:
             wrong.append(f"'{same}' is from another video")
+        if before := told(n, line):
+            wrong.append(f"another video already says '{before[:90]}', so find a different detail")
         if wrong:
             out[n] = "; ".join(wrong)
     for n, why in swearing(lines).items():
@@ -624,4 +649,4 @@ def write(generate, premise, tries=5, learned=""):
         raise RuntimeError(f"The best script only got {mark:.1f} out of 10.")
     title = f"What to do if {opening}"[:140]
     note(f"Script passed: {title} | " + " / ".join(lines))
-    return title, screens(generate, lines, cameras(generate, lines, chains.scenes(world, thing, lines)), thing)
+    return title, screens(generate, lines, cameras(generate, lines, chains.scenes(world, thing, lines, opening)), thing)

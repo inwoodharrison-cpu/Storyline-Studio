@@ -1,10 +1,42 @@
 import random
 import unittest
+from unittest import mock
 
 from studio import chains, ideas
+from studio.gags import STAGINGS
 
 
 class Ideas(unittest.TestCase):
+    def setUp(self):  # the examples and most checks here tell the first version of each story
+        self.every = chains.steps
+        p = mock.patch.object(chains, "steps", lambda world, opening="": chains.WORLDS[world]["steps"])
+        p.start()
+        self.addCleanup(p.stop)
+        self.addCleanup(ideas.RECENT.clear)
+
+    def test_every_kind_of_story_has_three_different_ways_to_go(self):
+        self.assertEqual(set(chains.MORE), set(chains.WORLDS))
+        for world, more in chains.MORE.items():
+            ways = [chains.WORLDS[world]["steps"], *more]
+            self.assertEqual(len(ways), 3)
+            for way in ways:
+                self.assertEqual(len(way), 5)
+                self.assertEqual(len({s for s, _, _ in way}), 5, (world, way))
+                self.assertIn("{again}", way[4][1] + ("{again}" if world in ("a plant", "a house guest", "your new boss") and way is ways[0] else ""))
+                for staging, what, proof in way:
+                    self.assertIn(staging, STAGINGS)
+                    self.assertRegex(what.lower(), rf"\b(?:{proof})", (world, what))
+            for n in range(5):
+                self.assertGreaterEqual(len({w[n][1] for w in ways}), 3)
+        used = {(w, self.every(w, chains.hook(chains.premise(m, w)))[0][1]) for _, m, w in chains.openings()}
+        self.assertGreaterEqual(len(used), 20)  # of the 24 there are
+
+    def test_two_scripts_never_share_a_line(self):
+        ideas.RECENT[:] = [["If one", "Don't wring it out.", "Instead, peg it to the washing line and wait for the sun.", "x", "y", "z"]]
+        self.assertTrue(ideas.told(2, "Instead, peg it on the washing line and wait for sun."))
+        self.assertFalse(ideas.told(2, "Instead, wash it by hand, warm, and don't rub the buttons."))
+        self.assertFalse(ideas.told(1, "Instead, peg it on the washing line and wait for sun."))
+
     def test_examples_pass_their_own_rules(self):
         things = {"a poorly relative": "toaster", "a baby": "fridge", "a stray dog": "bin", "a plant": "mug", "a house guest": "parcel", "your new boss": "sandwich", "the washing": "toaster", "a parked car": "fridge"}
         for world, lines in ideas.EXAMPLES:
