@@ -15,7 +15,7 @@ SEARCHES = ("what to do if funny shorts", "british everyday problems comedy shor
 def _search(query):
     import yt_dlp
     with yt_dlp.YoutubeDL({"quiet": True, "no_warnings": True, "extract_flat": True, "skip_download": True}) as tool:
-        return tool.extract_info(f"ytsearch12:{query}", download=False).get("entries") or []
+        return tool.extract_info(f"ytsearch40:{query}", download=False).get("entries") or []
 
 
 def look(search=_search, cache=CACHE, hours=6):

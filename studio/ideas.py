@@ -11,6 +11,10 @@ import re
 
 from studio import igtools
 
+def note(message):
+    """Say what the writers' room is doing. The PC worker replaces this to keep a log."""
+
+
 # Moments people recognise at once, each with a place and props the renderer can build.
 MOMENTS = (
     ("the self-checkout says there is an unexpected item", "shop", ("checkout", "banana")),
@@ -221,7 +225,9 @@ def propose(generate, used=(), count=6, rng=None, learned="", trends=()):
         reply = generate(f"{RULES}\n{HUMAN}{learned}\nEveryday moment: {moment}\nComic rule: {engine}\n"
                          'Reply with JSON only: {"idea": "the premise in one or two sentences, told as what happens"}')
         idea = " ".join(str(reply.get("idea", "")).split())[:600]
-        if idea and not check_premise(idea, used):
+        problems = check_premise(idea, used) if idea else ["nothing written"]
+        note(f"Idea: {idea}" + (f" [dropped: {'; '.join(problems)}]" if problems else ""))
+        if not problems:
             out.append({"idea": idea, "location": place, "props": list(props)})
     return out
 
@@ -276,8 +282,16 @@ def judge(generate, idea):
 
 def best_idea(generate, used=(), minimum=6.5, rng=None, learned="", trends=()):
     """One idea worth filming, or "" so that nothing weak is made."""
-    ranked = sorted(((judge(generate, c["idea"]), c["idea"]) for c in propose(generate, used, rng=rng, learned=learned, trends=trends)), reverse=True)
-    return ranked[0][1] if ranked and ranked[0][0] >= minimum else ""
+    ranked = []
+    for c in propose(generate, used, rng=rng, learned=learned, trends=trends):
+        score = judge(generate, c["idea"])
+        note(f"Reviewer scored {score:.1f}: {c['idea']}")
+        ranked.append((score, c["idea"]))
+    ranked.sort(reverse=True)
+    if ranked and ranked[0][0] >= minimum:
+        return ranked[0][1]
+    note(f"No idea reached {minimum}; the writer will try again.")
+    return ""
 
 
 def write(generate, premise, tries=4, learned=""):
@@ -333,6 +347,8 @@ def write(generate, premise, tries=4, learned=""):
                 s["seconds"] += add
                 short -= add
             title = " ".join(str(reply.get("title", "")).split())[:80] or premise[:60]
+            note(f"Script passed: {title} | " + " / ".join(lines))
             return title, scenes
         feedback = "; ".join(problems)
+        note("Script sent back: " + feedback + " | " + " / ".join(lines))
     raise RuntimeError("No script passed the writing rules: " + feedback)

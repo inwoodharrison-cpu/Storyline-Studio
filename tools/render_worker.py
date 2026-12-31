@@ -134,7 +134,19 @@ def keep_copy(job, video):
         print(f"Could not keep a copy: {exc}", flush=True)
 
 
+def writers_log(message):
+    """Show and keep what the writer and reviewer are doing."""
+    line = f"{time.strftime('%H:%M')} {message}"
+    print(line, flush=True)
+    path = ROOT / "data" / "worker" / "writers-room.log"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    old = path.read_text(encoding="utf8").splitlines()[-300:] if path.is_file() else []
+    path.write_text("\n".join([*old, line]) + "\n", encoding="utf8")
+
+
 def run_edit(url, password):
+    from studio import ideas
+    ideas.note = writers_log
     from studio.ollama_edit import model, rewrite
     try:
         writer = 1 if model() else 0
@@ -146,6 +158,7 @@ def run_edit(url, password):
     if edit["id"] == "ideas":
         from studio.ollama_edit import brainstorm
         try:
+            print("Thinking of the next video...", flush=True)
             idea = brainstorm(edit["used"], edit.get("learned"))
             from studio.trends import look
             body = json.dumps({"idea": idea, "research": look()[:5]}).encode()

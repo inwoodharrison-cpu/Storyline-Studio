@@ -318,6 +318,8 @@ def worker_edit_result(ident:str,payload:dict):
             state=STORE.state()
             if sum(production._waiting_on_owner(x) for x in state["episodes"])<production.BACKLOG and payload.get("idea"):
                 kit.own_idea(STORE,payload["idea"])
+            elif not payload.get("idea"):
+                STORE.log("reviewer","idea_check","complete","None of this round's ideas were good enough. The writer is trying again.")
             return {"status":"complete"}
         if ident.startswith("polish-"):
             number=int(ident[7:]) if ident[7:].isdigit() else 0
