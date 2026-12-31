@@ -175,20 +175,23 @@ def moving_lights(api, col, outdoor, cars, alarm):
     return update
 
 
-def breakage(api, col, seed, at=(.82, -.55, .92)):
-    """A jar on a stand bursts into pieces that fly, bounce and settle."""
+def breakage(api, col, seed, hero):
+    """The thing being talked about cracks: pieces in its own colours fly, bounce and settle."""
     rng = random.Random(seed + 9)
-    x, y, z = at
-    _box(api, col, "stand", None, (x, y, z / 2 - .12), (.3, .3, z - .24), _mat("stand", (.2, .22, .3), .4, .3))
-    glaze = _mat("jar", (.95, .45, .15), .12, .2)
-    jar = api.cylinder("jar", col, None, (x, y, z - .08), .17, .32, "gold", 14, radius_top=.12)
-    jar.data.materials[0] = glaze
+
+    def tree(o):
+        yield o
+        for child in o.children:
+            yield from tree(child)
+    colours = [m for o in tree(hero) if o.type == "MESH" for m in o.data.materials if m] or [_mat("jar", (.95, .45, .15), .12, .2)]
+    at = hero["base_location"] if "base_location" in hero.keys() else hero.location
+    x, y, z = at[0], at[1] - .12, max(.6, at[2] + .35)
     shards = []
     for _ in range(34):
         s = [rng.uniform(.035, .1) for _ in range(3)]
         o = api.mesh("shard", col, None, [(-s[0], 0, -s[1]), (s[0], 0, -s[1] * .4), (0, s[2] * .5, s[1]), (0, -s[2] * .3, 0)],
                      [(0, 1, 2), (0, 3, 1), (1, 3, 2), (0, 2, 3)], "gold")
-        o.data.materials[0] = glaze
+        o.data.materials[0] = rng.choice(colours)
         start = (x + rng.uniform(-.1, .1), y + rng.uniform(-.1, .1), z - .08 + rng.uniform(-.14, .14))
         velocity = (rng.uniform(-1.3, 1.0), rng.uniform(-1.3, .5), rng.uniform(.8, 2.8))
         spin = tuple(rng.uniform(-9, 9) for _ in range(3))
@@ -212,7 +215,9 @@ def breakage(api, col, seed, at=(.82, -.55, .92)):
 
     def update(since):
         broken = since >= 0
-        jar.hide_render = jar.hide_viewport = broken
+        if broken:  # it stays, but it is clearly not well
+            hero.rotation_euler.y += .3 * min(1, since * 6)
+            hero.rotation_euler.x -= .1 * min(1, since * 6)
         for o, start, velocity, spin in shards:
             o.hide_render = o.hide_viewport = not broken
             if broken:
@@ -280,10 +285,8 @@ def swarm(shot, col, seed, count=28):
     if not props:
         return None, []
     original = props[0][1]
-    if original.name.startswith(("checkout", "door")):
-        if len(props) < 2:
-            return None, []
-        original = props[1][1]
+    if original.get("large"):
+        return None, []
 
     def copy(o, parent):
         n = o.copy()
@@ -342,15 +345,21 @@ def apply(shot, api):
         done["traffic"] = f"{len(cars)} cars keeping their distance"
     done["wet_ground"] = wet_ground(outdoor)
     # One big moment per video: the escalation scene, or the second scene if there is none.
-    climax = bool(spec.get("climax"))
+    hero = shot["props"][0][1] if shot.get("props") else None
+    wants = set(spec.get("fx") or []) if spec.get("climax") else set()
+    climax = bool(wants)
     lights = moving_lights(api, col, outdoor, cars, climax or spec.get("action") == "react")
     done["dynamic_lights"] = "Moving lights"
     smash, burn, shards, rain, heap = None, None, [], None, []
-    if climax:
-        smash, shards = breakage(api, col, seed)
-        burn = fire(api, col, bulk=.55 if shot.get("world") else 1.25)
+    # Each effect only happens when the line says so.
+    if "break" in wants and hero:
+        smash, shards = breakage(api, col, seed, hero)
         done["fracture"] = f"{len(shards)} pieces"
+    if "fire" in wants:
+        spot = hero["base_location"] if hero and "base_location" in hero.keys() else (.6, 0, .9)
+        burn = fire(api, col, at=(spot[0] + (.32 if shot.get("world") else 0), spot[1] - .1, max(.95, spot[2] + .3)), bulk=.55 if shot.get("world") else 1.25)
         done["fire"] = "Volumetric flame burst"
+    if "swarm" in wants:
         rain, heap = swarm(shot, col, seed)
         if rain:
             done["swarm"] = f"{len(heap)} copies piling up"
@@ -365,6 +374,7 @@ def apply(shot, api):
         lights(sec)
         if smash:
             smash(sec - moment)
+        if burn:
             burn(sec - moment)
         if rain:
             rain(sec - moment - .5)

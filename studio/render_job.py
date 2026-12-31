@@ -32,6 +32,10 @@ def build_story(episode, cast=None, style_profile="legacy"):
     scenes = episode["storyboard"]["scenes"]
     if style_profile == "low_poly" and not DEX_ASSET.is_file():
         scenes = [stand_in(s) for s in scenes]
+        # What you asked for by hand is left alone; everything else is matched to its words.
+        if not str(episode.get("idempotency_key") or "").startswith("auto-edit-"):
+            from studio.things import stage
+            scenes = stage(scenes)
     if cast:
         scenes = [dict(s, character=cast["character_id"]) if s.get("character") != "none" else s for s in scenes]
     return {"title": episode["title"], "narration": episode["script"]["narration"], "scenes": scenes}

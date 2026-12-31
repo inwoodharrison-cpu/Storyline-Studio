@@ -7,6 +7,7 @@ from mathutils import Vector,Quaternion
 HERE=Path(__file__).resolve().parent;ROOT=HERE.parent
 sys.path.insert(0,str(HERE));sys.path.insert(0,str(ROOT/"assets/poly-cast"))
 from poly_timing import validate_scene,validate_performance
+import things
 from poly_graphics_manifest import validate_graphics_report
 import merv
 ENGINE={"EEVEE":"BLENDER_EEVEE_NEXT","CYCLES":"CYCLES","WORKBENCH":"BLENDER_WORKBENCH"}
@@ -100,7 +101,8 @@ def make_prop(name,c):
     def I(n,p,d,m):return ico(n,c,r,p,d,m)
     def R(n,a,b,q,m):return rod(n,c,r,a,b,q,m)
     def C(n,p,q,d,m,nv=10,rot=(0,0,0),top=None):return cylinder(n,c,r,p,q,d,m,nv,rot,top)
-    if name=="checkout":
+    if name in things.NEW:rest=things.build(name,sys.modules[__name__],c,r);large=name in things.LARGE
+    elif name=="checkout":
         large=True;B("checkout base",(0,0,.55),(1.22,.78,1.1),"teal",.05);B("counter",(0,0,1.1),(1.51,.91,.115),"steel");B("belt",(-.34,0,1.18),(.65,.62,.055),"dark")
         B("scanner",(.31,-.11,1.18),(.48,.51,.04),"dark");B("scan line",(.31,-.11,1.205),(.32,.016,.011),"red",0)
         B("screen stand",(.35,.27,1.49),(.12,.12,.64),"steel");B("screen",(.35,.24,1.78),(.66,.15,.46),"dark");B("display",(.35,.15,1.78),(.57,.04,.36),"mint")
@@ -267,7 +269,7 @@ def pose_frame(shot,i,*,record_keys=False):
     if a and a.get("production_character_id")=="crew":
         import people
         walking=max(0.,1-t/.35) if int(s.get("shot",0))==0 else 0.
-        people.pose(a,t,i/max(1,scene.render.fps),action,jaw=plan["jaw"][i],gesture=plan["gesture"][i],nod=plan["head_nod"][i],walking=min(1.,walking*3),record=i+1 if record_keys else None,reach=tuple(props[0][1]["base_location"]) if props else None)
+        people.pose(a,t,i/max(1,scene.render.fps),action,jaw=plan["jaw"][i],gesture=plan["gesture"][i],nod=plan["head_nod"][i],walking=min(1.,walking*3),record=i+1 if record_keys else None,reach=(tuple(props[0][1]["base_location"][:2])+(max(.95,props[0][1]["base_location"][2]),) if props[0][1]["large"] else tuple(props[0][1]["base_location"])) if props else None)
     elif a and a.get("production_character_id")!="merv":
         from library_actor import pose_actor
         pose_actor(a,t,action, jaw=plan["jaw"][i], gesture=plan["gesture"][i], nod=plan["head_nod"][i],record_keys=record_keys)
@@ -324,10 +326,10 @@ def pose_frame(shot,i,*,record_keys=False):
             target=Vector((x,-.08,1.34));distance=3.1-.3*ease;lens=62;cx=x+.1;cz=1.45
             if int(i/max(1,scene.render.fps)/1.8)%2:distance*=.76;cz=1.6
     cam.location=(cx+.09*ease,-distance,cz);roll=0.;aperture=3.2 if shot.get("studio") else 7.1;near=.86 if shot.get("studio") else .62
-    if shot.get("world") and a and not s.get("climax"):
+    if shot.get("world") and a:
         import shots
         slam=shot.get("titles") and any(x<=i<y for _,x,y in shot["titles"].slams)
-        location,target,lens,roll,aperture=shots.frame(shot,i/max(1,scene.render.fps),ease,"wide" if slam else s.get("camera"))
+        location,target,lens,roll,aperture=shots.frame(shot,i/max(1,scene.render.fps),ease,"wide" if slam or s.get("climax") else s.get("camera"))
         cam.location=location;near=.82
     cam.rotation_euler=((target-cam.location).to_track_quat("-Z","Y")@Quaternion((0,0,1),roll)).to_euler();cam.data.lens=lens
     cam.data.dof.use_dof=scene.render.engine!="BLENDER_WORKBENCH";cam.data.dof.focus_distance=(target-cam.location).length;cam.data.dof.aperture_fstop=aperture

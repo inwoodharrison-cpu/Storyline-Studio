@@ -10,6 +10,7 @@ import random
 import re
 
 from studio import igtools
+from studio.things import WORDS, mentioned, stage
 
 def note(message):
     """Say what the writers' room is doing. The PC worker replaces this to keep a log."""
@@ -42,8 +43,7 @@ ENGINES = (
 )
 LOCATIONS = ("shop", "street", "parking", "kitchen", "portrait", "station", "bedroom", "field", "laundry")
 ACTIONS = ("point", "react", "sulk", "scan", "weigh", "label", "conveyor")
-PROPS = ("checkout", "banana", "parcel", "door", "receipt", "warning_cone", "bell", "clipboard", "umbrella",
-         "vending_machine", "lemon", "onion", "clock", "storm_cloud", "cloud", "price_tag")
+PROPS = tuple(WORDS)
 # Phrases that mark a script as machine filler.
 BANNED = ("ever wondered", "have you ever wondered", "in a world", "meet ", "little did", "chaos ensues", "hilarious",
           "journey", "buckle up", "picture this", "imagine a world", "whimsical", "quirky", "mayhem", "shenanigans",
@@ -109,6 +109,12 @@ def _banned(text):
     return [b.strip() for b in BANNED if b in low]
 
 
+def _same_subject(one, two):
+    """Two openings about the same moment, however the rest differs."""
+    a, b = (_content(re.split(r"[.?!:]\s", str(x))[0]) for x in (one, two))
+    return bool(a and b) and len(a & b) / min(len(a), len(b)) >= .6
+
+
 def check_premise(premise, used=()):
     """Reasons an idea is not good enough; empty means it may be judged."""
     problems = []
@@ -120,7 +126,7 @@ def check_premise(premise, used=()):
     mine = _content(premise)
     for old in used:
         other = _content(old)
-        if mine and other and len(mine & other) / len(mine | other) > .34:
+        if mine and other and (len(mine & other) / len(mine | other) > .34 or _same_subject(premise, old)):
             problems.append("too close to an earlier video")
             break
     return problems
@@ -157,6 +163,8 @@ def check_script(lines, premise=""):
     if linked < 3:
         problems.append("each turn must follow from the one before, not start a new joke")
     problems += list(dict.fromkeys(stiffness(". ".join(lines))))
+    if sum(bool(mentioned(x)) for x in lines) < 2:
+        problems.append("name things we can film in at least two lines, such as phone, fridge, door, receipt, bus or keys")
     if len({x.strip().lower() for x in lines}) != len(lines):
         problems.append("do not repeat a line")
     return problems
@@ -185,7 +193,7 @@ EXAMPLES = (
      "You turn the wave into fixing your hair, like that was always the plan.",
      "They saw your hair. They saw the wave. Now they feel sorry for you.",
      "Instead, keep waving until somebody, anybody, finally waves back at you.",
-     "It's Thursday now. You've missed two days of work and your arm's gone numb.",
+     "It's Thursday now. You've missed eleven buses and your arm's gone numb.",
      "A bus driver waves. You were right all along, someone was waving."),
 )
 RULES = (
@@ -201,6 +209,11 @@ RULES = (
     "7. Every line is a full spoken sentence or two, 9 to 16 words.\n"
     "A good one:\n" + " / ".join(EXAMPLES[0]) + "\nAnother good one:\n" + " / ".join(EXAMPLES[1])
     + "\nThese show the shape. Never reuse their subject or their lines.\n")
+
+
+# The writer may only lean on things the studio can actually put on screen.
+SHOW = ("We can only film the host and these things, so build the story on them and name them: "
+        + ", ".join(sorted(k.replace("_", " ") for k in WORDS)) + ". No animals or other people doing things on screen; they can only be spoken about.")
 
 
 def research(generate, trends=()):
@@ -237,9 +250,10 @@ def propose(generate, used=(), count=6, rng=None, learned="", trends=()):
     rng = rng or random.Random()
     out = []
     fresh = research(generate, trends)
-    for moment, place, props in fresh + rng.sample(MOMENTS, min(count - len(fresh) // 2, len(MOMENTS))):
+    unused = [m for m in MOMENTS if not any(_same_subject(m[0], old) for old in used)]
+    for moment, place, props in fresh + rng.sample(unused, min(count - len(fresh) // 2, len(unused))):
         engine = rng.choice(ENGINES)
-        reply = generate(f"{RULES}\n{HUMAN}{learned}\nEveryday moment: {moment}\nComic rule: {engine}\n"
+        reply = generate(f"{RULES}\n{HUMAN}{learned}\nEveryday moment: {moment}\nComic rule: {engine}\n{SHOW}\n"
                          'Reply with JSON only: {"idea": "the whole story in 40 to 80 words, told as what happens to you, each thing caused by the last, with a proper ending"}')
         idea = " ".join(str(reply.get("idea", "")).split())[:600]
         problems = check_premise(idea, used) if idea else ["nothing written"]
@@ -287,7 +301,8 @@ def judge(generate, idea):
     """The local model marks it as a tired viewer would. Lowest score counts most."""
     reply = generate(BRIEF + "\nYou are the reviewer. You are scrolling your phone, bored and hard to impress. Score this video idea from 1 to 10.\n"
                      f"Idea: {idea}\nReply with JSON only: "
-                     '{"makes_sense": n, "relatable": n, "surprising": n, "easy_to_picture": n, "would_send_to_a_friend": n}')
+                     '{"makes_sense": n, "relatable": n, "surprising": n, "easy_to_picture": n, "would_send_to_a_friend": n}'
+                     "\nMost ideas are a 5. Give 8 or more only when you laughed, and take marks off for repeating, rambling or an ending that goes nowhere.")
     if not _sensible(reply):
         return 0.0
     try:
@@ -297,7 +312,7 @@ def judge(generate, idea):
     return sum(scores) / 4 * .6 + min(scores) * .4
 
 
-def best_idea(generate, used=(), minimum=6.5, rng=None, learned="", trends=()):
+def best_idea(generate, used=(), minimum=7.5, rng=None, learned="", trends=()):
     """One idea worth filming, or "" so that nothing weak is made."""
     ranked = []
     for c in propose(generate, used, rng=rng, learned=learned, trends=trends):
@@ -305,8 +320,17 @@ def best_idea(generate, used=(), minimum=6.5, rng=None, learned="", trends=()):
         note(f"Reviewer scored {score:.1f}: {c['idea']}")
         ranked.append((score, c["idea"]))
     ranked.sort(reverse=True)
-    if ranked and ranked[0][0] >= minimum:
-        return ranked[0][1]
+    top = [idea for score, idea in ranked if score >= minimum][:3]
+    if len(top) > 1:
+        # Marks bunch together, so the best few are compared side by side.
+        reply = generate(BRIEF + "\nYou are the reviewer. Only one of these gets filmed. Which is funniest, easiest to follow and has the best last line?\n"
+                         + "\n".join(f"{i}. {x}" for i, x in enumerate(top, 1)) + '\nReply with JSON only: {"best": number, "why": "one short sentence"}')
+        pick = str(reply.get("best", 1))
+        chosen = top[int(pick) - 1] if pick.isdigit() and 1 <= int(pick) <= len(top) else top[0]
+        note(f"Reviewer picked: {chosen[:90]} because {str(reply.get('why', ''))[:160]}")
+        return chosen
+    if top:
+        return top[0]
     note(f"No idea reached {minimum}; the writer will try again.")
     return ""
 
@@ -333,7 +357,7 @@ def write(generate, premise, tries=4, learned=""):
     feedback = ""
     for _ in range(tries):
         reply = generate(
-            f"{RULES}\n{HUMAN}\n{BLUEPRINT}{learned}\nTurn this story into the spoken script. Keep its events and its ending, only tighten them: {premise}\n"
+            f"{RULES}\n{HUMAN}\n{BLUEPRINT}{learned}\n{SHOW}\nTurn this story into the spoken script. Keep its events and its ending, only tighten them: {premise}\n"
             f"Your honest thoughts while it happens, use them: {thoughts}\n"
             "Six lines in order, 9 to 16 words each: 1 starts 'What to do if' and names the problem (under 14 words), 2 the obvious move everyone tries, "
             "3 why that backfires, 4 starts 'Instead,' with the daft solution, 5 it goes much too far, 6 flat payoff calling back to line 1.\n"
@@ -369,6 +393,7 @@ def write(generate, premise, tries=4, learned=""):
                                "location": row.get("location") if row.get("location") in LOCATIONS else "station",
                                "action": row.get("action") if row.get("action") in ACTIONS else action,
                                "props": props})
+            scenes = stage(scenes)  # the set and the object on screen follow what is said
             # A script has to last at least twenty seconds to be accepted.
             short = 22 - sum(s["seconds"] for s in scenes)
             for s in scenes:

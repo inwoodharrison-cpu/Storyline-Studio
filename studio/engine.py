@@ -46,6 +46,7 @@ STAGES={
 }
 JSON_FIELDS=("source_ids","creator_script","creator_storyboard","research","script","storyboard","review","render_handoff","render","approval","schedule","publication")
 SCENE_TYPES=("intro","object","reaction","inspection","escalation","resolution")
+from studio.things import NEW as EVERYDAY
 PROPS=("vending_machine","cloud","storm_cloud","clipboard","umbrella","receipt","warning_cone","clock","parcel","bell","door","airliner","suitcase","captain_case","ticket_booth","checkout","banana","basket","price_tag","onion")
 LOCATIONS=("station","aircraft_cabin","cockpit","runway","terminal","baggage_claim","kitchen","street","shop","portrait","bedroom","field","laundry")
 CHARACTERS=("auto","pip","milo","captain","clerk","barry","dex","none")
@@ -705,11 +706,11 @@ class Store:
                         "visual":text(row.get("visual"),"visual brief",800),"seconds":row["seconds"],"scene_type":kind}
             if "props" in row:
                 props=row["props"]
-                if not isinstance(props,list) or len(props)>3 or any(not isinstance(p,str) or p not in PROPS+("lemon","trolley") for p in props):raise WorkflowError("Unsupported typed render props.")
+                if not isinstance(props,list) or len(props)>3 or any(not isinstance(p,str) or p not in PROPS+("lemon","trolley")+EVERYDAY for p in props):raise WorkflowError("Unsupported typed render props.")
                 clean["props"]=list(dict.fromkeys(props))
             else:clean["props"]=Store._props(clean["visual"]+" "+clean["narration"],["clipboard"] if kind=="inspection" else ["parcel"])
             location=row.get("location","station");action=row.get("action","idle");character=row.get("character","auto")
-            if character=="merv" or location=="parking" or any(p in ("lemon","trolley") for p in clean["props"]):
+            if character=="merv" or location=="parking" or any(p in ("lemon","trolley")+EVERYDAY for p in clean["props"]):
                 from studio.poly_timing import validate_scene
                 try: validate_scene({**clean,"character":character,"location":location,"action":action})
                 except ValueError as exc:raise WorkflowError(str(exc)) from None

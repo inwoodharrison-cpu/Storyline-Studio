@@ -28,12 +28,13 @@ def _station(e, published):
     return "done" if published else "publish"
 
 
-def view(store, jobs, worker_seen=None, limit=25):
+def view(store, jobs, worker_seen=None, limit=25, hidden=lambda e: False, unwritten=lambda e: False):
     kit.init(store)
     social_queue.init(store)
     with store.connect() as c:
         rows = [dict(r) for r in c.execute("SELECT * FROM episodes ORDER BY id DESC LIMIT ?", (limit,))]
         episodes = []
+        rows = [r for r in rows if not hidden({**r, "render": _load(r["render"]), "approval": _load(r["approval"])})]
         for row in rows:
             e = {k: _load(row[k]) for k in ("research", "script", "storyboard", "review", "render", "approval", "publication")}
             events = [dict(x) for x in c.execute(
@@ -42,7 +43,8 @@ def view(store, jobs, worker_seen=None, limit=25):
             published = bool(c.execute("SELECT 1 FROM social_jobs WHERE episode_id=? AND status='published' UNION SELECT 1 FROM posted WHERE episode_id=?", (row["id"], row["id"])).fetchone())
             episodes.append({
                 "id": row["id"], "title": row["title"], "premise": row["premise"], "created_at": row["created_at"],
-                "station": _station(e, published),
+                "station": "script" if not e["render"] and not e["approval"] and unwritten(row) else _station(e, published),
+                "writing": bool(not e["render"] and not e["approval"] and unwritten(row)),
                 "sources": [{k: s.get(k) for k in ("title", "url", "notes")} for s in (e["research"] or {}).get("source_receipts", [])],
                 "script": (e["script"] or {}).get("narration"),
                 "scenes": [{k: s.get(k) for k in ("title", "narration", "visual", "seconds", "location")} for s in (e["storyboard"] or {}).get("scenes", [])],

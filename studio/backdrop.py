@@ -29,7 +29,7 @@ def _pedestal(col, root, colour):
 
 
 def wanted(spec):
-    return not spec.get("climax")
+    return True
 
 
 def _tree(o):
@@ -51,7 +51,11 @@ def apply(shot):
             for part in _tree(other):
                 if part.name in col.objects:
                     col.objects.unlink(part)
-        root.location.x += .34 - root.location.x
+        # Big things stand beside and a little behind the host, small ones on the stand.
+        big = bool(root.get("large"))
+        root.location.x = .66 if big else .34
+        if big:
+            root.location.y = .4
         root["base_location"] = tuple(root.location)
         for o in list(col.objects):
             if o.name.split(".")[1:2] in (["display stand"], ["surface"], ["plinth"]):

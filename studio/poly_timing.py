@@ -2,7 +2,9 @@
 import array, hashlib, math, sys, re
 VERSION="storyline-poly-performance-v1"
 LOCATIONS=("shop","street","parking","kitchen","portrait","station","bedroom","field","laundry")
-PROPS=("checkout","banana","lemon","basket","trolley","price_tag","onion","parcel","clipboard","receipt","bell","clock","warning_cone","door","umbrella","vending_machine","cloud","storm_cloud")
+try:from studio.things import NEW as _EVERYDAY
+except ImportError:from things import NEW as _EVERYDAY
+PROPS=_EVERYDAY+("checkout","banana","lemon","basket","trolley","price_tag","onion","parcel","clipboard","receipt","bell","clock","warning_cone","door","umbrella","vending_machine","cloud","storm_cloud")
 ACTIONS=("idle","react","point","scan","weigh","label","sulk","queue","conveyor")
 STAGES=("intro","object","reaction","inspection","escalation","resolution")
 CHARACTERS=("auto","merv","none")

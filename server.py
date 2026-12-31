@@ -369,7 +369,10 @@ def episode_retry(episode_id:int):return kit.retry(STORE,episode_id)
 @app.get("/api/factory")
 def factory_floor():
     jobs_now=_workflow_state(floor_only=True)["render_jobs"]
-    return factory.view(STORE,jobs_now,worker_seen=remote_queue.last_seen_seconds() if remote_queue else 0)
+    return factory.view(STORE,jobs_now,worker_seen=remote_queue.last_seen_seconds() if remote_queue else 0,
+        # Old pre-written scripts and ideas the writer gave up on are not work in progress.
+        hidden=lambda e:not e["render"] and not e["approval"] and (production.parked(e) or edit_queue.stuck(e["id"])),
+        unwritten=lambda e:_own(e) and not edit_queue.polished(e["id"]))
 
 @app.get("/api/game-state")
 def studio_game_state():
@@ -597,6 +600,22 @@ def video(episode_id:int):
     path=(STORE.render_root/r["path"]).resolve()
     if not path.is_relative_to(STORE.render_root) or not path.is_file() or path.stat().st_size!=r["bytes"]:raise HTTPException(404,"Render unavailable.")
     return FileResponse(path,media_type="video/mp4")
+
+@app.get("/api/episodes/{episode_id}/poster.jpg")
+def poster(episode_id:int):
+    """One clear frame of a finished video for the phone screens."""
+    e=STORE.get_episode(episode_id);r=e.get("render")
+    if not r:raise HTTPException(404,"No rendered video.")
+    path=(STORE.render_root/r["path"]).resolve()
+    if not path.is_relative_to(STORE.render_root) or not path.is_file():raise HTTPException(404,"Render unavailable.")
+    picture=path.with_name("poster.jpg")
+    if not picture.is_file():
+        import subprocess
+        made=path.with_name("poster.part.jpg")
+        try:subprocess.run(["ffmpeg","-nostdin","-v","error","-y","-ss","1","-i",str(path),"-frames:v","1","-vf","scale=360:-2","-q:v","4",str(made)],timeout=30,check=True)
+        except (OSError,subprocess.SubprocessError):raise HTTPException(404,"No picture for this video.") from None
+        made.replace(picture)
+    return FileResponse(picture,media_type="image/jpeg",headers={"Cache-Control":"private, max-age=86400"})
 
 @app.post("/api/episodes/{episode_id}/approve")
 def approve(episode_id:int,payload:dict):return STORE.approve(episode_id,payload.get("decision"),payload.get("notes",""))

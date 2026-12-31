@@ -38,6 +38,19 @@ class Ideas(unittest.TestCase):
         for lines in ideas.EXAMPLES:
             self.assertEqual(ideas.check_script(list(lines)), [])
 
+    def test_same_moment_is_not_filmed_twice(self):
+        old = ["What to do if the group chat decides who pays the bill"]
+        self.assertTrue(ideas.check_premise("What to do if the group chat decides who pays the bill. You suggest a completely different game and everyone leaves the country.", old))
+        self.assertEqual(ideas.check_premise("What to do if the fridge is empty again. You close it, wait a minute, and open it as if it owes you money.", old), [])
+
+    def test_picture_follows_the_words(self):
+        from studio.things import effects, stage
+        lines = ["What to do if your alarm won't stop.", "You shout at it.", "Now it's broken.", "Instead, use a glue stick.", "It goes in the bin.", "Quiet at last."]
+        out = stage([{"narration": x, "props": ["banana"], "location": "shop"} for x in lines])
+        self.assertEqual([s["props"][0] for s in out], ["alarm_clock", "alarm_clock", "alarm_clock", "glue_stick", "bin", "bin"])
+        self.assertEqual({s["location"] for s in out[:3]}, {"bedroom"})
+        self.assertEqual([effects(x) for x in lines[:3]], [[], [], ["break"]])
+
     def test_missing_opening_line_is_restored(self):
         hook = "What to do if the bill arrives."
         rows = [{"n": i} for i in range(5)]

@@ -35,7 +35,9 @@ def frame(shot, seconds, ease, forced=None):
         target = Vector((x, y - .05, head))
     elif name == "prop":
         base = Vector(props[0][1]["base_location"])
-        target = Vector((base.x, base.y, base.z + .05))
+        big = bool(props[0][1].get("large"))
+        target = Vector((base.x, base.y, 1.05 if big else base.z + .2))
+        distance *= 1.75 if big else 1.15
     elif name == "wide":
         target = Vector((both, y, 1.05))
     else:

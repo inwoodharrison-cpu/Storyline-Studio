@@ -6,6 +6,7 @@ import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
 import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
 import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
 import {Reflector} from 'three/addons/objects/Reflector.js';
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import '@fontsource/chakra-petch/600.css';
 import '@fontsource/barlow/400.css';
@@ -79,19 +80,19 @@ function Filming({e}){
 
 function Episode({e,onDecide}){
   const job=e.render_job,running=job?.status==='running';
-  return <section className="panel">
-    <h2>#{e.id} {e.title}</h2><p className="muted">{e.premise}</p>
+  return <section className="panel episode">
+    <small className="episode-status">Video {e.id}, {status(e).toLowerCase()}</small><h2>{e.title}</h2>
+    {e.video&&<video className="reel-video" src={'/api/episodes/'+e.id+'/video'} poster={'/api/episodes/'+e.id+'/poster.jpg'} controls playsInline preload="metadata"/>}
+    {e.video&&!e.approval&&<div className="actions decide"><button className="btn primary" onClick={()=>onDecide(e.id,'approved')}>Approve video</button><button className="btn outline" onClick={()=>onDecide(e.id,'rejected')}>Bin it</button><button className="btn outline" onClick={()=>document.querySelector('.jarvis-bar input')?.focus()}>Make changes</button></div>}
+    {running&&<Filming e={e}/>}
+    {job?.status==='failed'&&!e.video&&<p>{job.error} <button className="btn outline" onClick={()=>send('/api/episodes/'+e.id+'/retry').catch(()=>{})}>Try again</button></p>}
+    {e.approval==='approved'&&<PostIt e={e}/>}
+    {e.writing?<><h3>The idea</h3><p>{e.premise}</p><p className="muted">The writer is turning this into a script.</p></>:e.scenes.length>0&&<><h3>The script</h3><ol className="script-lines">{e.scenes.map((s,i)=><li key={i}>{s.narration}<small>{s.location}</small></li>)}</ol></>}
+    {!e.video&&!e.approval&&!running&&['script','render'].includes(e.station)&&<div className="actions"><button className="btn outline" onClick={()=>onDecide(e.id,'rejected')}>Bin this idea</button></div>}
+    <h3>How it was made</h3>
     <Step title={'Research · '+e.sources.length+' sources'} done={e.sources.length>0}>{e.sources.map((s,i)=><p key={i}><a href={s.url} target="_blank" rel="noreferrer">{s.title}</a><br/><small>{s.notes}</small></p>)}</Step>
     <Step title="Idea" done={!!e.premise}><p>{e.premise}</p></Step>
-    <Step title="Script" done={!!e.script}><p>{e.script}</p></Step>
-    <Step title={'Storyboard · '+e.scenes.length+' scenes'} done={e.scenes.length>0}>{e.scenes.map((s,i)=><p key={i}><b>{i+1}. {s.title}</b> ({s.seconds}s, {s.location})<br/>{s.narration}<br/><small>{s.visual}</small></p>)}</Step>
-    <Step title="Quality check" done={e.checks.length>0&&e.checks.every(c=>c.passed)}>{e.checks.map((c,i)=><p key={i}>{c.passed?'✓':'✗'} {c.name}</p>)}</Step>
-    <Step title="Render" done={e.video} busy={running}>{running?<Filming e={e}/>:job?.status==='failed'?<p>{job.error} <button className="btn outline" onClick={()=>send('/api/episodes/'+e.id+'/retry').catch(()=>{})}>Try again</button></p>:<p>{e.video?'Video finished.':'Waiting for its turn.'}</p>}</Step>
-    {e.video&&<video className="reel-video" src={'/api/episodes/'+e.id+'/video'} controls playsInline preload="metadata"/>}
-    {e.video&&!e.approval&&<div className="actions"><button className="btn primary" onClick={()=>onDecide(e.id,'approved')}>Approve video</button><button className="btn outline" onClick={()=>document.querySelector('.jarvis-bar input')?.focus()}>Make changes</button><button className="btn outline" onClick={()=>onDecide(e.id,'rejected')}>Bin it</button></div>}
-    {e.approval&&<p>You {e.approval} this video.</p>}
-    {e.station==='render'&&!e.approval&&e.render_job?.status!=='running'&&<div className="actions"><button className="btn outline" onClick={()=>onDecide(e.id,'rejected')}>Bin this idea</button></div>}
-    {e.approval==='approved'&&<PostIt e={e}/>}
+    <Step title="Quality check" done={!e.writing&&e.checks.length>0&&e.checks.every(c=>c.passed)}>{e.checks.map((c,i)=><p key={i}>{c.passed?'✓':'✗'} {c.name}</p>)}</Step>
     <Step title="Full activity log">{e.events.map((v,i)=><p key={i}><small>{time(v.created_at)} · {v.agent} · {v.action.replaceAll('_',' ')} · {v.status}{v.message?' · '+v.message:''}</small></p>)}</Step>
   </section>;
 }
@@ -106,23 +107,36 @@ function label(text,sub,color){
   g.font='34px sans-serif';g.fillStyle='#c9c4bd';g.fillText((sub||'').slice(0,28),256,132);
   const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;
 }
-// What each video's phone shows, according to how far down the line it is.
-function drawPhone(g,e,stationIndex){
-  const W=270,H=480,color=STATIONS[stationIndex][3];
-  g.fillStyle='#0d1230';g.fillRect(0,0,W,H);
-  g.fillStyle=color;g.fillRect(0,0,W,8);
-  g.textAlign='left';g.fillStyle='#fff';g.font="600 26px 'Chakra Petch', sans-serif";
-  const wrap=(text,y,size,max,fill='#dfe6ff')=>{g.fillStyle=fill;g.font=size+"px Barlow, sans-serif";let line='',n=0;
-    for(const w of String(text||'').split(' ')){const next=line?line+' '+w:w;if(g.measureText(next).width>W-36&&line){g.fillText(line,18,y+n*size*1.3);line=w;if(++n>=max)return y+n*size*1.3}else line=next}
-    g.fillText(line,18,y+n*size*1.3);return y+(n+1)*size*1.3};
-  g.fillText('Video '+e.id,18,44);
-  let y=wrap(e.title,82,28,3,'#fff')+10;
-  if(stationIndex===0){wrap(e.sources.length?e.sources.length+' sources found':'Looking for an idea',y,22,2,color);wrap(e.premise,y+50,21,8)}
-  else if(stationIndex===1){wrap(e.script||'Writing the script',y,21,11)}
-  else{e.scenes.slice(0,4).forEach((sc,i)=>{const x=18+(i%2)*122,top=y+Math.floor(i/2)*128;g.fillStyle=['#27386f','#4a2a63','#1f5a66','#6a3b2a'][i];g.fillRect(x,top,112,116);g.fillStyle=color;g.fillRect(x,top,112,4);g.fillStyle='#fff';g.font="600 30px 'Chakra Petch', sans-serif";g.fillText(String(i+1),x+10,top+38);g.font='16px Barlow, sans-serif';g.fillText(String(sc.title).slice(0,13),x+10,top+100)})}
-  const job=e.render_job;
-  if(job?.status==='running'&&job.frames_total){const p=(job.frames_rendered||0)/job.frames_total;g.fillStyle='#1c2450';g.fillRect(18,H-58,W-36,16);g.fillStyle='#37d6ff';g.fillRect(18,H-58,(W-36)*p,16);wrap('Filming '+Math.round(p*100)+'%',H-20,20,1,'#fff')}
-  else if(e.video&&!e.approval)wrap('Tap to watch and approve',H-24,20,1,'#7cf29a');
+// One plain sentence about where a video is up to.
+const status=e=>{const j=e.render_job;
+  if(e.approval==='approved')return e.station==='done'?'Posted':'Approved';
+  if(j?.status==='running')return j.frames_total?'Filming '+Math.round((j.frames_rendered||0)/j.frames_total*100)+'%':'Starting to film';
+  if(j?.status==='failed')return 'Needs another try';
+  if(e.video)return 'Ready to watch';
+  if(e.writing)return 'Being written';
+  return e.station==='render'?'Next to film':'In progress'};
+const picture=e=>e.video?'/api/episodes/'+e.id+'/poster.jpg':e.render_job?.status==='running'&&e.render_job.frames_rendered>1?'/api/episodes/'+e.id+'/live.jpg?f='+e.render_job.frames_rendered:'';
+const short=t=>String(t||'').replace(/^what to do if\s+/i,'').replace(/^./,c=>c.toUpperCase());
+// Each phone on the belt is a real video screen: the picture, its progress and what to do next.
+function drawPhone(g,e,stationIndex,photo){
+  const W=360,H=640,color=STATIONS[stationIndex][3],face="'Chakra Petch', sans-serif",text='Barlow, sans-serif';
+  const round=(x,y,w,h,r)=>{g.beginPath();g.roundRect(x,y,w,h,r)};
+  g.clearRect(0,0,W,H);g.save();round(0,0,W,H,38);g.clip();
+  if(photo){const k=Math.max(W/photo.width,H/photo.height),w=photo.width*k,h=photo.height*k;g.drawImage(photo,(W-w)/2,(H-h)/2,w,h)}
+  else{g.fillStyle='#151d45';g.fillRect(0,0,W,H);const glow=g.createRadialGradient(W*.5,H*.36,10,W*.5,H*.36,H*.55);glow.addColorStop(0,color);glow.addColorStop(1,'#151d4500');g.globalAlpha=.75;g.fillStyle=glow;g.fillRect(0,0,W,H);g.globalAlpha=1;
+    g.fillStyle='#ffffff';g.textAlign='center';g.font='600 190px '+face;g.fillText(String(e.id),W/2,H*.44)}
+  const shade=g.createLinearGradient(0,H*.45,0,H);shade.addColorStop(0,'#080c2000');shade.addColorStop(.5,'#080c20d9');shade.addColorStop(1,'#080c20');g.fillStyle=shade;g.fillRect(0,H*.45,W,H*.55);
+  // Story bars: one per stop on the line, filled as far as it has got.
+  for(let i=0;i<8;i++){g.fillStyle=i<=stationIndex?color:'#ffffff55';round(20+i*40.6,20,35,7,4);g.fill()}
+  g.textAlign='left';g.font='600 27px '+text;const said=status(e),wide=g.measureText(said).width+36;g.fillStyle='#080c20d0';round(18,42,wide,46,23);g.fill();g.fillStyle='#fff';g.fillText(said,36,74);
+  if(e.video&&!e.approval){g.fillStyle='#ffffffee';g.beginPath();g.arc(W/2,H*.42,50,0,7);g.fill();g.fillStyle='#0a0f26';g.beginPath();g.moveTo(W/2-15,H*.42-24);g.lineTo(W/2+27,H*.42);g.lineTo(W/2-15,H*.42+24);g.fill()}
+  g.font='600 39px '+face;const lines=[];let line='';for(const w of short(e.title).split(' ')){const next=line?line+' '+w:w;if(g.measureText(next).width>W-44&&line){lines.push(line);line=w}else line=next}lines.push(line);
+  const shown=lines.slice(0,4);if(lines.length>4)shown[3]+='…';
+  g.fillStyle='#fff';shown.forEach((l,i)=>g.fillText(l,22,H-66-(shown.length-1-i)*43));
+  const j=e.render_job;
+  if(j?.status==='running'&&j.frames_total){g.fillStyle='#ffffff40';round(22,H-42,W-44,14,7);g.fill();g.fillStyle=color;round(22,H-42,Math.max(14,(W-44)*(j.frames_rendered||0)/j.frames_total),14,7);g.fill()}
+  else{g.font='400 25px '+text;g.fillStyle='#c9d3f7';g.fillText('Video '+e.id+(e.video&&!e.approval?', tap to watch':', tap to open'),22,H-26)}
+  g.restore();
 }
 
 const FLOW={
@@ -208,14 +222,14 @@ function Scene({data,focus,onPick}){
 
     // One phone per video, riding the belt.
     const phones=new Map();let signature='',screenId=null;
-    const body=new THREE.BoxGeometry(.74,1.3,.09),face=new THREE.PlaneGeometry(.67,1.19);
+    const body=new RoundedBoxGeometry(.8,1.38,.1,5,.05),face=new THREE.PlaneGeometry(.73,1.298);
     const makePhone=id=>{
-      const g=new THREE.Group();const c=document.createElement('canvas');c.width=270;c.height=480;
-      const texture=new THREE.CanvasTexture(c);texture.colorSpace=THREE.SRGBColorSpace;
+      const g=new THREE.Group();const c=document.createElement('canvas');c.width=360;c.height=640;
+      const texture=new THREE.CanvasTexture(c);texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=renderer.capabilities.getMaxAnisotropy();
       const shell=new THREE.Mesh(body,new THREE.MeshStandardMaterial({color:'#11162b',metalness:.7,roughness:.25}));shell.castShadow=true;shell.userData={type:'episode',id};
-      const front=new THREE.Mesh(face,new THREE.MeshBasicMaterial({map:texture,toneMapped:false,color:'#d8d8d8'}));front.position.z=.047;front.userData={type:'episode',id};
+      const front=new THREE.Mesh(face,new THREE.MeshBasicMaterial({map:texture,transparent:true,toneMapped:false,color:'#e4e4e4'}));front.position.z=.052;front.userData={type:'episode',id};
       g.add(shell,front);g.rotation.x=-.12;scene.add(g);pick.push(shell,front);
-      return{g,c,texture,shell,front,x:null,drawn:''};
+      return{g,c,texture,shell,front,x:null,drawn:'',src:'',photo:null};
     };
     const drop=(id,p)=>{for(const m of[p.shell,p.front]){pick.splice(pick.indexOf(m),1);m.material.dispose()}p.texture.dispose();scene.remove(p.g);if(phones.get(id)===p)phones.delete(id)};
     const rebuild=()=>{
@@ -225,19 +239,22 @@ function Scene({data,focus,onPick}){
       d.episodes.forEach(e=>{if(e.approval!=='rejected'||binned.has(e.id))return;binned.add(e.id);const p=phones.get(e.id);
         if(!p||first||still||e.replaced)return;phones.delete(e.id);bin.add(p.g,'−5 XP',()=>drop(e.id,p))});
       d.episodes.forEach(e=>{if(e.approval!=='approved'||approved.has(e.id))return;approved.add(e.id);const p=phones.get(e.id);if(p&&!first&&!still)bin.cheer(p.g.position,'+10 XP')});first=false;
-      d.episodes.filter(e=>e.station!=='done'&&e.approval!=='rejected').forEach(e=>{
+      [...d.episodes].sort((a,b)=>(b.render_job?.status==='running')-(a.render_job?.status==='running')).filter(e=>e.station!=='done'&&e.approval!=='rejected').forEach(e=>{
         const i=STATIONS.findIndex(s=>s[0]===e.station);if(i<0)return;const n=count[i]=(count[i]||0)+1;if(n>3)return;
         seen.add(e.id);let p=phones.get(e.id);if(!p){p=makePhone(e.id);phones.set(e.id,p);p.x=i*GAP-GAP}
-        p.target=i*GAP+(n-1)*.86-(Math.min(3,d.episodes.filter(x=>x.station===e.station&&x.approval!=='rejected').length)-1)*.43;p.busy=e.render_job?.status==='running';
+        p.target=i*GAP+(n-1)*.9-(Math.min(3,d.episodes.filter(x=>x.station===e.station&&x.approval!=='rejected').length)-1)*.45;p.busy=e.render_job?.status==='running';
         const state=[e.station,e.title,e.render_job?.status,e.render_job?.frames_rendered,!!e.video,e.approval,e.scenes.length].join('|');
-        if(state!==p.drawn){p.drawn=state;drawPhone(p.c.getContext('2d'),e,i);p.texture.needsUpdate=true}
+        const paint=()=>{drawPhone(p.c.getContext('2d'),e,i,p.photo);p.texture.needsUpdate=true};
+        if(state!==p.drawn){p.drawn=state;paint()}
+        const src=picture(e);
+        if(src!==p.src){p.src=src;if(src){const img=new Image();img.onload=()=>{if(p.src===src&&phones.get(e.id)===p){p.photo=img;paint()}};img.src=src}else p.photo=null}
       });
       for(const[id,p] of phones)if(!seen.has(id))drop(id,p);
       const done=d.episodes.find(e=>e.video&&!e.approval)||d.episodes.find(e=>e.video);
       if(done&&done.id!==screenId){screenId=done.id;video.src='/api/episodes/'+done.id+'/video';video.play().catch(()=>{});panel.material.map=videoTexture;panel.material.needsUpdate=true;panel.userData={type:'episode',id:done.id};if(!pick.includes(panel))pick.push(panel)}
     };
 
-    const composer=new EffectComposer(renderer);composer.addPass(new RenderPass(scene,camera));
+    const composer=new EffectComposer(renderer,new THREE.WebGLRenderTarget(256,256,{type:THREE.HalfFloatType,samples:4}));composer.addPass(new RenderPass(scene,camera));
     composer.addPass(new UnrealBloomPass(new THREE.Vector2(256,256),.12,.3,.95));composer.addPass(new OutputPass());const blur=motionBlurPass();composer.addPass(blur);
     // Quality steps down by itself until the factory moves smoothly on this machine.
     // 0 everything, 1 no floor reflection, 2 no glow or blur, 3 fewer pixels and no shadow refresh.
@@ -338,6 +355,8 @@ export default function Factory({onDecide}){
     const e=data?.episodes.find(x=>x.id===p.id);if(!e)return;const i=STATIONS.findIndex(s=>s[0]===e.station);if(i>=0)setFocus(i);setOpen({type:'episode',id:p.id});
   };
   const [key,title]=STATIONS[focus],here=data?.episodes.filter(e=>e.station===key&&e.approval!=='rejected')||[];
+  // Everything at this stop first, then whatever is being filmed right now.
+  const filmingNow=data?.episodes.filter(e=>e.render_job?.status==='running')||[],strip=[...here.filter(e=>filmingNow.includes(e)),...here.filter(e=>!filmingNow.includes(e)),...filmingNow.filter(e=>!here.includes(e))];
   const episode=open?.type==='episode'?data?.episodes.find(e=>e.id===open.id):null;
   return <div className="factory3d">
     <Scene data={data} focus={focus} onPick={pick}/>
@@ -345,10 +364,10 @@ export default function Factory({onDecide}){
     <nav className="factory-line" aria-label="Production line">{STATIONS.map(([k,t,,c],i)=><button key={k} style={{'--c':c}} className={i===focus?'on':''} aria-label={t} aria-current={i===focus?'step':undefined} onClick={()=>{setOpen(null);setFocus(i)}}><i/>{data?.episodes.some(e=>e.station===k&&e.approval!=='rejected')&&<b/>}</button>)}</nav>
     <div className="factory-pc">{data?PC(data.worker_last_seen_seconds):''}</div>
     <div className="factory-tools"><button onClick={()=>setOpen({type:'idea'})}>Add an idea</button><button onClick={()=>setOpen({type:'kit'})}>Cast and sets</button></div>
-    {!open&&data?.episodes.filter(e=>e.render_job?.status==='running').slice(0,1).map(e=>{const j=e.render_job,done=j.frames_rendered||0;
-      return <button key={e.id} className="factory-live" onClick={()=>pick({type:'episode',id:e.id})}>
-        {j.frames_total&&done>1?<img src={'/api/episodes/'+e.id+'/live.jpg?f='+done} alt="" onError={x=>{x.target.style.visibility='hidden'}} onLoad={x=>{x.target.style.visibility='visible'}}/>:null}
-        <span><b>Making video {e.id} now</b><small>{j.stage||'Waiting for your PC'}</small>{j.frames_total?<progress value={done} max={j.frames_total}/>:null}</span></button>})}
+    {!open&&strip.length>0&&<div className="factory-strip" role="list" aria-label={'Videos at '+title}>{strip.map(e=>{const j=e.render_job,run=j?.status==='running',src=picture(e);
+      return <button key={e.id} role="listitem" className={'factory-card'+(run?' on':'')} onClick={()=>pick({type:'episode',id:e.id})}>
+        <span className="factory-thumb">{src?<img key={e.video?'v':'l'} src={src} alt="" onError={x=>{x.target.style.visibility='hidden'}} onLoad={x=>{x.target.style.visibility='visible'}}/>:<b>{e.id}</b>}</span>
+        <span className="factory-words"><small>{status(e)}</small><b>{short(e.title)}</b>{run&&<><small>{j.stage||'Waiting for your PC'}</small>{j.frames_total?<progress value={j.frames_rendered||0} max={j.frames_total}/>:null}</>}</span></button>})}</div>}
     {open&&<div className="factory-drawer"><button className="factory-close" onClick={()=>setOpen(null)} aria-label="Close">✕</button>
       {open.type==='kit'?<Kit/>:open.type==='idea'?<NewIdea onMade={id=>{load();setOpen({type:'episode',id})}}/>:episode?<Episode key={episode.id} e={episode} onDecide={async(id,d)=>{const i=STATIONS.findIndex(s=>s[0]===episode.station);if(i>=0)setFocus(i);setOpen(null);await onDecide(id,d);await load();if(d==='approved')setTimeout(()=>setOpen(o=>o||{type:'episode',id}),3200)}}/>:
        <section className="panel"><h2>{title}</h2>{here.length?here.map(e=><button key={e.id} className="btn outline wide" onClick={()=>setOpen({type:'episode',id:e.id})}>#{e.id} {e.title}</button>):<p className="muted">Nothing at this station right now.</p>}<h3>All videos</h3>{data?.episodes.map(e=><button key={e.id} className="btn outline wide" onClick={()=>setOpen({type:'episode',id:e.id})}>#{e.id} {e.title} · {e.approval||e.station}</button>)}</section>}
