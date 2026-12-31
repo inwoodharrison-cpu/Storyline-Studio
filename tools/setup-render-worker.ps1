@@ -15,9 +15,20 @@ function Find-Exe($name, $places) {
   return $null
 }
 
+function Test-Py312 {
+  $ErrorActionPreference = 'Continue'
+  try { & py -3.12 -c "pass" 2>$null | Out-Null; return $LASTEXITCODE -eq 0 } catch { return $false }
+}
+
 Write-Host "1/5 Blender"
-$blender = Find-Exe 'blender.exe' @("$env:ProgramFiles\Blender Foundation", "${env:ProgramFiles(x86)}\Steam\steamapps\common\Blender")
-if (-not $blender) { throw "Blender was not found. Install it from blender.org, then run this again." }
+$blenderPlaces = @("$env:ProgramFiles\Blender Foundation", "${env:ProgramFiles(x86)}\Steam\steamapps\common\Blender")
+$blender = Find-Exe 'blender.exe' $blenderPlaces
+if (-not $blender) {
+  Write-Host "Installing Blender (free). Say Yes if Windows asks."
+  winget install --id BlenderFoundation.Blender -e --accept-source-agreements --accept-package-agreements
+  $blender = Find-Exe 'blender.exe' $blenderPlaces
+}
+if (-not $blender) { throw "Blender did not install. Install it from blender.org, then run this again." }
 
 Write-Host "2/5 FFmpeg"
 $places = @("$env:LOCALAPPDATA\Microsoft\WinGet\Packages")
@@ -29,8 +40,17 @@ if (-not $ffmpeg) {
 if (-not $ffmpeg) { throw "FFmpeg did not install." }
 
 Write-Host "3/5 Python packages"
-$python = "$root\.venv\Scripts\python.exe"
-if (-not (Test-Path $python)) { py -3 -m venv "$root\.venv" }
+# The voice does not work on Python 3.14 or newer, so the worker gets its own 3.12.
+$python = "$root\.venv312\Scripts\python.exe"
+if (-not (Test-Path $python)) {
+  if (-not (Test-Py312)) { winget install --id Python.Python.3.12 -e --scope user --accept-source-agreements --accept-package-agreements }
+  if (Test-Py312) { py -3.12 -m venv "$root\.venv312" }
+  else {
+    $base312 = "$env:LOCALAPPDATA\Programs\Python\Python312\python.exe"
+    if (-not (Test-Path $base312)) { throw "Python 3.12 did not install. Get it from python.org, then run this again." }
+    & $base312 -m venv "$root\.venv312"
+  }
+}
 & $python -m pip install --quiet -r "$root\requirements.txt" kokoro-onnx==0.6.0
 if ($LASTEXITCODE -ne 0) { throw "Python packages did not install." }
 
@@ -77,4 +97,5 @@ $shortcut.WorkingDirectory = $root
 $shortcut.WindowStyle = 7
 $shortcut.Save()
 Start-Process "$root\Start-Render-Worker.bat" -WorkingDirectory $root
-Write-Host "Done. The worker is running in its own window."
+Start-Process "https://storyline-studio-production.up.railway.app/game"
+Write-Host "Done. The worker is running in its own window and the site is open. Sign in with the name studio."
