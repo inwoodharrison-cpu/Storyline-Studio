@@ -22,7 +22,7 @@ def look(search=_search, cache=CACHE, hours=6):
     """The most watched short videos found, [{title, views, url}]; [] if nothing could be read."""
     try:
         saved = json.loads(cache.read_text(encoding="utf8"))
-        if time.time() - saved["at"] < hours * 3600:
+        if len(saved["rows"]) >= 5 and time.time() - saved["at"] < hours * 3600:
             return saved["rows"]
     except (OSError, ValueError, KeyError):
         pass
