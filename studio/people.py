@@ -198,7 +198,7 @@ def build(col, key, variant=None):
         _ball(n(f"glint_{side}"), col, head, (.055 * x, -.161, .031), (.007, .004, .007), "ffffff", .1, 10)
         lid = _ball(n(f"lid_{side}"), col, head, (.062 * x, -.142, .072), (.05, .034, .018), skin, segments=16)
         lid["rest_z"] = .072
-        brow = _sculpt(n(f"brow_{side}"), col, head, (.068 * x, -.152, .092), [((-.036, 0, 0), (0, -.004, .009), .016, .019), ((0, -.004, .009), (.036, 0, 0), .019, .016)], c.get("brow") or ("241a14" if c["style"] == "hardhat" else hair), .7, voxel=.004, keep=.45)
+        brow = _sculpt(n(f"brow_{side}"), col, head, (.068 * x, -.154, .079), [((-.036, 0, 0), (0, -.004, .009), .016, .019), ((0, -.004, .009), (.036, 0, 0), .019, .016)], c.get("brow") or ("241a14" if c["style"] == "hardhat" else hair), .7, voxel=.004, keep=.45)
         brow.rotation_euler.y = .08 * x
     mouth = _ball(n("mouth"), col, head, (0, -.147, -.122), (.05, .02, .011), "7a4636", .6, 20)
     mouth["rest_z"] = -.122
@@ -270,7 +270,7 @@ def pose(root, t, sec, action, *, jaw, gesture, nod, walking=0.0, record=None, r
     lift = .5 + .5 * math.sin(sec * 1.9)
     c["brow_L"].rotation_euler.y = -.08 - (.38 if angry else -.1)
     c["brow_R"].rotation_euler.y = .08 + (.38 if angry else .12 * lift)
-    c["brow_R"].location.z = .092 + (0 if angry else .03 * lift * max(gesture, .3))
+    c["brow_R"].location.z = .079 + (0 if angry else .03 * lift * max(gesture, .3))
     c["head"].rotation_euler = (math.radians(5 * nod + (9 if action == "sulk" else 0)), math.radians(3 * math.sin(sec * 1.3)), math.radians(6 * math.sin(sec * .9)))
     if look:
         c["head"].rotation_euler.x += look[0]

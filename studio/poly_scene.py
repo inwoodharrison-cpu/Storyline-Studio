@@ -253,7 +253,7 @@ def setup(spec,w,h,threads,filmcraft="0",fps=24,graphics="0"):
             scene.view_settings.exposure=-.75
         import backdrop
         if world:
-            scene.view_settings.exposure=-.8 if loc in ("street","field") else -.35
+            scene.view_settings.exposure=-.7 if loc in ("street","field") else -.12
             if backdrop.wanted(spec) and not shot.get("gag"):backdrop.apply(shot)
         import type3d
         shot["titles"]=type3d.Titles(col,cam,spec,fps)

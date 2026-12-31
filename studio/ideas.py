@@ -192,14 +192,14 @@ EXAMPLES = (
      "Don't get on it. That's exactly how they get you to work.",
      "And don't ring the bell, or everyone on board gets off in your bed.",
      "Instead, stand by the wardrobe and ask them all for the right change.",
-     "Within a week you'll have forty regulars and a complaint about the toilet.",
-     "By Thursday the bus is on time. The only one running late is you."),
+     "By Sunday you'll have forty regulars and a complaint about the toilet.",
+     "The bus is running on time now. The only one running late is you."),
     ("What to do if your fridge has grown legs and left the house.",
      "Don't chase it. A fridge can smell panic, and it's got all your cheese.",
      "Don't put up posters either. Strangers will bring you three different fridges.",
      "Instead, leave the back door open and put one magnet on the step.",
      "It'll be home by midnight, with two smaller fridges it won't discuss.",
-     "Buy more milk. You're not missing a fridge now, you're raising a family."),
+     "Buy more milk, and never ask the fridge who the father is."),
 )
 RULES = (
     BRIEF +
@@ -214,7 +214,7 @@ RULES = (
     "Every line follows from the last and is something you could photograph. Full spoken sentences, 9 to 16 words.\n"
     "Weak (never write like this): 'The till beeps. You pay. It beeps again. You are still paying.' Nothing impossible, nothing to look at.\n"
     "Strong:\n" + " / ".join(EXAMPLES[0]) + "\nStrong:\n" + " / ".join(EXAMPLES[1])
-    + "\nLearn the shape and the voice. Never reuse their subject, their lines or their jokes.\n")
+    + "\nLearn the shape and the voice. Never reuse their subject, their lines or their jokes, and do not end on \"you're not this now, you're that\".\n")
 
 
 # The writer may only lean on things the studio can actually put on screen.
