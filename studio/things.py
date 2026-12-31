@@ -7,6 +7,7 @@ WORDS = {
     "alarm_clock": r"alarms?|snooz\w*", "fridge": r"fridges?|freezer", "milk": r"milk|carton", "sandwich": r"sandwich(?:es)?|tuna",
     "crisps": r"crisps|chips|snacks?", "glue_stick": r"glue", "mug": r"mugs?|tea|coffee|cuppa|kettle", "toaster": r"toasters?|toast",
     "bread": r"bread|loaf", "bank_card": r"bank card|credit card|debit card|your card|free trial|subscriptions?|refund",
+    "tablet": r"tablets?|ipads?", "laptop": r"laptops?|computers?|website|spreadsheets?|online form",
     "phone": r"phones?|apps?|text|texts|message|messages|group chat|photo|online|email|999|landline|call|calls",
     "cash": r"cash|money|quid|pounds?|£\d*|pence|tips?|fined?|pay|pays|paid|paying", "keys": r"keys?", "shopping_bag": r"shopping|carrier bag|bags?",
     "letter": r"letters?|envelopes?|delivery card|post|postman|postcode|mail", "bin": r"wheelie bins?|bins?|binned|rubbish", "bus": r"bus|buses", "car": r"cars?|lift home",
@@ -15,7 +16,7 @@ WORDS = {
     "receipt": r"receipts?|bill|tickets?", "bell": r"bells?|doorbell", "clock": r"clock|watch", "warning_cone": r"cones?", "door": r"doors?|knock\w*",
     "umbrella": r"umbrellas?", "vending_machine": r"vending(?: machines?)?", "storm_cloud": r"rain\w*|storm|thunder|clouds?|drenched|soaked",
 }
-NEW = ("alarm_clock", "fridge", "milk", "sandwich", "crisps", "glue_stick", "mug", "toaster", "bread", "bank_card", "phone", "cash",
+NEW = ("alarm_clock", "fridge", "milk", "sandwich", "crisps", "glue_stick", "mug", "toaster", "bread", "bank_card", "phone", "tablet", "laptop", "cash",
        "keys", "shopping_bag", "letter", "bin", "bus", "car")
 LARGE = ("fridge", "bin", "door", "vending_machine", "checkout", "trolley", "umbrella", "storm_cloud", "cloud")
 
@@ -146,9 +147,6 @@ def cues(scenes):
     if big is not None:
         moment = scenes[big]["start_seconds"] + scenes[big]["actual_seconds"] * .4
         out += [(moment + (.5 if fx == "swarm" else 0), fx) for fx in effects(scenes[big]["narration"])]
-    for scene in scenes:  # the stamp lands just before "instead"
-        if str(scene.get("narration", "")).lower().startswith("instead") and scene["start_seconds"] > .5:
-            out.append((scene["start_seconds"], "slam"))
     return sorted(out)
 
 
@@ -288,12 +286,9 @@ def build(name, api, col, root):
             box((-.23 + i * .155, -.062 + i * .017, .2), (.11, .012, .03), "e9e4ff", .005, .4, tilt)
         for x, c in ((.2, "ff4b3e"), (.27, "ffb01f")):
             tube((x, -.035 - .01 * (x > .22), .11), .055, .016, c, turn=(math.pi / 2 + .16, 0, -.12), edge=.004)
-    elif name == "phone":
-        box((0, 0, .47), (.5, .06, .92), "1b1e2b", .028, .2)
-        box((0, -.032, .47), (.45, .01, .85), "3fa9ff", .004, .3)
-        for x, z, w, c in ((-.06, .73, .27, "ffffff"), (.06, .57, .27, "7cf29a"), (-.04, .41, .31, "ffffff"), (.08, .25, .23, "7cf29a")):
-            box((x, -.042, z), (w, .016, .1), c, .007, .5)
-        tube((0, -.04, .1), .03, .012, "e8f3ff", turn=flat, edge=.003)
+    elif name in ("phone", "tablet", "laptop"):
+        import devices
+        return devices.build(name, col, root)
     elif name == "cash":
         for i in range(5):
             box((.012 * (i % 2), 0, .05 + i * .075), (.68, .36, .065), ("4fbf67", "63cf79")[i % 2], .012, .6, (0, 0, (i % 3 - 1) * .05))

@@ -9,7 +9,8 @@ import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
 import {Reflector} from 'three/addons/objects/Reflector.js';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
-import {createFx,motionBlurPass} from './factoryFx.js';
+import {createFx} from './factoryFx.js';
+import {clamp,createPacer,createSpin,glideIn,softMax,softRise,spring} from './motion.js';
 import{createBin}from'./binFx.js';
 import{createSigns}from'./floorSigns.js';
 import Editor from'./Editor.jsx';
@@ -130,6 +131,12 @@ function Sheets(){
 // How far along the line a video is.
 function Rail({at}){return <ol className="rail" aria-label={'Stop '+(at+1)+' of 8: '+STATIONS[at]?.[1]}>{STATIONS.map(([k,t,,c],i)=><li key={k} style={{'--c':c}} className={i<at?'past':i===at?'now':''} aria-current={i===at?'step':undefined}><i/>{i===at&&<span>{t}</span>}</li>)}</ol>}
 
+// Nothing is filmed until you have read it and said yes.
+export function FilmIt({id,onDone}){
+  const [busy,setBusy]=useState(false),[note,setNote]=useState('');
+  return <><button className="btn primary" disabled={busy} onClick={async()=>{setBusy(true);setNote('');try{await send('/api/episodes/'+id+'/film');await onDone?.()}catch(x){setNote(x.message)}finally{setBusy(false)}}}>{busy?'One moment…':'Film this one'}</button>{note&&<p role="alert">{note}</p>}</>;
+}
+
 function Episode({e,onDecide,onEdit,onReopen}){
   const job=e.render_job,running=job?.status==='running',at=Math.max(0,STATIONS.findIndex(s=>s[0]===e.station)),decided=e.approval&&!e.replaced;
   const [tab,setTab]=useState(e.approval==='approved'?'post':'script'),[sure,setSure]=useState(''),[note,setNote]=useState(''),[busy,setBusy]=useState(false);
@@ -143,7 +150,7 @@ function Episode({e,onDecide,onEdit,onReopen}){
     {running&&<div className="ep-now" role="status"><b>{job.stage||'Waiting for your PC to pick this up'}</b>{job.frames_total?<><progress value={job.frames_rendered||0} max={job.frames_total}/><small>{Math.round((job.frames_rendered||0)/job.frames_total*100)}% filmed{minutes(job.seconds_left)}</small></>:null}</div>}
     {job?.status==='failed'&&!e.video&&<div className="ep-now"><b>Filming stopped</b><p>{job.error}</p><button className="btn primary" onClick={()=>send('/api/episodes/'+e.id+'/retry').catch(()=>{})}>Try again</button></div>}
     {e.video&&!e.approval&&<div className="ep-act"><button className="btn primary" onClick={()=>onDecide(e.id,'approved')}>Approve</button><button className="btn outline" onClick={()=>onEdit(e.id)}>Edit and leave notes</button><button className="btn outline bad" onClick={()=>onDecide(e.id,'rejected')}>Bin it</button></div>}
-    {!e.video&&!e.approval&&!running&&['script','render'].includes(e.station)&&<div className="ep-act"><button className="btn outline bad" onClick={()=>onDecide(e.id,'rejected')}>Bin this idea</button></div>}
+    {!e.video&&!e.approval&&!running&&['script','render'].includes(e.station)&&<div className="ep-act">{e.needs_ok&&<FilmIt id={e.id} onDone={()=>onReopen(e.id)}/>}<button className="btn outline bad" onClick={()=>onDecide(e.id,'rejected')}>Bin this idea</button></div>}
     {decided&&<div className="ep-mind"><p>{e.approval==='approved'?'You approved this one.':'You binned this one.'} Changed your mind?</p>
       {sure?<div className="ep-act"><button className="btn primary" disabled={busy} onClick={()=>undo(sure)}>{busy?'One moment…':sure==='bin'?'Yes, bin it':sure==='edit'?'Yes, send it back':'Yes, bring it back'}</button><button className="btn outline" onClick={()=>setSure('')}>Leave it</button></div>
       :<div className="ep-act">{e.approval==='approved'?<><button className="btn outline" onClick={()=>setSure('edit')}>Send it back with notes</button><button className="btn outline bad" onClick={()=>setSure('bin')}>Bin it</button></>:<button className="btn outline" onClick={()=>setSure('back')}>Bring it back</button>}</div>}{note&&<p role="alert">{note}</p>}</div>}
@@ -186,6 +193,7 @@ const total=e=>(e.posted||[]).reduce((n,p)=>n+(p.views||0),0);
 export function moves(d){const out=[];if(!d)return out;
   for(const e of d.episodes){if(e.approval==='rejected')continue;const v=e.version>1?' v'+e.version:'';
     if(e.video&&!e.approval&&!e.notes_working)out.push({id:e.id,rank:e.notes_check?0:2,go:'editor',tag:'Review'+v,say:e.notes_check?'Check '+(e.notes_check===1?'the fix':e.notes_check+' fixes'):e.notes_open?'Send your '+(e.notes_open===1?'note':e.notes_open+' notes'):'Watch and decide'});
+    if(e.needs_ok&&!e.video&&!e.approval)out.push({id:e.id,rank:2.5,go:'episode',tag:'Your OK',say:'Read the script'});
     if(e.station==='publish'){const due=e.post_day&&e.post_day<=today();if(!e.post_day||due)out.push({id:e.id,rank:due?1:3,go:'episode',tag:'Post it',say:due?'Post it today':'Post it or pick a day'})}
     if(e.station==='done'&&e.posted.some(p=>p.views==null&&Date.now()-new Date(p.created_at)>864e5))out.push({id:e.id,rank:4,go:'episode',tag:'Add views',say:'Add the views so the writer learns'})}
   return out.sort((a,b)=>a.rank-b.rank||a.id-b.id)}
@@ -213,6 +221,7 @@ const status=e=>{const j=e.render_job;
   if(j?.status==='failed')return 'Needs another try';
   if(e.video)return e.version>1?'Version '+e.version+' ready':'Ready to watch';
   if(e.writing)return 'Being written';
+  if(e.needs_ok)return 'Waiting for your OK';
   return e.station==='render'?'Next to film':'In progress'};
 const poster=e=>'/api/episodes/'+e.id+'/poster.jpg';
 // Pictures filmed so far, loaded once each and played back as a rough cut.
@@ -295,7 +304,7 @@ function Scene({data,crew,focus,floor,wide,paused,selected,onPick,onReady,tower:
     const mirror=new Reflector(new THREE.PlaneGeometry(end+18,13.4),{textureWidth:phoneSized?384:768,textureHeight:phoneSized?384:768,color:'#9aa4b4'});
     mirror.rotation.x=-Math.PI/2;mirror.position.set(end/2,-.012,.3);scene.add(mirror);
     // The reflection is a second drawing of the room, so while the camera rests it is only refreshed now and then.
-    const reflect=mirror.onBeforeRender;let glances=0,moving=true;mirror.onBeforeRender=(...a)=>{if(glances++%(moving?2:4)===0)reflect.apply(mirror,a)};mirror.camera.layers.set(0);
+    const reflect=mirror.onBeforeRender;let glances=0,moving=true;mirror.onBeforeRender=(...a)=>{if(moving||glances++%4===0)reflect.apply(mirror,a)};mirror.camera.layers.set(0);
 
     const loader=new GLTFLoader();loader.setMeshoptDecoder(MeshoptDecoder);const floors=[],shared=new Map(),fetchModel=url=>new Promise((ok,no)=>loader.load(url,ok,undefined,no));
     // Every model uses the same paint pots: a material that already exists is reused, so nothing is uploaded twice.
@@ -402,35 +411,42 @@ function Scene({data,crew,focus,floor,wide,paused,selected,onPick,onReady,tower:
 
     camera.layers.enable(1);{const skip=o=>o.traverse(x=>x.layers.set(1));skip(motes);ground.children.forEach(o=>{if(o.material===beam)skip(o)});signs.picks.forEach(o=>skip(o.parent))}
     const composer=new EffectComposer(renderer,new THREE.WebGLRenderTarget(256,256,{type:THREE.HalfFloatType,samples:4}));composer.addPass(new RenderPass(scene,camera));
-    const bloom=new UnrealBloomPass(new THREE.Vector2(256,256),.17,.4,.95),full=bloom.setSize.bind(bloom);bloom.setSize=(w,h)=>full(Math.ceil(w/2),Math.ceil(h/2));composer.addPass(bloom);composer.addPass(new OutputPass());const blur=motionBlurPass();composer.addPass(blur);
+    const bloom=new UnrealBloomPass(new THREE.Vector2(256,256),.17,.4,.95),full=bloom.setSize.bind(bloom);bloom.setSize=(w,h)=>full(Math.ceil(w/2),Math.ceil(h/2));composer.addPass(bloom);composer.addPass(new OutputPass());
     // Sharpness follows the machine: it climbs towards every pixel your screen has while frames stay quick, and eases off when they do not.
     // What it learns is kept, so the next visit starts at the right setting.
-    let level=0,frames=0,spent=0,calmFor=0,ceiling=Infinity;const native=()=>el.clientWidth*el.clientHeight*Math.min(devicePixelRatio,phoneSized?2:1.5)**2,slot='storyline-sharpness-'+screen.width+'x'+screen.height;
+    let level=0,frames=0,spent=0,calmFor=0,ceiling=Infinity;const native=()=>el.clientWidth*el.clientHeight*Math.min(devicePixelRatio,phoneSized?2:1.5)**2,slot='storyline-sharpness-2-'+screen.width+'x'+screen.height;
     let budget=phoneSized?1.5e6:2.6e6;try{const kept=JSON.parse(localStorage.getItem(slot));if(kept?.budget>5e5){budget=kept.budget;level=kept.level||0}}catch{}
     const size=()=>{const w=el.clientWidth,h=el.clientHeight;if(!w||!h)return;renderer.setPixelRatio(Math.min(devicePixelRatio,phoneSized?2:1.5,Math.sqrt(budget/Math.max(1,w*h))));renderer.setSize(w,h);composer.setPixelRatio(renderer.getPixelRatio());composer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix()};
     const keep=()=>{try{localStorage.setItem(slot,JSON.stringify({budget,level}))}catch{}};
+    // Smoothness first: on a fast screen it aims for up to 120 pictures a second, then puts back every pixel it can afford.
+    const pacer=createPacer();let restless=false,resize=false,late=0,seen=0,sum=0,told=0;
     const pace=ms=>{
       if(document.hidden||ms>1500||travel<1||trip){frames=0;spent=0;return} // a hidden tab or the ride upstairs is not a slow PC
-      frames++;if(frames<=5)return;spent+=ms;if(spent<1600)return;const mean=spent/(frames-5);frames=0;spent=0;
-      if(mean>21.5){calmFor=0;ceiling=Math.min(ceiling,Math.min(budget,native())*.92);if(budget>1.2e6)budget=Math.max(1.1e6,Math.min(budget,native())*.78);else if(level<3)level++;else return;size();keep()}
-      else if(mean<17.6&&budget<Math.min(native(),ceiling)&&++calmFor>=2){calmFor=0;budget=Math.min(budget*1.22,native(),ceiling);size();keep()}
+      if(restless){seen++;sum+=ms;if(ms>pacer.target*1.7+2)late++;if(seen>=900&&performance.now()-told>300000){told=performance.now();report({ms:+(sum/seen).toFixed(1),late:+(100*late/seen).toFixed(1)});seen=sum=late=0}}
+      if(resize&&!restless){resize=false;size();keep()}
+      frames++;if(frames<=5)return;spent+=ms;if(spent<1300)return;const mean=spent/(frames-5),want=Math.min(16.7,pacer.target);frames=0;spent=0;
+      const rough=mean>21.5,uneven=mean>Math.max(want*1.3,11)&&Math.min(budget,native())>1.9e6;
+      if(rough||uneven){calmFor=0;ceiling=Math.min(ceiling,Math.min(budget,native())*.92);if(budget>1.2e6)budget=Math.max(rough?1.1e6:1.8e6,Math.min(budget,native())*.76);else if(level<3)level++;else return;resize=true}
+      else if(mean<want*1.07+.4&&budget<Math.min(native(),ceiling)&&++calmFor>=2){calmFor=0;budget=Math.min(budget*1.22,native(),ceiling);resize=true}
     };
+    // So that a stutter on a real device can be found and fixed: how smooth it really was, and nothing else.
+    const report=x=>{const g=renderer.getContext(),d=g.getExtension('WEBGL_debug_renderer_info');fetch('/api/smoothness',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({...x,refresh:+pacer.refresh.toFixed(1),pixels:+(renderer.domElement.width*renderer.domElement.height/1e6).toFixed(2),level,calls:+el.dataset.calls||0,screen:screen.width+'x'+screen.height,card:String(d?g.getParameter(d.UNMASKED_RENDERER_WEBGL):'').slice(0,90)})}).catch(()=>{})};
     let inside=0,shut=false,trip=null,roomAt=live.current.tower||0,lift2=null,travel=1,from=0,height=0;const observer=new ResizeObserver(size);observer.observe(el);size();
     const ray=new THREE.Raycaster(),point=new THREE.Vector2();ray.layers.enableAll();let down=null;
     const here=o=>(o.getWorldPosition(probe).y>RISE-1?1:0)===live.current.floor,probe=new THREE.Vector3(),under=e=>{const r=renderer.domElement.getBoundingClientRect();point.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(point,camera);if(inside)return ray.intersectObjects(tower.picks,false).find(h=>h.object.visible&&h.object.parent.visible);if(live.current.wide){const hit=ray.intersectObjects([door,plaque],false)[0],near=ray.intersectObjects(pick,false)[0];return hit&&(!near||hit.distance<near.distance)?hit:near}return ray.intersectObjects(pick,false).find(h=>here(h.object))};
     let hover=null,mouse=null,shine=0;const hold=h=>{const id=h?.object.userData;hover=id||null;renderer.domElement.style.cursor=id?'pointer':live.current.wide||inside?'grab':''};
     // Outside you can take hold of the whole campus: drag to spin and tilt, scroll or pinch to come closer. It carries on a little when you let go.
 const held=()=>live.current.wide||live.current.tower!=null;
-    const spin={turn:0,tilt:0,zoom:1,dt:0,dl:0,goal:1,touches:new Map(),gap:0};
-    const wheel=e=>{if(!held())return;e.preventDefault();spin.goal=THREE.MathUtils.clamp(spin.goal*Math.exp((e.deltaMode?e.deltaY*18:e.deltaY)*.0011),.42,1.35)};
-    const nudge=e=>{if(!held())return;spin.dt+=e.detail.x||0;spin.dl+=e.detail.y||0;if(e.detail.zoom)spin.goal=THREE.MathUtils.clamp(spin.goal*e.detail.zoom,.42,1.35)};
-    const pull=e=>{const was=spin.touches.get(e.pointerId);if(!was||!held())return;const dx=e.clientX-was.x,dy=e.clientY-was.y;was.x=e.clientX;was.y=e.clientY;
-      if(spin.touches.size>1){const[a,b]=[...spin.touches.values()],gap=Math.hypot(a.x-b.x,a.y-b.y);if(spin.gap)spin.goal=THREE.MathUtils.clamp(spin.goal*spin.gap/Math.max(20,gap),.42,1.35);spin.gap=gap;down=null;return}
-      const k=4.2/Math.max(420,el.clientWidth);spin.turn-=dx*k;spin.tilt+=dy*k*.6;spin.dt=spin.dt*.6-dx*k*22;spin.dl=spin.dl*.6+dy*k*13;if(down&&Math.hypot(e.clientX-down.x,e.clientY-down.y)>6){down=null;hold(null);renderer.domElement.style.cursor='grabbing'}};
-    const letGo=e=>{spin.touches.delete(e.pointerId);spin.gap=0;if(!spin.touches.size&&held())renderer.domElement.style.cursor='grab'};
-    const press=e=>{if(held()){spin.touches.set(e.pointerId,{x:e.clientX,y:e.clientY});spin.dt=spin.dl=0;try{renderer.domElement.setPointerCapture(e.pointerId)}catch{}}
+    const spin=createSpin();let fingers=0;const touches=new Map();
+    const wheel=e=>{if(!held())return;e.preventDefault();spin.closer(Math.exp(clamp(e.deltaMode?e.deltaY*18:e.deltaY,-160,160)*.0013))};
+    const nudge=e=>{if(!held())return;spin.push((e.detail.x||0)*.8,(e.detail.y||0)*.8);if(e.detail.zoom)spin.closer(e.detail.zoom)};
+    const pull=e=>{const was=touches.get(e.pointerId);if(!was||!held())return;const dx=e.clientX-was.x,dy=e.clientY-was.y;was.x=e.clientX;was.y=e.clientY;
+      if(touches.size>1){const[a,b]=[...touches.values()],gap=Math.hypot(a.x-b.x,a.y-b.y);if(fingers)spin.closer(fingers/Math.max(20,gap));fingers=gap;down=null;return}
+      const k=4.6/clamp(el.clientWidth,420,1700);spin.drag(-dx*k,dy*k*.6,e.timeStamp);if(down&&Math.hypot(e.clientX-down.x,e.clientY-down.y)>6){down=null;hold(null);renderer.domElement.style.cursor='grabbing'}};
+    const letGo=e=>{const had=touches.delete(e.pointerId);fingers=0;if(had&&!touches.size&&held()){spin.release(e.timeStamp);renderer.domElement.style.cursor='grab'}};
+    const press=e=>{if(held()){touches.set(e.pointerId,{x:e.clientX,y:e.clientY});spin.grab();try{renderer.domElement.setPointerCapture(e.pointerId)}catch{}}
       down={x:e.clientX,y:e.clientY};if(e.pointerType!=='mouse')hold(under(e))};
-    const drift=e=>{pull(e);if(e.pointerType==='mouse')mouse=spin.touches.size&&held()?null:e},leave=()=>{mouse=null;hold(null)};
+    const drift=e=>{pull(e);if(e.pointerType==='mouse')mouse=touches.size&&held()?null:e},leave=()=>{mouse=null;hold(null)};
     const release=e=>{letGo(e);
       if(!down)return;const dx=e.clientX-down.x,dy=e.clientY-down.y;down=null;
       const touch=e.pointerType!=='mouse';if(touch)setTimeout(()=>hold(null),260);
@@ -441,49 +457,49 @@ const held=()=>live.current.wide||live.current.tower!=null;
       const card=hit.type==='episode'&&phones.get(hit.id);if(card&&!still){card.pop=1;setTimeout(()=>live.current.onPick(hit),190)}else live.current.onPick(hit);
     };
     renderer.domElement.addEventListener('pointerdown',press);renderer.domElement.addEventListener('pointerup',release);renderer.domElement.addEventListener('pointermove',drift);renderer.domElement.addEventListener('pointerleave',leave);renderer.domElement.addEventListener('pointercancel',letGo);renderer.domElement.addEventListener('wheel',wheel,{passive:false});addEventListener('storyline-spin',nudge);
-    const at=new THREE.Vector3(live.current.focus*GAP,1.4,-.4),mix=THREE.MathUtils.lerp,mid=end/2;let goal=live.current.floor;height=goal*RISE;let far=0,raf,t=0,beat=0,last=performance.now(),gapMs=16,rides=goal;
-    // A critically damped spring: starts gently, never overshoots, and lands the same at any frame rate.
-    const slide={v:0},pull2={v:0},glide=(a,b,s,time,dt)=>{const w=2/time,x=w*dt,e=1/(1+x+.48*x*x+.235*x*x*x),c=a-b,m=(s.v+w*c)*dt;s.v=(s.v-w*m)*e;return b+(c+m)*e};
-    let pulse=1/60;const lastSeen={p:new THREE.Vector3(),q:new THREE.Quaternion()};let seenAt=last,skip=false,chatter=null;const frame=now=>{
-      raf=requestAnimationFrame(frame);if(live.current.paused){last=now;return}
-      // Very fast monitors ask for more frames than anyone can see here; every second one keeps it even and halves the work.
-      gapMs+=(Math.min(40,now-seenAt)-gapMs)*.05;seenAt=now;if(gapMs<9.5&&(skip=!skip))return;pace(now-last);pulse+=(Math.min(.05,(now-last)/1000)-pulse)*.25;const dt=Math.min(.05,(now-last)/1000)>.034?Math.min(.05,(now-last)/1000):pulse;last=now;renderer.info.reset();if(!still)t+=dt;rebuild();
-      const narrow=camera.aspect<1,x=live.current.focus*GAP,k=1-Math.exp(-dt*4);
-      const before=at.x;at.x=still?x:glide(at.x,x,slide,.24,dt);blur.uniforms.smear.value=still?0:THREE.MathUtils.clamp((at.x-before)/Math.max(dt,.001)*.0022,-.035,.035);blur.enabled=Math.abs(blur.uniforms.smear.value)>.0015;far=still?(live.current.wide?1:0):THREE.MathUtils.clamp(glide(far,live.current.wide?1:0,pull2,.42,dt),0,1);
+    const at=new THREE.Vector3(live.current.focus*GAP,1.4,-.4),mix=THREE.MathUtils.lerp,mid=end/2;let goal=live.current.floor;height=goal*RISE;let far=0,raf,t=0,beat=0,last=performance.now(),rides=goal;
+    // Moving along the line is a real travelling shot: the eye turns first, the camera follows, easing back to take in the floor and coming in again as it lands.
+    const slide={v:0},pull2={v:0},gaze={v:0},ease2={v:0};let look=at.x,away=0,aim=at.x,settle=.5;
+    const lastSeen={p:new THREE.Vector3(),q:new THREE.Quaternion()};let chatter=null;const frame=now=>{
+      raf=requestAnimationFrame(frame);if(live.current.paused){last=now;pacer.pause(now);return}
+      const dt=pacer.tick(now);if(!dt)return;pace(now-last);last=now;renderer.info.reset();if(!still)t+=dt;rebuild();
+      const narrow=camera.aspect<1,x=live.current.focus*GAP;
+      if(x!==aim){settle=still?.3:Math.min(.8,.46+.05*Math.abs(x-at.x)/GAP);aim=x}
+      const before=at.x;at.x=spring(at.x,x,slide,settle,dt);look=still?at.x:spring(look,x,gaze,settle*.66,dt);const togo=Math.abs(x-at.x);away=still?0:spring(away,Math.min(3.6,togo*.5),ease2,.26,dt);
+      far=clamp(spring(far,live.current.wide?1:0,pull2,still?.3:.55,dt),0,1);
       // Going up or down is one crane shot: pull back until the whole building shows, rise, then glide into the room.
-      const want=live.current.floor;if(want!==goal){goal=want;from=height;travel=still?1:0}
-      if(travel<1)travel=Math.min(1,travel+dt/2.5);const go=travel*travel*travel*(travel*(travel*6-15)+10),sweepOut=Math.sin(Math.PI*Math.min(1,travel*1.06))**1.5*(travel<1?1:0);height=mix(from,goal*RISE,go);
+      const want=live.current.floor;if(want!==goal){goal=want;from=height;travel=still?.75:0}
+      if(travel<1)travel=Math.min(1,travel+dt/2.4);const go=glideIn(travel),sweepOut=Math.sin(Math.PI*Math.min(1,travel*1.06))**1.5*(travel<1?1:0);height=mix(from,goal*RISE,go);
       const crane=sweepOut*(1-far),side=goal>from/RISE?1:-1;
       // The outside camera sits on a ball round the campus: where you have turned it, how high, how close.
-      if(held()){if(!spin.touches.size){spin.turn+=spin.dt*dt;spin.tilt+=spin.dl*dt;const slow=Math.exp(-dt*3.2);spin.dt*=slow;spin.dl*=slow}spin.zoom+=(spin.goal-spin.zoom)*(1-Math.exp(-dt*7))}
-      else if(far<.01&&live.current.tower==null&&!inside){spin.turn=spin.tilt=spin.dt=spin.dl=0;spin.zoom=spin.goal=1}
+      let turning=false;if(held())turning=spin.step(dt,touches.size>0)||touches.size>0;else if(far<.01&&live.current.tower==null&&!inside)spin.reset();
       const core=narrow?mid-9:mid-12,cy=narrow?18:10,ox=narrow?-59:-39,oy=(narrow?34:19)+RISE*.6-cy,oz=(narrow?92:52)+.6,R=Math.hypot(ox,oy,oz)*(narrow?1.06:1.08),low=Math.asin(oy/Math.hypot(ox,oy,oz));
-      if(live.current.wide)spin.tilt=THREE.MathUtils.clamp(spin.tilt,-low-.02,1.12-low);const lon=Math.atan2(ox,oz)+spin.turn,behind=Math.max(0,-Math.cos(lon)),lat=Math.max(low+spin.tilt,.5*behind),Z=R*Math.max(spin.zoom,.46+.24*behind);
-      camera.position.set(mix(at.x+(narrow?1.1:2.2),core+Math.sin(lon)*Math.cos(lat)*Z,far)-crane*3.4*side,mix((narrow?4.0:3.6)+height,cy+Math.sin(lat)*Z,far)+crane*1.6,mix(narrow?8.6:6.4,-.6+Math.cos(lon)*Math.cos(lat)*Z,far)+crane*(narrow?15:11));
-      camera.lookAt(mix(at.x,core,far),mix((narrow?1.95:1.4)+height,cy,far),-.6);camera.rotateZ(crane*.035*side);
+      if(live.current.wide)spin.limit(-low+.02,1.12-low);const lon=Math.atan2(ox,oz)+spin.turn,behind=softRise(-Math.cos(lon)),lat=softMax(low+spin.tilt,.5*behind,.2),Z=R*softMax(spin.zoom,.46+.24*behind,.16);
+      camera.position.set(mix(at.x+(narrow?1.1:2.2),core+Math.sin(lon)*Math.cos(lat)*Z,far)-crane*3.4*side,mix((narrow?4.0:3.6)+height+away*.2,cy+Math.sin(lat)*Z,far)+crane*1.6,mix((narrow?8.6:6.4)+away,-.6+Math.cos(lon)*Math.cos(lat)*Z,far)+crane*(narrow?15:11));
+      camera.lookAt(mix(look,core,far),mix((narrow?1.95:1.4)+height,cy,far),-.6);camera.rotateZ(crane*.035*side);
       // Into the tower and out again: fly to its wall, pass through a flash of its light, and settle in the room.
       const wantRoom=live.current.tower;
-      if(!trip&&(wantRoom!=null)!==!!inside){trip={k:0,into:wantRoom!=null,p:camera.position.clone().copy(lastSeen.p),q:lastSeen.q.clone()};if(trip.into){roomAt=wantRoom;lift2=null;tower.open(g=>clothe(g,3)).catch(()=>{trip=null;live.current.onPick({type:'tower',act:'leave'})})}spin.dt=spin.dl=0}
-      if(trip){const step=still?1:dt/2.7;trip.k=trip.into&&!tower.ready?Math.min(.5,trip.k+step):Math.min(1,trip.k+step);if(trip.k>.5&&inside!==(trip.into?1:0)){inside=trip.into?1:0;spin.turn=spin.tilt=0;spin.zoom=spin.goal=1;fresh()}}
+      if(!trip&&(wantRoom!=null)!==!!inside){trip={k:0,into:wantRoom!=null,p:camera.position.clone().copy(lastSeen.p),q:lastSeen.q.clone()};if(trip.into){roomAt=wantRoom;lift2=null;tower.open(g=>clothe(g,3)).catch(()=>{trip=null;live.current.onPick({type:'tower',act:'leave'})})}spin.grab()}
+      if(trip){const step=dt/(still?.8:2.3);trip.k=trip.into&&!tower.ready?Math.min(.5,trip.k+step):Math.min(1,trip.k+step);if(trip.k>.5&&inside!==(trip.into?1:0)){inside=trip.into?1:0;spin.reset();fresh()}}
       if(inside&&wantRoom!=null&&(lift2?lift2.to:roomAt)!==wantRoom)lift2={from:roomAt,to:wantRoom,k:0};
-      if(lift2){lift2.k=Math.min(1,lift2.k+(still?1:dt/(1.1+.35*Math.abs(lift2.to-lift2.from))));const e=lift2.k**3*(lift2.k*(lift2.k*6-15)+10);roomAt=mix(lift2.from,lift2.to,e);if(lift2.k>=1){roomAt=lift2.to;lift2=null}}
+      if(lift2){lift2.k=Math.min(1,lift2.k+dt/(still?.4:1.15+.3*Math.abs(lift2.to-lift2.from)));const e=glideIn(lift2.k);roomAt=mix(lift2.from,lift2.to,e);if(lift2.k>=1){roomAt=lift2.to;lift2=null}}
       const flash=trip?Math.max(0,1-Math.abs(trip.k-.5)/.17):0;if(flash!==veil.shade){veil.shade=flash;veil.style.opacity=(flash*flash*(3-2*flash)).toFixed(3);veil.style.setProperty('--c',TOWER[Math.round(roomAt)].color)}
       if(inside){
-        spin.turn=THREE.MathUtils.clamp(spin.turn,-.8,.8);spin.tilt=THREE.MathUtils.clamp(spin.tilt,-.16,.3);spin.goal=THREE.MathUtils.clamp(spin.goal,.52,1.06);
+        spin.limit(-.16,.3,-.8,.8);spin.aim.zoom=clamp(spin.aim.zoom,.52,1.06);restless=turning||!!lift2;
         const near=trip?trip.into?1-(1-Math.max(0,trip.k-.5)*2)**3:1-(trip.k*2)**3:1,D=(narrow?14.2:12.6)*spin.zoom+(1-near)*7,A=.14+spin.turn+Math.sin(t*.13)*.012,E=.05+spin.tilt+Math.sin(t*.17)*.006,y=tower.group.position.y+roomAt*STEP;
         camera.position.set(tower.group.position.x+Math.sin(A)*Math.cos(E)*D,y+2.35+Math.sin(E)*D,-2.4+Math.cos(A)*Math.cos(E)*D);camera.lookAt(tower.group.position.x,y+(narrow?2.6:2.35),-2.4);
         ground.visible=up.visible=out.visible=mirror.visible=plaque.visible=door.visible=false;tower.group.visible=true;scene.fog.near=50;scene.fog.far=150;shut=true;
         crew.update({here:false});robots.update({here:false});const list=tally.films;tower.film(list.length?list[((live.current.reel||0)%list.length+list.length)%list.length]:null);
         tower.update({t,dt:still?0:dt,room:roomAt,data:live.current.data,crew:live.current.crew,kit:live.current.kit,playing:live.current.playing!==false&&!trip,loud:live.current.loud,stations:STATIONS});
         if(mouse&&beat%5===0)hold(under(mouse));lastSeen.p.copy(camera.position);lastSeen.q.copy(camera.quaternion);
-        if(trip&&trip.k>=1)trip=null;beat++;el.dataset.quality=level;el.dataset.room=roomAt.toFixed(2);blur.enabled=false;bloom.enabled=level<2;composer.render();el.dataset.calls=renderer.info.render.calls;return}
+        if(trip&&trip.k>=1)trip=null;beat++;el.dataset.quality=level;el.dataset.room=roomAt.toFixed(2);bloom.enabled=level<2;composer.render();el.dataset.calls=renderer.info.render.calls;return}
       if(shut){shut=false;tower.group.visible=false;door.visible=true;tower.video.pause();fresh()}
       if(trip){const wall=new THREE.Vector3(DOOR.x+1.2,3.2+roomAt*5.6,DOOR.z+9.5),gaze=new THREE.Matrix4().lookAt(wall,new THREE.Vector3(DOOR.x,3.2+roomAt*5.6,DOOR.z),camera.up),there=new THREE.Quaternion().setFromRotationMatrix(gaze),a=trip.into?trip.p:wall,b=trip.into?wall:camera.position.clone(),qa=trip.into?trip.q:there,qb=trip.into?there:camera.quaternion.clone();
         const raw=trip.into?trip.k*2:trip.k*2-1,e=trip.into?raw*raw*(1.6-.6*raw):1-(1-raw)**3,bow=new THREE.Vector3((a.x+b.x)/2,Math.max(a.y,b.y)+Math.min(9,a.distanceTo(b)*.12),Math.max(a.z,b.z)+a.distanceTo(b)*.22);
         camera.position.set(0,0,0).addScaledVector(a,(1-e)**2).addScaledVector(bow,2*e*(1-e)).addScaledVector(b,e*e);camera.quaternion.slerpQuaternions(qa,qb,trip.into?Math.min(1,e*1.5):e);if(trip.k>=1&&!trip.into)trip=null}
       lastSeen.p.copy(camera.position);lastSeen.q.copy(camera.quaternion);plaque.material.opacity+=((far>.6&&!trip?1:0)-plaque.material.opacity)*Math.min(1,dt*5);plaque.visible=plaque.material.opacity>.02;
       const open=far>.004||travel<1||!!trip;ground.visible=open||goal===0;up.visible=!!studio&&(open||goal===1);out.visible=true;
-      scene.fog.near=mix(40,90,Math.max(far,crane));scene.fog.far=mix(100,230,Math.max(far,crane));moving=open||Math.abs(at.x-before)>.002;
+      scene.fog.near=mix(40,90,Math.max(far,crane));scene.fog.far=mix(100,230,Math.max(far,crane));moving=open||Math.abs(at.x-before)>.0004;restless=turning||togo>.02||Math.abs(far-(live.current.wide?1:0))>.004;
       if(goal!==rides&&travel>.5){rides=goal;fresh()}
       lift?.update(height);if(studio&&live.current.data)studio.update(live.current.data,live.current.crew);
       if(mouse&&beat%5===0)hold(under(mouse));
@@ -491,7 +507,7 @@ const held=()=>live.current.wide||live.current.tower!=null;
       sun.position.set(at.x-4,12+height,9);sun.target.position.set(at.x,height,0);accent.position.set(at.x-2.6,2.6+height,1.6);accent2.position.set(at.x+2.8,2.4+height,-2.6);
       const filming=tally.filming;
       beltMaterial.uniforms.time.value=t;beltMaterial.uniforms.speed.value=filming?1:.35;
-      const reach=open?99:camera.aspect*7+4;
+      const reach=open?99:camera.aspect*7+4+away*2;
       const active=tally.busy;
       if(!chatter||now-chatter.at>2000)chatter={at:now,list:topics(live.current.data)};
       const act={t,dt:still?0:dt,busy:active,glad:bin.glad,sad:bin.sad,x:at.x,reach,far:far>.5};
@@ -614,10 +630,10 @@ export default function Factory({onDecide,crew,visit:asked,onGo}){
     {!ready&&<div className="factory-wait" aria-live="polite"><i/>Opening the factory</div>}
     {tower!=null?<div className="factory-lift" role="group" aria-label="Rooms in the tower">{TOWER.map((r,i)=>[r,i]).reverse().map(([r,i])=><button key={r.key} aria-pressed={tower===i&&mode==='floor'} onClick={()=>enter(i)} aria-label={r.title}><b>{i+1}</b><span>{['Hall','Films','Cast','Deck'][i]}</span></button>)}<button className="factory-fill" onClick={()=>setTower(null)} aria-label="Leave the tower"><LogOut size={20}/></button></div>:<div className="factory-lift" role="group" aria-label="Floors"><button onClick={()=>enter(0)}><b>T</b><span>Tower</span></button><button aria-pressed={floor===1&&mode==='floor'} onClick={()=>ride(1)}><b>1</b><span>Studio</span></button><button aria-pressed={floor===0&&mode==='floor'} onClick={()=>ride(0)}><b>G</b><span>Factory</span></button><button className="factory-fill" aria-pressed={full} onClick={()=>fill(!full)} aria-label={full?'Leave full screen':'Full screen'}>{full?<Minimize2 size={20}/>:<Maximize2 size={20}/>}</button></div>}
     {mode==='board'&&data&&<Board data={data} onOpen={e=>e.video&&!e.approval?setEditor(e.id):setOpen({type:'episode',id:e.id})}/>}
-    {tower!=null&&mode==='floor'?<div className="hud-deck" style={{'--c':TOWER[tower].color}}><div className="factory-top"><button onClick={()=>enter(tower-1)} disabled={!tower} aria-label="Room below"><ChevronLeft size={24}/></button><div className="factory-title"><b>{TOWER[tower].title}</b><small>{!data?'Loading…':tower===0?(crew?.progression?.achievements||[]).filter(a=>a.unlocked).length+' trophies won so far':tower===1?(films(data).length?films(data).length+' films to watch':'No films yet'):tower===2?(kit?kit.filter(i=>i.status!=='approved'&&i.status!=='rejected').length+' waiting for your yes':'Loading…'):'The whole studio at a glance'}</small></div><button onClick={()=>enter(tower+1)} disabled={tower===3} aria-label="Room above"><ChevronRight size={24}/></button></div>
+    {tower!=null&&mode==='floor'?<div className="hud-deck" style={{'--c':TOWER[tower].color}}><div className="factory-top"><button onClick={()=>enter(tower-1)} disabled={!tower} aria-label="Room below"><ChevronLeft size={24}/></button><div className="factory-title"><b key={tower} className="arrive">{TOWER[tower].title}</b><small>{!data?'Loading…':tower===0?(crew?.progression?.achievements||[]).filter(a=>a.unlocked).length+' trophies won so far':tower===1?(films(data).length?films(data).length+' films to watch':'No films yet'):tower===2?(kit?kit.filter(i=>i.status!=='approved'&&i.status!=='rejected').length+' waiting for your yes':'Loading…'):'The whole studio at a glance'}</small></div><button onClick={()=>enter(tower+1)} disabled={tower===3} aria-label="Room above"><ChevronRight size={24}/></button></div>
       <nav className="factory-line four" aria-label="Rooms">{TOWER.map((r,i)=>{const Icon=ROOMS_IN[i];return <button key={r.key} style={{'--c':r.color}} className={'has'+(tower===i?' on':'')} aria-label={r.title} aria-current={tower===i?'step':undefined} onClick={()=>enter(i)}><i><Icon size={18} strokeWidth={2.2}/></i><span>{['Hall','Films','Cast','Deck'][i]}</span></button>})}</nav></div>:
     <div className="hud-deck" style={{'--c':floor?ROOMS[focus].color:STATIONS[focus][3]}}>
-      <div className="factory-top"><button onClick={()=>move(-1)} disabled={!focus} aria-label="Previous station"><ChevronLeft size={24}/></button><button className="factory-title" onClick={()=>{setMode('floor');setWide(false);setOpen({type:floor?'room':'station',index:focus})}}><b>{mode==='board'?'Board':wide?'The whole building':floor?ROOMS[focus].title:title}</b><small>{error||(data?(floor&&!wide&&mode==='floor'?called(ROOMS[focus])+', '+(data.desk?.[ROOMS[focus].key]?.doing||'tap to visit').toLowerCase():mode==='board'||wide?data.episodes.filter(e=>e.approval!=='rejected').length+(wide&&mode==='floor'?' on the line. Drag to look around':' on the line'):(key==='research'&&data.bank?.length?data.bank.length+' ideas ready':here.length+' here')+', tap for work'):'Loading…')}</small></button><button onClick={()=>move(1)} disabled={focus===STATIONS.length-1} aria-label="Next station"><ChevronRight size={24}/></button></div>
+      <div className="factory-top"><button onClick={()=>move(-1)} disabled={!focus} aria-label="Previous station"><ChevronLeft size={24}/></button><button className="factory-title" onClick={()=>{setMode('floor');setWide(false);setOpen({type:floor?'room':'station',index:focus})}}><b key={floor+':'+focus+wide+mode} className="arrive">{mode==='board'?'Board':wide?'The whole building':floor?ROOMS[focus].title:title}</b><small>{error||(data?(floor&&!wide&&mode==='floor'?called(ROOMS[focus])+', '+(data.desk?.[ROOMS[focus].key]?.doing||'tap to visit').toLowerCase():mode==='board'||wide?data.episodes.filter(e=>e.approval!=='rejected').length+(wide&&mode==='floor'?' on the line. Drag to look around':' on the line'):(key==='research'&&data.bank?.length?data.bank.length+' ideas ready':here.length+' here')+', tap for work'):'Loading…')}</small></button><button onClick={()=>move(1)} disabled={focus===STATIONS.length-1} aria-label="Next station"><ChevronRight size={24}/></button></div>
       <nav className="factory-line" aria-label="Map of the line">{STATIONS.map(([k,t,,c],i)=>{const Icon=ICONS[i],n=floor&&mode==='floor'&&!wide?crew?.agents?.find(a=>a.name===ROOMS[i].key)?.level||1:(data?.episodes.filter(e=>e.station===k&&e.approval!=='rejected').length||0)+(k==='research'?data?.bank?.length||0:0);return <button key={k} style={{'--c':c}} className={(i===focus&&!wide&&mode==='floor'?'on':'')+(n?' has':'')} aria-label={floor&&!wide?ROOMS[i].title+', level '+n:t+', '+n+(k==='research'?(n===1?' idea':' ideas'):n===1?' video':' videos')} aria-current={i===focus?'step':undefined} onClick={()=>{setOpen(null);go(i)}}><i><Icon size={18} strokeWidth={2.2}/></i>{n&&!(floor&&mode==='floor'&&!wide)?<em>{n}</em>:null}</button>})}</nav>
     </div>}
     {data&&!(data.worker_last_seen_seconds<120&&data.worker_last_seen_seconds!=null)&&<div className="factory-pc">{PC(data.worker_last_seen_seconds)}</div>}

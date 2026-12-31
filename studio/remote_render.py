@@ -9,7 +9,7 @@ from pathlib import Path
 
 from fastapi import File, Form, HTTPException, Response, UploadFile
 
-from studio import kit
+from studio import kit, style
 from studio import character_library
 from studio.engine import WorkflowError
 from studio.render_job import build_story
@@ -115,14 +115,18 @@ class Queue:
             from studio import production
             for spec in self.pending():
                 episode = self.store.get_episode(spec["episode_id"])
-                if not production.parked(episode):
+                if not production.parked(episode) and not production.stand_in(episode):
+                    if style.Style(self.folder.parent).needs_ok(episode):
+                        continue  # the owner has not read this one yet
                     break
-                self._done(spec, "failed", "Skipped: an old pre-written script. The agents write their own now.")
+                self._done(spec, "failed", "Skipped: this was only a placeholder script. The agents write it properly first.")
             else:
                 return {"job": None}
             cast = character_library.cast_for(self.store, spec["episode_id"])
             story = build_story(episode, cast, spec["style_profile"])
-            return {"job": {**spec, "story": kit.dress(self.store, story, spec["episode_id"])}}
+            story = kit.dress(self.store, story, spec["episode_id"])
+            story["scenes"] = style.start(story["scenes"], style.Style(self.folder.parent).read()["opener"])
+            return {"job": {**spec, "story": story}}
 
         @app.post("/api/worker/alive")
         def alive(payload: dict | None = None):
@@ -138,6 +142,7 @@ class Queue:
             details = json.loads(meta)
             if not isinstance(details, dict) or details.get("quality") != ("preview" if spec["preview"] else "full"):
                 raise WorkflowError("Uploaded render does not match the requested quality.")
+            where = details.pop("where", None)
             folder = self.store.render_root / f"episode-{spec['episode_id']}-{secrets.token_hex(6)}"
             folder.mkdir(parents=True, exist_ok=True)
             target, size = folder / "episode.mp4", 0
@@ -148,6 +153,8 @@ class Queue:
                         if size > MAX_VIDEO:
                             raise WorkflowError("Uploaded video is too large.")
                         out.write(chunk)
+                if isinstance(where, list) and len(where) <= 12:
+                    (folder / "where.json").write_text(json.dumps(where))
                 self.store.record_render(spec["episode_id"], target, details)
             except Exception:
                 shutil.rmtree(folder, ignore_errors=True)

@@ -106,42 +106,54 @@ def _visible(root, on):
         o.hide_render = o.hide_viewport = not on
 
 
-def plan(words, narration, fps, frames):
-    """Which punch words burst in, and when: [(text, first, last, plate)]."""
-    out = []
-    spoken = [(clean(w), a, b) for w, a, b in words]
-    for i, (w, a, b) in enumerate(spoken):
-        if w.lower().rstrip(".,") == "instead":
-            start = max(0, a - int(.8 * fps))
-            out.append(("MISTAKE", start, start + int(.95 * fps), True))
-    start = 0
-    for sentence in re.findall(r"[^.?!]+[.?!]?", narration):
-        n = len(sentence.split())
-        part = spoken[start:start + n]
-        if part and n <= 3 and start and not any(x[0] == "MISTAKE" for x in out):
-            out.append((" ".join(p[0] for p in part).upper(), part[0][1], min(frames, part[-1][2] + int(.2 * fps)), False))
-        start += n
-    return out[:2]
+SMALL = set("a an and are as at be but by for from had has have he her his i if in is it its it's my not of on or our out she so that that's the their them then there they this to up us was we were what when "
+            "will with you you'll you're you've your don't it'll be been do did just get got one into".split())
+
+
+def captions(words):
+    """[(what is shown, first frame, last frame, whether it matters)]. One word at a time, two when they are tiny, and the word that carries the phrase in yellow."""
+    shown, phrase, out = [(clean(w), w, a, b) for w, a, b in words], [], []
+
+    def heavy(w):
+        low = w.lower().strip("'’")
+        return (bool(re.search(r"\d", w)) * 9) + (0 if low in SMALL else len(low))
+
+    def close():
+        if not phrase:
+            return
+        top = max(range(len(phrase)), key=lambda i: (heavy(phrase[i][0]), i))
+        i = 0
+        while i < len(phrase):
+            w, _, a, b = phrase[i]
+            key = i == top and heavy(w) >= 4
+            after = phrase[i + 1] if i + 1 < len(phrase) else None
+            if after and not key and w.lower() in SMALL and after[0].lower() in SMALL and i + 1 != top and len(w + after[0]) <= 9:
+                out.append((f"{w} {after[0]}", a, after[3], False))
+                i += 2
+                continue
+            if after and len(w) <= 2 and w.isalpha() and not key and len(w + after[0]) <= 10:  # "a notepad", never a lone "a"
+                out.append((f"{w} {after[0]}", a, after[3], i + 1 == top and heavy(after[0]) >= 4))
+                i += 2
+                continue
+            out.append((w or "…", a, b, key))
+            i += 1
+        phrase.clear()
+    for item in shown:
+        phrase.append(item)
+        if item[1][-1:] in ".,;:?!":
+            close()
+    close()
+    return out
 
 
 class Titles:
     def __init__(self, col, camera, spec, fps):
-        self.camera, self.fps = camera, fps
+        self.camera, self.fps, self.slams = camera, fps, []
+        self.low = -.27 if any(p in ("phone", "tablet", "laptop") for p in spec.get("props") or []) else -.2  # clear of the words on a screen
         self.hud = bpy.data.objects.new("Type.hud", None)
         col.objects.link(self.hud)
         self.hud.parent = camera
-        words = spec.get("words") or []
-        self.words = [(word(col, self.hud, clean(w) or "…", .056), a, b) for w, a, b in words]
-        self.slams = []
-        if int(spec.get("shot", 0)):
-            for body, a, b, plate in plan(words, spec.get("narration", ""), fps, spec["frames"]):
-                self.slams.append((slam(col, self.hud, body, plate), a, b))
-        else:
-            from things import headline
-            body = headline(spec.get("narration", ""))
-            if body:  # readable from the first frame, before a word is spoken
-                self.slams.append((slam(col, self.hud, body, True), 0, min(spec["frames"], int(1.7 * fps))))
-        self.spans = [(a, b) for _, a, b in self.slams]
+        self.words = [(word(col, self.hud, w, .062 if key else .05, YELLOW if key else WHITE), a, b) for w, a, b, key in captions(spec.get("words") or [])]
 
     def update(self, i, lens, focus, near=.62):
         # Close enough to stay in front of the set, near enough to focus to stay sharp.
@@ -149,20 +161,11 @@ class Titles:
         tall = distance * self.camera.data.sensor_height / lens
         self.hud.location = (0, 0, -distance)
         self.hud.scale = (tall,) * 3
-        for root, a, b in self.slams:
-            on = a <= i < b
-            _visible(root, on)
-            if on:
-                t = min(1, (i - a) / max(1, self.fps * .22)) if a else 1
-                pop = 1 + .55 * math.sin(math.pi * t) * (1 - t) + (t - 1) ** 3
-                root.scale = (root["fit"] * max(.05, pop),) * 3
-                root.location = (0, .3, 0)
-                root.rotation_euler = (math.radians(-9), math.radians(14 * (1 - t) + 9 + 2 * math.sin(i * .5)), math.radians(6))
         for root, a, b in self.words:
             on = a <= i < b
             _visible(root, on)
             if on:
                 t = min(1, (i - a) / max(1, self.fps * .12))
                 root.scale = (root["fit"] * (.7 + .3 * t + .14 * math.sin(math.pi * t)),) * 3
-                root.location = (0, -.13, 0)  # small and always in the same spot, so the eyes never hunt for it
-                root.rotation_euler = (math.radians(-8), math.radians(7), 0)
+                root.location = (0, self.low, 0)  # small and always in the same spot, so the eyes never hunt for it
+                root.rotation_euler = (math.radians(-4), 0, 0)

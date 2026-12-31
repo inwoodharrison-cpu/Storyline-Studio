@@ -192,6 +192,8 @@ def setup(spec,w,h,threads,filmcraft="0",fps=24,graphics="0"):
     if spec.get("set"):
         import sets
         before_dressing=set(col.objects);sets.dress(scene,col,spec["set"]);set_objects+=[o for o in col.objects if o not in before_dressing]
+    import devices
+    devices.SCREEN["spec"]=spec
     props=[(p,make_prop(p,col)) for p in spec["props"]]
     for i,(p,o) in enumerate(props):
         x=(.49 if i==0 else .85-.44*(i-1)) if actor else (0 if i==0 else (-.76 if i%2 else .77));y=.18+i*.12;z=float(o["rest_z"])
@@ -342,9 +344,8 @@ def pose_frame(shot,i,*,record_keys=False):
             if int(i/max(1,scene.render.fps)/1.8)%2:distance*=.76;cz=1.6
     cam.location=(cx+.09*ease,-distance,cz);roll=0.;aperture=3.2 if shot.get("studio") else 7.1;near=.86 if shot.get("studio") else .62
     if gag:
-        slam=shot.get("titles") and any(x<=i<y for _,x,y in shot["titles"].slams)
-        spot,aim,lens,roll=gag["cut"](0 if slam else i/max(1,scene.render.fps));target=Vector(aim);roll=math.radians(roll)
-        cam.location=target+(Vector(spot)-target)*(1-.06*ease);near=.6;aperture=4.0 if (target-cam.location).length>1.9 else 14.0  # words stay sharp in the close-ups
+        spot,aim,lens,roll=gag["cut"](i/max(1,scene.render.fps));target=Vector(aim);roll=math.radians(roll)
+        cam.location=Vector(spot);near=.6;aperture=4.0 if (target-cam.location).length>1.9 else 14.0  # words stay sharp in the close-ups
     elif shot.get("world") and a:
         import shots
         slam=shot.get("titles") and any(x<=i<y for _,x,y in shot["titles"].slams)
@@ -358,6 +359,37 @@ def pose_frame(shot,i,*,record_keys=False):
     if record_keys:
         for o in shot.get("moving",()):o.keyframe_insert(data_path="location",frame=i+1);o.keyframe_insert(data_path="rotation_euler",frame=i+1)
     bpy.context.view_layer.update();return shot
+def _corners(root):
+    """The box round everything belonging to this object, in its own space."""
+    out=[];todo=[root];back=root.matrix_world.inverted()
+    while todo:
+        o=todo.pop();todo+=o.children
+        if o.type=="MESH" and not o.hide_render:out+=[back@(o.matrix_world@Vector(c)) for c in o.bound_box]
+    if not out:return []
+    low=[min(p[k] for p in out) for k in range(3)];high=[max(p[k] for p in out) for k in range(3)]
+    return [Vector((x,y,z)) for x in (low[0],high[0]) for y in (low[1],high[1]) for z in (low[2],high[2])]
+def who_is_where(shot):
+    """[(name, object, its box)] for everything the owner might tap on in the finished film."""
+    bpy.context.view_layer.update();gag=shot.get("gag") or {}
+    rows=[("thing",o) for _,o in shot["props"][:1]]+([("host",shot["actor"])] if shot["actor"] else [])+[("guest",p) for p in gag.get("people",[])]
+    return [(name,o,box) for name,o in rows if (box:=_corners(o))]
+def seen(shot,rows):
+    """[[name, left, top, right, bottom]] in hundredths of the picture, for this frame."""
+    from bpy_extras.object_utils import world_to_camera_view
+    out=[]
+    for name,o,box in rows:
+        spots=[world_to_camera_view(shot["scene"],shot["camera"],o.matrix_world@c) for c in box];spots=[p for p in spots if p.z>.05]
+        if len(spots)<4:continue
+        l,r=max(0,min(p.x for p in spots)),min(1,max(p.x for p in spots));t,b=max(0,1-max(p.y for p in spots)),min(1,1-min(p.y for p in spots))
+        if r-l>.02 and b-t>.02:out.append([name,round(l*100),round(t*100),round(r*100),round(b*100)])
+    return out
+def cut_frames(path):
+    """The frames either side of every jump the camera makes."""
+    out=set()
+    for i in range(1,len(path)):
+        (a,qa),(b,qb)=path[i-1],path[i]
+        if (b-a).length>.12 or qa.rotation_difference(qb).angle>math.radians(4):out|={i-1,i}
+    return out
 def render(job):
     w,h=job["width"],job["height"];fps=job["sample_fps"];scenes=job["scenes"]
     if type(w) is not int or type(h) is not int or w*16!=h*9 or w<180 or h>1920 or w%2 or h%2 or job.get("style_profile")!="low_poly" or fps not in (3,4,6,8,12,24) or not 1<=len(scenes)<=12:raise ValueError("Invalid low-poly render job")
@@ -382,10 +414,20 @@ def render(job):
             shot=setup(spec,w,h,job["threads"],job.get("filmcraft","0"),fps,job.get("graphics","0"))
             if job.get("graphics")=="1":
                 p=root/f"graphics_{index:06d}.json";tmp=p.with_suffix(".tmp");tmp.write_text(json.dumps(shot["graphics_report"]));os.replace(tmp,p)
+            cuts=set()
             if todo and shot.get("blur"):
-                for i in range(spec["frames"]):pose_frame(shot,i,record_keys=True)
+                path=[];pose_frame(shot,0);rows=who_is_where(shot);tapped=[]
+                for i in range(spec["frames"]):
+                    pose_frame(shot,i,record_keys=True);path.append((shot["camera"].location.copy(),shot["camera"].rotation_euler.to_quaternion()))
+                    if i%6==3:tapped.append(seen(shot,[("words",o,b) for o,a,z in (shot["titles"].words if shot.get("titles") else []) if a<=i<z and (b:=_corners(o))]+rows))
+                if job.get("graphics")=="1":
+                    tmp=report_path.with_suffix(".tmp");tmp.write_text(json.dumps({**shot["graphics_report"],"map":tapped}));os.replace(tmp,report_path)
+                gag=shot.get("gag");cuts={k for f in gag["cuts"]() for k in (f-1,f)} if gag else cut_frames(path)
             for i in todo:
-                pose_frame(shot,i);dest=root/f"frame_{index+i:06d}.png";tmp=root/f".frame_{index+i:06d}.tmp.png";shot["scene"].render.filepath=str(tmp);bpy.ops.render.render(write_still=True);os.replace(tmp,dest);count+=1
+                pose_frame(shot,i)
+                # Blur belongs to things moving, never to a cut: it would smear one shot into the next, which reads as a flash.
+                if shot.get("blur"):shot["scene"].render.use_motion_blur=i not in cuts
+                dest=root/f"frame_{index+i:06d}.png";tmp=root/f".frame_{index+i:06d}.tmp.png";shot["scene"].render.filepath=str(tmp);bpy.ops.render.render(write_still=True);os.replace(tmp,dest);count+=1
                 print("STORYLINE_FRAME_COMMITTED",index+i,flush=True)
         index+=spec["frames"]
     print("STORYLINE_RENDERED",total,"NEW",count,flush=True)

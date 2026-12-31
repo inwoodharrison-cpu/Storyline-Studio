@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest import mock
 
 from studio import jarvis, kit, notes, scene_store
+from studio.render_job import as_filmed
 from studio.engine import Store, WorkflowError
 
 LINES = ("What to do if your fridge has grown legs and left.", "Don't chase it, a fridge can smell panic.", "Don't put up posters or strangers bring three fridges.",
@@ -45,7 +46,7 @@ class EditWindow(unittest.TestCase):
     def test_picked_options_change_only_that_line(self):
         notes.add(self.store, self.id, {"at": 6, "change": {"staging": "giant", "view": "low", "who": "dame", "location": "street", "thing": "clock", "line": "Don't chase it, it knows a short cut."}})
         out = notes.send_back(self.store, self.edits, self.id, jarvis.apply_edit)
-        new, old = self.lines(out["episode_id"]), self.lines(self.id)
+        new, old = self.lines(out["episode_id"]), as_filmed(self.store.get_episode(self.id))
         self.assertEqual({k: new[1][k] for k in ("staging", "view", "who", "location", "props", "narration")},
                          {"staging": "giant", "view": "low", "who": "dame", "location": "street", "props": ["clock"], "narration": "Don't chase it, it knows a short cut."})
         self.assertEqual([new[i] for i in (0, 2, 3, 4, 5)], [old[i] for i in (0, 2, 3, 4, 5)])
@@ -72,7 +73,7 @@ class EditWindow(unittest.TestCase):
         new = self.lines(notes.revised(self.store, spec, reply, jarvis.apply_edit))
         self.assertEqual((new[2]["view"], new[4]["view"]), ("above", "close"))
         self.assertEqual([s["narration"] for s in new], list(LINES))
-        self.assertTrue(all(s["location"] == "kitchen" for s in new))
+        self.assertEqual([s["location"] for s in new], [s["location"] for s in as_filmed(self.store.get_episode(self.id))])
 
     def test_a_reply_that_changes_nothing_reopens_the_note(self):
         notes.add(self.store, self.id, {"at": 11, "text": "better"})

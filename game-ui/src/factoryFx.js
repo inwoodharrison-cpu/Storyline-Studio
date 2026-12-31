@@ -3,7 +3,6 @@
 import * as THREE from 'three';
 import {fuse} from './fuse.js';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
-import {ShaderPass} from 'three/addons/postprocessing/ShaderPass.js';
 
 const rand=seed=>()=>(seed=(seed*16807)%2147483647)/2147483647;
 
@@ -99,12 +98,6 @@ function shatterer(scene){
   };
 }
 
-// Smears the picture sideways only while the camera is travelling.
-export function motionBlurPass(){
-  return new ShaderPass({uniforms:{tDiffuse:{value:null},smear:{value:0}},
-    vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader:'uniform sampler2D tDiffuse;uniform float smear;varying vec2 vUv;void main(){vec4 c=vec4(0.);for(int i=0;i<9;i++)c+=texture2D(tDiffuse,vUv+vec2(smear*(float(i)/8.-.5),0.));gl_FragColor=c/9.;}'});
-}
 
 export function createFx(scene,lights,{stations,gap,colors}){
   const end=gap*(stations-1);

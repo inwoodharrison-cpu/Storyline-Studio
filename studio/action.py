@@ -36,7 +36,7 @@ def _box(api, col, name, parent, loc, dims, mat, bevel=.02):
 def hard_surface(api, col):
     """Bevel sharp furniture and bolt its front face."""
     bolt = _mat("bolt", (.55, .58, .62), .25, .9)
-    targets = [o for o in col.objects if o.type == "MESH" and any(k in o.name for k in ("counter", "cabinet", "crate", "checkout base", "shelf", "frame", "bench", "doors"))]
+    targets = [o for o in col.objects if o.type == "MESH" and not o.name.startswith(("casing", "Type")) and any(k in o.name for k in ("counter", "cabinet", "crate", "checkout base", "shelf", "frame", "bench", "doors"))]
     bolts = 0
     for o in targets:
         if not any(m.type == "BEVEL" for m in o.modifiers):

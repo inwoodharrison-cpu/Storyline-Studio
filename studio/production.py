@@ -4,6 +4,7 @@ Each scheduler tick: make sure there is research to work from, keep a small
 backlog of drafted episodes, and queue the oldest one for rendering. It stops
 at BACKLOG videos waiting for the owner, so the queue cannot grow unbounded.
 """
+import json
 import os
 
 from studio import kit
@@ -28,6 +29,13 @@ def agents_write():
 
 
 BANK = {" ".join(s["premise"].casefold().split()) for s in STORIES}
+
+
+def stand_in(episode):
+    """Its script is still the built-in placeholder, which is never worth filming. The writer has to write it first."""
+    board = episode.get("storyboard") or {}
+    scenes = (json.loads(board) if isinstance(board, str) else board).get("scenes") or []
+    return agents_write() and bool(scenes) and scenes[0].get("title") == "Deadpan problem" and not episode.get("render")
 
 
 def parked(episode):

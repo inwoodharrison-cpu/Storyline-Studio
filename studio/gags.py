@@ -6,8 +6,10 @@ import math
 import re
 
 try:
-    from studio import moves, steps
+    from studio import cutting, devices, moves, steps
 except ImportError:  # inside Blender the studio folder itself is on the path
+    import cutting
+    import devices
     import moves
     import steps
 
@@ -34,7 +36,9 @@ CREW = ("lead", "research", "writer", "storyboard", "reviewer", "renderer", "sch
 
 def keep(row):
     """The parts of a storyboard line that only this module understands."""
-    return {k: row[k] for k, options in (("staging", STAGINGS), ("view", VIEWS), ("who", {*GUESTS, *CREW}), ("sign", steps.SIGNS), ("move", moves.ACTING)) if isinstance(row.get(k), str) and row[k] in options}
+    screen = devices.clean(row.get("screen"))
+    first = {"opener": row["opener"][:32]} if isinstance(row.get("opener"), str) and str(row.get("narration") or "").startswith(row["opener"][:32]) else {}
+    return {**({"screen": screen} if screen else {}), **first, **{k: row[k] for k, options in (("staging", STAGINGS), ("view", VIEWS), ("who", {*GUESTS, *CREW}), ("sign", steps.SIGNS), ("move", moves.ACTING)) if isinstance(row.get(k), str) and row[k] in options}}
 
 
 def look_from(cams, view):
@@ -387,36 +391,145 @@ def apply(shot, kind):
         eye, aim = head @ Vector((.04, -1.32, .03)), head @ Vector((0, -.12, .0))
         return tuple(eye), tuple(aim), 62, 0
 
+    readable = any(p in devices.DEVICES for p in spec.get("props") or [])
+
     def thing(side):
-        """Right in on the thing it is all about."""
+        """Right in on the thing it is all about. A screen is shown nearly square on, so its words can be read."""
         big = max(prop.dimensions) or .5
-        at = prop.matrix_world.translation
+        at = prop.matrix_world.translation + Vector((0, 0, 0))
         away = Vector(cams[0][0]) - at
         away.z = max(.12, away.z * .5)
         away = away.normalized() * max(.95, big * 1.75)
+        if readable:
+            facing = prop.matrix_world.to_3x3() @ Vector((0, -1, 0))
+            at = prop.matrix_world @ Vector(mid)
+            tall = h * prop.matrix_world.to_scale().z
+            away = facing.normalized() * max(.8, tall * 1.78)
+            away.rotate(Euler((0, 0, math.radians(7 * side))))
+            at = at - prop.matrix_world.to_3x3() @ Vector((0, 0, h * .14))  # the phone sits high, so the caption goes under its messages and not over them
+            return tuple(at + away), tuple(at), 48, 0
         away.rotate(Euler((0, 0, math.radians(26 * side))))
-        return tuple(at + away), tuple(at), 48, 4 * side
+        return tuple(at + away), tuple(at), 48, 3 * side
 
-    # Cut like the owner's reference: about once a second, jumping between the whole picture and something close.
     size = max(prop.dimensions)
-    close = kind not in ("swarm", "giant", "pile") and .12 < size < 1.7
-    steady = [("cam", 0), ("thing", 1), ("cam", 1), ("face", 0), ("cam", 2), ("thing", -1)] if close else [("cam", 0), ("face", 0), ("cam", 1), ("cam", 2)]
-    order = [("face", 0), *steady] if not int(spec.get("shot", 0)) else steady
-    count = max(2, round(seconds / 1.02))
-    beat = seconds / count
+    close = readable or kind not in ("swarm", "giant", "pile") and .12 < size < 1.7
+    n0 = int(spec.get("shot", 0))
+    guests = [p for p in parts["extras"] if p not in parts.get("still", ())][:1]
+    order = [("cam", 0), *([("thing", 1)] if close else []), ("face", 0), ("cam", 1), *([("detail", 0)] if close else []), *([("guest", 0)] if guests else []), ("high", 0), ("cam", 2), *([("thing", -1)] if close else [])]
+    # Lines do not all open on the same picture.
+    order = order if not n0 else order[n0 % 3:] + order[:n0 % 3]
+
+    def guest():
+        head = people.controls(guests[0])["head"].matrix_world
+        eye, aim = head @ Vector((-.05, -1.45, .02)), head @ Vector((0, -.12, .0))
+        return tuple(eye), tuple(aim), 60, 0
+
+    def detail():
+        """As close as it gets: the face of the thing, or the words on its screen."""
+        at = prop.matrix_world @ Vector((mid[0], mid[1] - d / 2, mid[2] + h * (-.05 if readable else .2)))
+        facing = (prop.matrix_world.to_3x3() @ Vector((.12, -1, .06))).normalized()
+        return tuple(at + facing * max(.6, max(w, h) * prop.matrix_world.to_scale().z * (1.44 if readable else .8))), tuple(at), 50, 0
+
+    def high():
+        eye, aim = Vector(cams[0][0]), Vector(cams[0][1])
+        return tuple(raised(eye, aim, .78)), cams[0][1], cams[0][2] * .92, 0
+    edit = {}
+
+    own = {o.name for o in [*_tree(prop), *_tree(host), *[q for p in parts["extras"] for q in _tree(p)]]}
+
+    way_round = {}
+
+    def raised(eye, aim, up):
+        flat = Vector((eye.x - aim.x, eye.y - aim.y, 0))
+        return aim + Vector((flat.x * math.cos(up), flat.y * math.cos(up), max(eye.z - aim.z, flat.length * math.sin(up))))
+
+    def look_for_a_way(f):
+        """If furniture or a wall is in the way, how to get round it: over the top, or else in front of it. Slow, so asked once a shot."""
+        eye, aim, deps = Vector(f[0]), Vector(f[1]), bpy.context.evaluated_depsgraph_get()
+
+        def reach(to):
+            way, start, left = (to - aim).normalized(), aim.copy(), (to - aim).length
+            for _ in range(40):
+                hit, spot, _, _, o, _ = scene.ray_cast(deps, start, way, distance=left)
+                if not hit:
+                    return None
+                if o.name not in own and not re.search(r"^Type|haze|mote|dust|glow|rain|spark", o.name, re.I) and min(o.dimensions) > .004:
+                    return (spot - aim).length
+                left -= (spot - start).length + .01
+                start = spot + way * .01
+                if left < .02:
+                    return None
+            return None
+        blocked = reach(eye)
+        if blocked is None:
+            return None
+        for up in (.25, .45, .65):
+            if reach(raised(eye, aim, up)) is None:
+                return "over", up
+        return "nearer", max(.55, blocked - .12)
+
+    def clear(f, key):
+        if key not in way_round:
+            way_round[key] = look_for_a_way(f)
+        if way_round[key] is None:
+            return f
+        how, much = way_round[key]
+        eye, aim, lens, roll = Vector(f[0]), Vector(f[1]), f[2], f[3]
+        if how == "over":
+            return tuple(raised(eye, aim, much)), f[1], lens, roll
+        far = (eye - aim).length
+        return tuple(aim + (eye - aim).normalized() * min(far, much)), f[1], lens * min(1, max(.5, much / far)), roll
+
+    def framing(what, k):
+        bpy.context.view_layer.update()
+        return clear({"face": face, "guest": guest, "detail": detail, "high": high}[what]() if what in ("face", "guest", "detail", "high") else thing(k) if what == "thing" else cams[k % len(cams)], (what, k))
+
+    def plan_edit():
+        """Decided once the words are known: where the joins fall, what each picture is, and how one becomes the next."""
+        at = [0., *cutting.lengths(spec.get("words"), seconds, fps, not n0), seconds]
+        shots, left = [], list(order)
+        for a, b in zip(at, at[1:]):
+            if not shots:
+                what = left.pop(0)
+            else:
+                if not left:
+                    left = [o for o in order if o != shots[-1][2]]
+                before = framing(*shots[-1][2])
+                # The next picture in line that really is a change from this one.
+                fresh = next((o for o in left if cutting.joins([before, framing(*o)]) == ["cut"]), left[0])
+                what = left.pop(left.index(fresh))
+            shots.append((a, b, what))
+        edit["shots"], edit["joins"] = shots, cutting.joins([framing(*w) for _, _, w in shots])
+        if not n0:  # how far back the opening flight can start without a wall in the way
+            near = framing(*shots[0][2])
+            edit["far"] = next((f for f in (3., 2.4, 1.9, 1.5, 1.25) if look_for_a_way(cutting.flight(near, 0, 1, f)) is None), 1.15)
+
+    def cuts():
+        """The first frame after every hard cut."""
+        if not edit:
+            plan_edit()
+        return [round(s[0] * fps) for s, j in zip(edit["shots"][1:], edit["joins"]) if j == "cut"]
+
+    def drift(f, a, b, sec):
+        near = cutting.push(sec, a, b)
+        return (tuple(m + (e - m) * near for e, m in zip(f[0], f[1])), *f[1:])
 
     def cut(sec):
-        n = min(count - 1, int(sec / beat))
-        if n == count - 1 and count > 2:
-            what, k = "cam", 0  # every line ends on the whole picture
-        else:
-            what, k = order[n % len(order)]
-        into = sec - n * beat
-        bpy.context.view_layer.update()
-        eye, aim, lens, roll = face() if what == "face" else thing(k) if what == "thing" else cams[k % len(cams)]
-        # Every shot is already moving: a small push in that starts fast.
-        push = 1 - .07 * (1 - (1 - min(1, into / beat)) ** 2)
-        return tuple(a + (e - a) * push for e, a in zip(eye, aim)), aim, lens, roll
+        if not edit:
+            plan_edit()
+        shots, how = edit["shots"], edit["joins"]
+        n = next((i for i, x in enumerate(shots) if sec < x[1] - 1e-4), len(shots) - 1)
+        a, b, what = shots[n]
+        if not n0 and not n:
+            return cutting.flight(framing(*what), sec, b, edit["far"])
+        now, half = drift(framing(*what), a, b, sec), cutting.GLIDE / 2
+        if n and how[n - 1] == "glide" and sec < a + half:
+            x, y, before = shots[n - 1]
+            now = cutting.between(drift(framing(*before), x, y, sec), now, (sec - a + half) / cutting.GLIDE)
+        elif n < len(how) and how[n] == "glide" and sec > b - half:
+            x, y, after = shots[n + 1]
+            now = cutting.between(now, drift(framing(*after), x, y, sec), (sec - b + half) / cutting.GLIDE)
+        return now
 
     def run(i):
         sec, t = i / fps, i / max(1, spec["frames"] - 1)
@@ -433,5 +546,5 @@ def apply(shot, kind):
                 continue
             people.pose(p, .5, sec + n * 1.7, "react" if kind == "help" else "idle", move=None if parts["hands"].get(p) or kind == "help" else CROWD[(n + int(spec.get("shot", 0))) % len(CROWD)], jaw=0, gesture=.2, nod=0, record=record, hands=parts["hands"].get(p))
     run(0)
-    shot["gag"] = {"movers": parts.get("movers", []), "run": run, "extras": extras, "cut": cut, "kind": kind}
+    shot["gag"] = {"movers": parts.get("movers", []), "run": run, "extras": extras, "cut": cut, "cuts": cuts, "kind": kind, "people": parts["extras"][:3]}
     shot["studio"] = True

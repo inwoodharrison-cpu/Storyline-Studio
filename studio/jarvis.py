@@ -6,6 +6,7 @@ free local model (Ollama) rewrites the storyboard. Nothing here publishes.
 import json, re, secrets, time
 from pathlib import Path
 
+from studio.render_job import as_filmed
 from studio.engine import WorkflowError
 
 VOICE = "en-GB-RyanNeural"
@@ -112,6 +113,34 @@ class Edits:
         (self.folder / f"{ident}.json").write_text(json.dumps({"id": ident, "episode_id": episode_id, "request": request, **more}))
         return ident
 
+    def ask(self, question):
+        """A question only the PC's model can answer. The answer is collected with answer_to."""
+        ident = secrets.token_hex(6)
+        folder = self.folder / "questions"
+        folder.mkdir(exist_ok=True)
+        for old in sorted(folder.glob("*.json"), key=lambda p: p.stat().st_mtime)[:-30]:
+            old.unlink(missing_ok=True)
+        (folder / f"{ident}.json").write_text(json.dumps({"id": ident, "question": question[:400], "at": time.time()}))
+        return ident
+
+    def questions(self):
+        rows = [json.loads(p.read_text()) for p in sorted((self.folder / "questions").glob("*.json"), key=lambda p: p.stat().st_mtime)]
+        return [r for r in rows if "say" not in r and time.time() - r["at"] < 600]
+
+    def answered(self, ident, say):
+        path = self.folder / "questions" / f"{ident}.json"
+        if not re.fullmatch(r"[a-f0-9]{12}", ident) or not path.is_file():
+            raise WorkflowError("That question has gone.")
+        path.write_text(json.dumps({**json.loads(path.read_text()), "say": " ".join(str(say or "").split())[:400] or "I don't know that one."}))
+
+    def answer_to(self, ident):
+        path = self.folder / "questions" / f"{ident}.json"
+        if not re.fullmatch(r"[a-f0-9]{12}", str(ident)) or not path.is_file():
+            raise WorkflowError("That question has gone.")
+        row = json.loads(path.read_text())
+        late = "say" not in row and time.time() - row["at"] > 240
+        return {"say": row.get("say") or ("I couldn't work that one out. Your PC may be busy filming." if late else None)}
+
     writer_seen_at = 0.0
 
     def writer_ready(self):
@@ -175,27 +204,33 @@ class Edits:
         return spec
 
 
-def handle(store, edits, text, selected, worker_online):
-    """Answer one spoken or typed request. Returns {say, episode_id?}."""
+CHANGE = re.compile(r"\b(change|make|remove|delete|cut|drop|rename|set|add|swap|replace|rewrite|redo|shorter|shorten|longer|funnier|put|move|turn|give|get rid|bigger|smaller|closer|instead)\b")
+ASKING = re.compile(r"^(?:so |and |ok |okay |right |hey )?(?:what|whats|what's|who|whos|who's|why|when|where|how|which|is|are|am|do|does|did|has|have|any|explain|tell me|catch me|update me|fill me)\b")
+
+
+def handle(store, edits, text, selected, worker_online, facts=None):
+    """Answer one spoken or typed request. Returns {say, episode_id?, asked?}."""
+    from studio import knowledge
     request = " ".join(str(text or "").split())[:600]
-    low = request.lower()
+    low = re.sub(r"^(?:hey |hi |ok |okay )?jarvis[, ]*", "", request.lower())
     if not request:
         return {"say": "I didn't catch that."}
-    if re.search(r"\b(status|whats happening|what's happening|whats going on|where are we)\b", low):
-        state = store.state()
-        ready = [e["id"] for e in state["episodes"] if e.get("render") and not e.get("approval")]
-        queued = [e["id"] for e in state["episodes"] if e.get("render_handoff") and not e.get("render") and not e.get("approval")]
-        pc = "Your PC is connected." if worker_online else "Your PC isn't connected, so nothing is filming."
-        return {"say": f"{len(ready)} videos are waiting for you, {len(queued)} waiting to be filmed. {pc}"}
-    if not re.search(r"\b(change|make|remove|delete|cut|drop|rename|set|add|swap|replace|rewrite|redo|shorter|shorten|longer|funnier|put|move|say)\b", low):
-        return {"say": "Tell me what to change on a video, or ask for the status."}
-    ident = pick_episode(store, request, selected)
+    wants_change = bool(CHANGE.search(low)) and not ASKING.search(low) or bool(re.match(r"(?:can|could|will|would) you\b", low) and CHANGE.search(low) and not re.search(r"\btell me|explain\b", low))
+    if not wants_change:
+        said = knowledge.answer(facts, low) if facts else None
+        if said:
+            return {"say": said}
+        if facts and worker_online:
+            return {"say": "Let me think about that one.", "asked": edits.ask(request)}
+        return {"say": "I don't know that one. " + ("" if worker_online else "Your PC is off, so I can't look any deeper. ") + "Ask me about a video, the agents, your ideas, or how anything here works."}
+    named = knowledge._video(facts, low)[0] if facts else None
+    ident = named["id"] if named and not selected else pick_episode(store, request, selected)
     if not ident:
         return {"say": "There's no video to change yet."}
     episode = store.get_episode(ident)
     if not episode.get("storyboard"):
         return {"say": "That one isn't storyboarded yet. Give it a moment."}
-    result = quick_edit(episode["title"], episode["storyboard"]["scenes"], request)
+    result = quick_edit(episode["title"], as_filmed(episode), request)
     if result:
         new = apply_edit(store, ident, result[0], result[1], request)
         return {"say": f"Done. I've remade number {ident} as number {new} and sent it back down the line.", "episode_id": new}

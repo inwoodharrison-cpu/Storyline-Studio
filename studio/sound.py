@@ -148,9 +148,9 @@ def pop(rate):
     return [6000 * math.exp(-22 * i / rate) * math.sin(2 * math.pi * (320 + 900 * i / n) * i / rate) for i in range(n)]
 
 
-def mix(voice, scene_starts, rate, seed=0, cues=()):
+def mix(voice, scene_starts, rate, seed=0, cues=(), sweeps=None):
     """voice is 16-bit mono PCM; returns the same length with music and effects underneath.
-    cues are [(seconds, effect name)]."""
+    cues are [(seconds, effect name)]; sweeps are the moments the camera whips somewhere new."""
     speech = array.array("h")
     speech.frombytes(voice)
     track = bed(len(speech), rate, seed)
@@ -158,7 +158,7 @@ def mix(voice, scene_starts, rate, seed=0, cues=()):
     for at, name in cues:
         _add(noises, max(0, int(at * rate)), effect(name, rate))
     swish = whoosh(rate)
-    for start in scene_starts[1:]:
+    for start in scene_starts[1:] if sweeps is None else sweeps:
         _add(track, int(start * rate) - len(swish) // 2, swish)
     if len(scene_starts) > 1:
         _add(track, int(scene_starts[-1] * rate), pop(rate))

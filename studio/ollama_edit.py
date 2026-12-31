@@ -84,12 +84,12 @@ WORDS_NOTE = re.compile(r"\b(funn\w*|joke\w*|word\w*|wording|line|says?|saying|s
 
 def reword(title, scenes, number, asks):
     """New words for one line. Asks for several and takes the first usable one that is really different."""
-    from studio.ideas import HUMAN, RULES, brief, spoken
+    from studio.ideas import HUMAN, RULES, brief, spoken, tone
     old = scenes[number]["narration"]
     start = {0: "It must start with 'If you'.", 1: "It must start with 'Don't'."}.get(number, "")
     story = "\n".join(f"{i}. {s['narration']}" for i, s in enumerate(scenes, 1))
     for heat in (.8, 1.0, 1.1):
-        reply = _generate(brief("writer") + RULES + HUMAN + f"\nThe owner wants line {number + 1} of this finished script rewritten.\n{story}\n"
+        reply = _generate(brief("writer") + RULES + HUMAN + tone() + f"\nThe owner wants line {number + 1} of this finished script rewritten.\n{story}\n"
                           f"Line {number + 1} now: {old}\nThe owner's notes on it: {json.dumps(asks)}\n"
                           f"Write three different new versions of line {number + 1} only, each doing what the notes ask. {start} "
                           "Same story, 8 to 18 words, and it must lead into the next line. Do not repeat the old wording.\n"
@@ -105,7 +105,8 @@ def reword(title, scenes, number, asks):
 def revise(title, scenes, notes):
     """Change only the lines the owner left notes on. One line at a time, so nothing else can drift."""
     from studio.gags import GUESTS, STAGINGS, VIEWS
-    from studio.ideas import HUMAN, brief, spoken
+    from studio import devices
+    from studio.ideas import HUMAN, brief, spoken, tone
     from studio.things import NEAR, WORDS
     out = [dict(s) for s in scenes]
     story = "\n".join(f"{i}. {s['narration']}" for i, s in enumerate(scenes, 1))
@@ -113,14 +114,18 @@ def revise(title, scenes, notes):
         scene, asks = out[number], [n["text"] for n in notes if n["scene"] == number]
         now = {"narration": scene["narration"], "staging": scene.get("staging"), "view": scene.get("view") or "front", "who": scene.get("who"),
                "location": scene.get("location"), "thing": next(iter(scene.get("props") or []), None)}
-        reply = _generate(brief("writer") + HUMAN + f"The owner watched this video and wants line {number + 1} changed.\nTitle: {title}\nThe whole script:\n{story}\n"
+        screen = any(p in devices.DEVICES for p in scene.get("props") or [])
+        if screen:
+            now["screen"] = scene.get("screen") or devices.guess(scene["narration"])
+        reply = _generate(brief("writer") + HUMAN + tone() + f"The owner watched this video and wants line {number + 1} changed.\nTitle: {title}\nThe whole script:\n{story}\n"
                           f"Line {number + 1} now: {json.dumps(now)}\nThe owner's notes on it: {json.dumps(asks)}\n"
                           "Do exactly what the notes ask and leave everything else as it is. If they are about the picture, keep the narration word for word. "
                           "If they are about the words, keep the picture. A new narration must still follow the line before it.\n"
                           f"staging is how it is shown: {json.dumps(STAGINGS)}\nview is where the camera stands: {json.dumps(VIEWS)}\n"
                           f"who is the second person, only seen when staging is help, crowd or pile: {json.dumps({k: v[1] for k, v in GUESTS.items()})}\n"
                           f"location is one of {sorted(NEAR)}. thing is one of {sorted(WORDS)}.\n"
-                          'Reply with JSON only: {"narration": str, "staging": str, "view": str, "who": str or null, "location": str, "thing": str, "about_words": true or false}', temperature=.4)
+                          'Reply with JSON only: {"narration": str, "staging": str, "view": str, "who": str or null, "location": str, "thing": str, "about_words": true or false}'
+                          + (' and "screen": {"app": "chat, call, alert or page", "name": str, "messages": [{"from": "me or a name", "text": "2 to 8 words"}]}, which is what is on the screen. Keep it unless the notes ask about the screen or its messages.' if screen else ""), temperature=.4)
         line = " ".join(str(reply.get("narration") or "").split())
         said = [a for a in asks if WORDS_NOTE.search(a)]
         if line and line != scene["narration"] and reply.get("about_words") is True and 3 <= len(line.split()) <= 30:
@@ -132,6 +137,8 @@ def revise(title, scenes, notes):
                 scene[key] = reply[key]
         if isinstance(reply.get("thing"), str) and reply["thing"] in WORDS:
             scene["props"] = [reply["thing"]]
+        if screen and (wrote := devices.clean(reply.get("screen"))):
+            scene["screen"] = wrote
     return title, out
 
 
@@ -157,6 +164,7 @@ def _taste(learned):
     from studio import ideas
     learned = dict(learned or {})
     ideas.ORDERS = learned.pop("orders", None) or {}
+    ideas.STYLE.update({k: v for k, v in (learned.pop("style", None) or {}).items() if k in ideas.STYLE})
     return ideas.taste(**learned)
 
 

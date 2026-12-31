@@ -26,3 +26,20 @@ His outline must be recognisable as a thumbnail. He is ours: never copy the refe
 4. Instead, [one small odd job].
 5. It works far too well, with an exact number or day.
 6. Flat last instruction about the same thing.
+
+## Editing (studio/cutting.py), measured from the five films the owner picked, 31 December 2026
+- Open on one unbroken flight of 3 to 4 seconds, from high and far away down to the host. No cut before it lands.
+- After that, plain cuts every 1 to 2 seconds, always on the edge of a word. No fades, flashes, wipes, whooshes or blur.
+- Every cut shows something new: a different subject, a clearly different angle, or a clearly different size. If it would look nearly the same, glide instead of cutting.
+- The camera is never still. A slow push in, 4 to 9 per cent a second.
+- Show the thing the words are about, as they are said. When there is a screen, go close enough to read it.
+- Captions are one or two words, white, with the word that matters in yellow. They sit under the messages on a phone, never over them.
+- End on a face that has just realised something.
+
+## Opening line and tone (studio/style.py, studio/ideas.py)
+- Every video starts with the same short line, two to five words, that is only ours. It runs straight into the new problem.
+- Never "in this town", or anything close to it.
+- Talk like a mate, not a professional. Swear once or twice if it gets the laugh and the owner has it switched on, never in line 1.
+
+## Before anything is filmed
+The owner reads the script and presses Film this one. A change they ask for on a finished video is already a yes.

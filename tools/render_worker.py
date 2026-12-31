@@ -186,7 +186,7 @@ def desk_work(url, password, turn):
     from studio.ollama_edit import quick, _taste
     ideas.note, ideas.at = writers_log, tell(url, password)
     job = request(f"{url}/api/worker/research", password)
-    _taste({"orders": job.get("orders")})
+    _taste({"orders": job.get("orders"), "style": job.get("style")})
     ideas.at("research", "Watching what is popular")
     try:
         query, seen = trends.browse(turn)
@@ -225,6 +225,19 @@ def fresh_rules(since):
     return now
 
 
+def answer_questions(url, password):
+    """Jarvis passes on what he cannot answer himself. Light enough to run while a film is being made."""
+    from studio.ollama_edit import quick
+    while True:
+        try:
+            for q in request(f"{url}/api/worker/questions", password)["questions"]:
+                say = quick(q["prompt"], temperature=.3).get("say")
+                request(f"{url}/api/worker/questions/{q['id']}", password, json.dumps({"say": say}).encode(), "application/json")
+        except Exception:
+            time.sleep(10)
+        time.sleep(4)
+
+
 def office(url, password, once=False):
     """Everyone who is not behind the camera, round the clock."""
     turn, rules = int(time.time() // 600), newest()
@@ -247,9 +260,26 @@ def office(url, password, once=False):
         time.sleep(4)
 
 
+def opening_line(url, password):
+    """When the owner has no opening line yet, or asks for more, finding one comes before anything else."""
+    job = request(f"{url}/api/worker/research", password)
+    if job.get("openers") is None:
+        return
+    from studio import ideas
+    from studio.ollama_edit import _taste, ask
+    _taste({"orders": job.get("orders"), "style": job.get("style")})
+    rows = ideas.openers(ask, job["openers"])
+    if rows:
+        request(f"{url}/api/worker/openers", password, json.dumps({"openers": rows}).encode(), "application/json")
+
+
 def _edit(url, password):
     from studio import ideas
     ideas.note, ideas.at = writers_log, tell(url, password)
+    try:
+        opening_line(url, password)
+    except Exception as exc:
+        print(f"No opening line yet: {exc}", flush=True)
     from studio.ollama_edit import model, rewrite
     try:
         writer = 2 if model() else 0
@@ -322,6 +352,7 @@ def main(once=False):
         office(url, password, True)
     else:
         threading.Thread(target=office, args=(url, password), daemon=True).start()
+        threading.Thread(target=answer_questions, args=(url, password), daemon=True).start()
     while True:
         try:
             job = request(f"{url}/api/worker/job?providers={voices}&look={LOOK}", password)["job"]

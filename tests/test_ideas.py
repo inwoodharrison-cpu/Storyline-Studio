@@ -76,7 +76,7 @@ class Ideas(unittest.TestCase):
         for i, s in enumerate(out):
             s.update(start_seconds=i * 2.0, actual_seconds=2.0)
         heard = cues(out)
-        self.assertEqual([n for _, n in heard], ["bus", "phone", "slam", "cash"])
+        self.assertEqual([n for _, n in heard], ["bus", "phone", "cash"])
         self.assertEqual(len(sound.mix(b"\0\0" * 24000 * 3, [0, 1], 24000, 9, [(0.1, "bus"), (2.9, "break")])), 24000 * 3 * 2)
 
     def test_sign_names_the_problem(self):

@@ -284,12 +284,15 @@ def _local_renderer_tools():
     return bool(ffmpeg and shutil.which("ffprobe") and shutil.which("blender")), bool(ffmpeg and _has_flite(ffmpeg))
 
 edit_queue=jarvis.Edits(DATA)
+from studio.style import Style
+style=Style(DATA)
 from studio.idea_bank import Bank
 bank=Bank(edit_queue.folder.parent)
 edit_queue.rewrite_old(STORE.state()["episodes"])
 
 def _own(episode):
-    return str(episode.get("idempotency_key","")).startswith("auto-own-")
+    """The agents write this one from the idea: their own ideas, and any script that is still only the built-in stand-in."""
+    return production.stand_in(episode) or str(episode.get("idempotency_key","")).startswith("auto-own-")
 
 def _learned(orders=False):
     """Opening lines the owner approved, and titles they binned, teach the writer."""
@@ -298,7 +301,7 @@ def _learned(orders=False):
         decision=(e.get("approval") or {}).get("decision")
         if decision=="approved":liked+=[s["narration"] for s in (e.get("storyboard") or {}).get("scenes",[])[:2]]
         elif decision=="rejected" and not str(e["approval"].get("notes") or "").startswith("Replaced by episode"):binned.append(f"{e['title']}: {e['premise'][:200]}")
-    return {"liked":liked[-6:],"binned":binned[-6:],"best":kit.best_lines(STORE),**({"orders":notes.for_prompts(STORE)} if orders else {})}
+    return {"liked":liked[-6:],"binned":binned[-6:],"best":kit.best_lines(STORE),**({"orders":notes.for_prompts(STORE)} if orders else {}),"style":style.for_agents()}
 
 def _awaiting_writer(episode):
     # An idea without a written script is never filmed from the stand-in template.
@@ -313,7 +316,35 @@ def _worker_online():
 
 @app.post("/api/jarvis/command")
 def jarvis_command(payload:dict):
-    with lock:return jarvis.handle(STORE,edit_queue,payload.get("text"),payload.get("episode_id"),_worker_online())
+    with lock:return jarvis.handle(STORE,edit_queue,payload.get("text"),payload.get("episode_id"),_worker_online(),_facts())
+
+def _facts():
+    from studio import knowledge
+    used=[x["title"] for x in STORE.state()["episodes"]][-60:]
+    return knowledge.Facts(STORE,remote_queue.at_desk() if remote_queue else {},bank.fresh(used),style.read(),_worker_online(),style.needs_ok,lambda e:_own(e) and not edit_queue.polished(e["id"]),jobs)
+
+@app.get("/api/jarvis/answer/{ident}")
+def jarvis_answer(ident:str):return edit_queue.answer_to(ident)
+
+@app.get("/api/worker/questions")
+def worker_questions():
+    from studio import knowledge
+    rows=edit_queue.questions()
+    if not rows:return {"questions":[]}
+    with lock:facts=_facts()
+    return {"questions":[{"id":r["id"],"prompt":knowledge.for_model(facts,r["question"])} for r in rows[:3]]}
+
+@app.post("/api/worker/questions/{ident}")
+def worker_question_answered(ident:str,payload:dict):
+    edit_queue.answered(ident,payload.get("say"));return {"ok":True}
+
+@app.post("/api/smoothness")
+def smoothness(payload:dict):
+    """How smooth the 3D floor really was on this device, written to the log so stutters can be found."""
+    number=lambda k:round(float(payload.get(k)),1) if isinstance(payload.get(k),(int,float)) and not isinstance(payload.get(k),bool) and abs(payload[k])<1e6 else None
+    clean=lambda k:re.sub(r"[^\w .,()/:+-]","",str(payload.get(k) or ""))[:90]
+    print("SMOOTHNESS",json.dumps({**{k:number(k) for k in ("ms","late","refresh","pixels","level","calls")},"screen":clean("screen"),"card":clean("card")}),flush=True)
+    return {"ok":True}
 
 @app.post("/api/jarvis/tts")
 async def jarvis_tts(payload:dict):
@@ -345,13 +376,14 @@ def worker_edit(writer:int=0):
             return {"edit":{"id":f"sharpen-{e['id']}","episode_id":e["id"],"request":"Try to beat this script","title":e["title"],"idea":e["premise"][:600],"scenes":e["storyboard"]["scenes"],"learned":_learned(writer>1)}}
         return {"edit":None}
     e=STORE.get_episode(spec["episode_id"])
-    return {"edit":{**spec,"title":e["title"],"scenes":e["storyboard"]["scenes"]}}
+    from studio.render_job import as_filmed
+    return {"edit":{**spec,"title":e["title"],"scenes":as_filmed(e)}}
 
 @app.get("/api/worker/research")
 def worker_research():
     used=[x["title"] for x in STORE.state()["episodes"]][-60:]
     rows=bank.fresh(used)
-    return {"used":used+[r["idea"] for r in rows],"unmarked":[r for r in rows if r.get("mark") is None][:6],"count":len(rows),"orders":notes.for_prompts(STORE)}
+    return {"used":used+[r["idea"] for r in rows],"unmarked":[r for r in rows if r.get("mark") is None][:6],"count":len(rows),"orders":notes.for_prompts(STORE),"style":style.for_agents(),"openers":[o["text"] for o in style.read()["options"]] if style.read()["wanted"] else None}
 
 @app.post("/api/worker/research")
 def worker_research_result(payload:dict):
@@ -364,6 +396,30 @@ def worker_research_result(payload:dict):
             STORE.log("research","trend_search","complete",(f"Searched YouTube Shorts for {str(payload.get('search') or 'comedy')[:60]}. Most watched: "+"; ".join(f"{str(r['title'])[:60]} ({r.get('views',0)} views)" for r in seen[:2]))[:480],details={"videos":seen})
         if new:STORE.log("research","ideas_banked","complete",f"Put {new} new idea{'s' if new>1 else ''} in the bank for the writer.")
     return {"new":new}
+
+@app.post("/api/worker/openers")
+def worker_openers(payload:dict):
+    with lock:
+        now=style.found(payload.get("openers"))
+        if payload.get("openers"):STORE.log("research","opening_line","complete",f"Found {len(payload['openers'])} opening lines. Best so far: {now['options'][0]['text'] if now['options'] else 'none yet'}")
+    return now
+
+@app.post("/api/episodes/{episode_id}/film")
+def film_it(episode_id:int):
+    """The owner has read the script and wants it made."""
+    with lock:
+        e=STORE.get_episode(episode_id)
+        if not e.get("storyboard") or e.get("approval"):raise WorkflowError("There is no script here to film.")
+        if _awaiting_writer(e):raise WorkflowError("Wren is still writing this one.")
+        style.green(episode_id);STORE.log("owner","script_approved","complete","Read the script and said film it.",episode_id)
+    return {"ok":True}
+
+@app.get("/api/style")
+def get_style():return style.read()
+
+@app.post("/api/style")
+def set_style(payload:dict):
+    with lock:return style.choose(payload)
 
 @app.post("/api/worker/edit/{ident}")
 def worker_edit_result(ident:str,payload:dict):
@@ -448,6 +504,11 @@ def note_add(episode_id:int,payload:dict):
 def note_send(episode_id:int):
     with lock:return notes.send_back(STORE,edit_queue,episode_id,jarvis.apply_edit)
 
+@app.post("/api/episodes/{episode_id}/tell")
+def tell_jarvis(episode_id:int,payload:dict):
+    from studio import point
+    with lock:return point.tell(STORE,edit_queue,jarvis.apply_edit,episode_id,payload,_worker_online())
+
 @app.post("/api/notes/{note_id}/remove")
 def note_remove(note_id:int):return notes.remove(STORE,note_id)
 
@@ -459,7 +520,7 @@ def station_tell(station:str,payload:dict):
     """The writers' room remembers instructions; every other agent acts on the video in front of it."""
     if station not in notes.AGENTS:raise HTTPException(404,"No such station.")
     if notes.AGENTS[station] in notes.WRITERS_ROOM and not payload.get("episode_id"):return notes.give_order(STORE,station,payload.get("text"))
-    with lock:return {**jarvis.handle(STORE,edit_queue,payload.get("text"),payload.get("episode_id"),_worker_online()),"orders":notes.orders(STORE)}
+    with lock:return {**jarvis.handle(STORE,edit_queue,payload.get("text"),payload.get("episode_id"),_worker_online(),_facts()),"orders":notes.orders(STORE)}
 
 @app.post("/api/episodes/{episode_id}/post-day")
 def post_day(episode_id:int,payload:dict):return notes.plan(STORE,episode_id,payload.get("day"))
@@ -486,7 +547,7 @@ def factory_floor(all:bool=False):
     return factory.view(STORE,jobs_now,worker_seen=remote_queue.last_seen_seconds() if remote_queue else 0,limit=500 if all else 25,
         # Old pre-written scripts and ideas the writer gave up on are not work in progress.
         hidden=lambda e:not e["render"] and not e["approval"] and (production.parked(e) or edit_queue.stuck(e["id"])),
-        unwritten=lambda e:_own(e) and not edit_queue.polished(e["id"]))|{
+        unwritten=lambda e:_own(e) and not edit_queue.polished(e["id"]),needs_ok=style.needs_ok)|{
         "desk":remote_queue.at_desk() if remote_queue else {},"bank":bank.fresh([x["title"] for x in STORE.state()["episodes"]][-60:])[:12]}
 
 @app.get("/api/game-state")
@@ -826,7 +887,7 @@ async def scheduler():
     while True:
         try:
             await asyncio.to_thread(STORE.run_due)
-            if production.enabled():await asyncio.to_thread(production.tick,STORE,narration_providers(),render,_awaiting_writer)
+            if production.enabled():await asyncio.to_thread(production.tick,STORE,narration_providers(),render,lambda e:_awaiting_writer(e) or style.needs_ok(e))
             else:await asyncio.to_thread(run_daily)
             n+=1
             await asyncio.to_thread(social_queue.run,STORE,poll=n%30==1)

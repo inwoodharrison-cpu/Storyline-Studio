@@ -1,8 +1,9 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {Award,CalendarDays,Check,ChevronLeft,ChevronRight,Link2,Lock,Pencil,Play,Plus,RefreshCw,Search,X} from 'lucide-react';
-import {Episode,Kit,NewIdea,PostDay,Ring,STATIONS,Thumb,moves,poster,send,short,status,total} from './Factory.jsx';
+import {Episode,FilmIt,Kit,NewIdea,PostDay,Ring,STATIONS,Thumb,moves,poster,send,short,status,total} from './Factory.jsx';
 import Editor from './Editor.jsx';
+import Voice from './Voice.jsx';
 import {ROOMS,called} from './studioFloor.js';
 import {goal} from './goals.js';
 
@@ -69,10 +70,11 @@ export function Scripts({state,live,busy,onSave}){
   const set=(i,k,v)=>setDraft(d=>d.map((s,n)=>n===i?{...s,[k]:v}:s));
   const save=async()=>{setNote('');try{const r=await onSave(e.id,draft);setDraft(null);await load();setNote(r?.review?.passed===false?'Saved, but Quinn sent it back. Open the video to see why.':'Saved. Quinn has checked it and it is ready to film.')}catch(x){setNote(x.message)}};
   const lines=draft||e?.scenes||[],length=lines.reduce((n,s)=>n+(+s.seconds||0),0);
-  return <><Head title="Scripts" sub="Every line, and what you see while it is said."/>
+  return <><Head title="Scripts" sub="Every line, and what you see while it is said."/><Voice/>
     {!data?<Loading error={error}/>:!rows.length?<Empty title="No scripts yet">When Wren finishes a script it shows up here, line by line.</Empty>:<div className="two">
       <nav className="pick" aria-label="Choose a script">{rows.map(x=><button key={x.id} aria-pressed={x.id===e.id} onClick={()=>{setId(x.id);setDraft(null);setNote('')}}><b>{short(x.title)}</b><small>{status(x)}</small></button>)}</nav>
       <section className="panel script"><header><div><h2>{e.title}</h2><p>{lines.length} lines{length?', about '+Math.round(length)+' seconds':''}</p></div>{open&&!draft&&<button className="btn outline" disabled={!live} onClick={()=>setDraft(full.map(s=>({...s})))}><Pencil size={16}/>Change the words</button>}</header>
+        {e.needs_ok&&!draft&&<div className="row"><FilmIt id={e.id} onDone={load}/><p className="hint">Your PC only films it once you say so.</p></div>}
         {note&&<p className="say" role="status">{note}</p>}
         <ol className="lines">{lines.map((s,i)=><li key={i}>{draft?<><label>Said<textarea rows="2" value={s.narration||''} onChange={v=>set(i,'narration',v.target.value)}/></label><label>Seen<textarea rows="2" value={s.visual||''} onChange={v=>set(i,'visual',v.target.value)}/></label></>:<><p>{s.narration}</p><small>{[s.visual,s.seconds&&Math.round(s.seconds)+' seconds'].filter(Boolean).join(' ')}</small></>}</li>)}</ol>
         {draft?<div className="row"><button className="btn primary" disabled={busy||!live} onClick={save}>{busy?'Saving…':'Save and check'}</button><button className="btn outline" onClick={()=>setDraft(null)}>Cancel</button></div>:!open&&<p className="hint">{e.video?'This one is filmed. To change it, open the video and leave a note.':'This one is being worked on right now.'}</p>}</section></div>}</>;

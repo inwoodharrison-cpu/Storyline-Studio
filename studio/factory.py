@@ -28,7 +28,7 @@ def _station(e, published):
     return "done" if published else "publish"
 
 
-def view(store, jobs, worker_seen=None, limit=25, hidden=lambda e: False, unwritten=lambda e: False):
+def view(store, jobs, worker_seen=None, limit=25, hidden=lambda e: False, unwritten=lambda e: False, needs_ok=lambda e: False):
     kit.init(store)
     social_queue.init(store)
     versions, days = notes.summary(store), notes.plans(store)
@@ -48,9 +48,10 @@ def view(store, jobs, worker_seen=None, limit=25, hidden=lambda e: False, unwrit
                 "id": row["id"], "title": row["title"], "premise": row["premise"], "created_at": row["created_at"],
                 "station": "script" if not e["render"] and not e["approval"] and unwritten(row) else _station(e, published),
                 "writing": bool(not e["render"] and not e["approval"] and unwritten(row)),
+                "needs_ok": bool(e["storyboard"] and not unwritten(row) and needs_ok({**row, "render": e["render"], "approval": e["approval"]})),
                 "sources": [{k: s.get(k) for k in ("title", "url", "notes")} for s in (e["research"] or {}).get("source_receipts", [])],
                 "script": (e["script"] or {}).get("narration"),
-                "scenes": [{k: s.get(k) for k in ("title", "narration", "visual", "seconds", "location")} for s in (e["storyboard"] or {}).get("scenes", [])],
+                "scenes": [{k: s.get(k) for k in ("title", "narration", "visual", "seconds", "location", "screen")} for s in (e["storyboard"] or {}).get("scenes", [])],
                 "checks": (e["review"] or {}).get("checks", []),
                 "render_job": {k: job.get(k) for k in ("status", "error", "stage", "frames_total", "frames_rendered", "pictures", "seconds_left")} if job else None,
                 "video": bool(e["render"]),

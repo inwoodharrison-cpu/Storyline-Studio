@@ -3,6 +3,7 @@
 Each one is a step of a story in chains.py, so what is said is always exactly what is on screen.
 """
 import math
+from pathlib import Path
 
 KINDS = {
     "line": "it hangs on a washing line in the garden and he pegs it up",
@@ -90,7 +91,10 @@ def dress(col, scene, prop, tree, size, mid, sign):
     import people
     bpy.context.view_layer.update()
     w, d, h = size
+    tree = list(tree)
     s = min(w, h, .9)
+    if any(o.name.startswith("screen") for o in tree):
+        s *= .65  # a face on a phone sits above the messages, never on top of them
     tree, moving = list(tree), []
 
     def add(o):
@@ -327,6 +331,13 @@ def build(kind, c):
         box(col, "desk", (.22, 0, .4), (1.7, .7, .8), "a65a2e", .04)
         box(col, "desk top", (.22, 0, .83), (1.84, .82, .07), "c98a52", .03, .4)
         box(col, "name plate", (.22, -.38, .91), (.5, .05, .12), "ffcb1f", .015, .25)
+        plate = bpy.data.curves.new("name plate words", "FONT")
+        plate.body, plate.size, plate.extrude, plate.align_x, plate.align_y = "THE BOSS", .088, .004, "CENTER", "CENTER"
+        plate.font = bpy.data.fonts.load(str(Path(__file__).resolve().parents[1] / "assets" / "fonts" / "LilitaOne-Regular.ttf"), check_existing=True)
+        plate.materials.append(people._material("2b1a10", .5))
+        plate = bpy.data.objects.new("name plate words", plate)
+        col.objects.link(plate)
+        plate.location, plate.rotation_euler = (.22, -.408, .91), (math.pi / 2, 0, 0)
         for n in range(6):
             box(col, "paper", (-.36 + .004 * n, -.02, .875 + .012 * n), (.26, .34, .008), "ffffff", .002).rotation_euler.z = .06 * n
         people._sculpt("office chair", col, None, (.22, .62, 1.0), [((-.18, 0, -.25), (.18, 0, -.25), .2, .2), ((-.18, 0, .3), (.18, 0, .3), .2, .2)], "2b2f3a", .6, voxel=.016, squash=(1.2, .45, 1.3))

@@ -38,6 +38,15 @@ class Cycle(unittest.TestCase):
         self.assertEqual(ideas.research(lambda *a, **k: {"mistakes": rows}, (), used),
                          [("bin", "leave the bin at a bus stop", "a stray dog"), ("phone", "leave your phone in the fridge", "a poorly relative")])
 
+    def test_stand_in_scripts_are_never_filmed(self):
+        from unittest import mock
+        import server
+        old = {"id": 1, "idempotency_key": "mine", "storyboard": {"scenes": [{"title": "Deadpan problem"}]}}
+        with mock.patch.object(server.production, "agents_write", return_value=True), mock.patch.object(server.edit_queue, "polished", return_value=False):
+            self.assertTrue(server._awaiting_writer(old))
+        with mock.patch.object(server.production, "agents_write", return_value=True):
+            self.assertFalse(server._own({**old, "storyboard": {"scenes": [{"title": "Hook"}]}}))
+
     def test_outcomes_are_understood(self):
         from studio import ideas
         for said, world in ((1, "a baby"), ("2", "a poorly relative"), ("it catches a cold", "a poorly relative"), ("Follows you home", "a stray dog"), ("house guest", "a house guest"),

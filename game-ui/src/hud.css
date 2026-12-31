@@ -149,3 +149,8 @@
 .kit-one img{width:100%;border-radius:18px;margin:4px 0 12px;max-height:56vh;object-fit:cover}
 @media(min-width:641px){.hud-deck{max-width:calc(100% - 400px)}}
 @media(max-width:640px){.film-card{flex-wrap:wrap;max-width:none;left:0;right:0}.film-card .factory-words{order:-1;flex:1 0 100%}.film-card .btn{flex:1}.factory-line.four span{display:none}}
+
+/* Moving along the line: the name and the cards arrive with the camera instead of just swapping. */
+@keyframes arrive{from{opacity:0;transform:translateY(7px)}}@keyframes land{from{opacity:0;transform:translateX(26px)}}
+.arrive{animation:arrive .32s cubic-bezier(.2,.8,.2,1)}.factory-strip>button{animation:land .42s cubic-bezier(.2,.8,.2,1) backwards .16s}.factory-strip>button:nth-child(2){animation-delay:.22s}.factory-strip>button:nth-child(n+3){animation-delay:.27s}
+@media(prefers-reduced-motion:reduce){.arrive,.factory-strip>button{animation:none}}

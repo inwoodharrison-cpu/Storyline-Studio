@@ -9,15 +9,16 @@
 .ed-news button{min-height:34px;flex:none}
 .ed-body{flex:1;min-height:0;display:flex;flex-direction:column}
 .ed-left{flex:none;background:#0e0829;padding-bottom:8px;border-bottom:1px solid var(--edge)}
-.ed-stage{display:grid;place-items:center;height:33dvh;min-height:180px}
+.ed-bar select{width:auto;max-width:42%;flex:none}
+.ed-stage{display:grid;place-items:center;height:38dvh;min-height:200px}
 .ed-frame{position:relative;height:100%;aspect-ratio:9/16}
 .ed-frame video,.ed-frame canvas{position:absolute;inset:0;width:100%;height:100%;border-radius:8px;background:#000}
 .ed-frame canvas{background:none;pointer-events:none}
 .ed-frame canvas.on{pointer-events:auto;touch-action:none;cursor:crosshair;outline:2px solid var(--gold)}
 .ed-row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .ed-transport{justify-content:center;padding:6px 8px}
-.ed-transport{flex-wrap:nowrap}
-.ed-transport button{padding:0 8px;min-width:38px}
+.ed-transport{flex-wrap:nowrap;gap:4px}
+.ed-transport button{padding:0 8px;min-width:38px;flex:none}
 .ed-transport span{font-variant-numeric:tabular-nums;flex:1;text-align:center;font-size:13px;white-space:nowrap}
 .editor .ed-play{background:#eef2ff;color:#0e0829;min-width:64px}
 .ed-time{padding:0 14px}
@@ -78,3 +79,17 @@
 .ed-quick{display:flex;gap:6px;flex-wrap:wrap}
 .ed-quick button{flex:1}
 .editor .ed-quick .on{border-color:var(--gold);color:var(--gold)}
+.ed-box{position:absolute;border:3px solid var(--gold);border-radius:12px;box-shadow:0 0 0 2px #0009,0 0 0 9999px #0e082966;pointer-events:none;animation:ed-pick .28s cubic-bezier(.2,1.4,.4,1)}
+.ed-frame{overflow:hidden;border-radius:8px}
+@keyframes ed-pick{from{transform:scale(1.18);opacity:0}}
+@media (prefers-reduced-motion:reduce){.ed-box{animation:none}}
+.ed-what{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -12px;padding:0 12px}
+.editor .ed-what button{flex:none;min-height:40px;border-radius:20px;padding:0 14px}
+.editor .ed-what [aria-pressed=true]{background:var(--gold);border-color:var(--gold);color:#0e0829}
+.ed-say{display:flex;gap:8px;align-items:stretch}
+.ed-say textarea{flex:1;min-width:0}
+.editor .ed-say button{width:56px;padding:0;display:grid;place-items:center;flex:none}
+.editor .ed-say .on{background:var(--pink);border-color:var(--pink);color:#1a0412}
+.ed-go{flex-wrap:nowrap}.ed-go .ed-main{flex:1}
+/* On a phone, picking something clears the way for the words: the film, what you picked, and the box to say it in. */
+@media (max-width:899px){.picking .ed-time,.picking .ed-tabs,.picking .ed-foot,.picking .ed-filter{display:none}.picking .ed-side{padding-bottom:calc(16px + env(safe-area-inset-bottom))}}

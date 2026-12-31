@@ -25,7 +25,7 @@ BANNED = ("ever wondered", "have you ever wondered", "in a world", "meet ", "lit
           "adventure", "magical", "suddenly everything", "you won't believe", "stay tuned", "like and subscribe")
 # How a person actually talks and thinks, given to the writer before it writes anything.
 HUMAN = (
-    "Talk like a calm mate giving terrible advice, not like a writer or an advert.\n"
+    "Talk like a calm mate giving terrible advice, never like a writer, a teacher or an advert. Not polite, not professional.\n"
     "Speak to the viewer as 'you', present tense. Contractions (you're, it's, don't). Short sentences. Plain words. "
     "British (mate, quid, the till, fair enough).\n"
     "Completely deadpan: the dafter it gets, the more reasonable you sound.\n"
@@ -34,6 +34,43 @@ HUMAN = (
     "Robot: 'It is advisable to confront the machine regarding its error.'\n"
     "Person: 'What to do if the till accuses you. Argue. There's a queue. You're losing.'\n"
 )
+MILD = ("bloody", "sod", "sodding", "arse", "crap", "bugger", "bollocks", "piss", "pissed", "git", "prat", "knob", "damn", "hell")
+STRONG = ("shit", "shite", "bullshit", "fuck", "fucks", "fucked", "fucking", "bastard", "bastards", "wanker", "wankers", "dickhead", "twat", "arsehole", "arseholes", "tosser", "bellend")
+LEVELS = ("clean", "cheeky", "sweary")
+STYLE = {"language": "sweary", "opener": ""}  # the owner's choice, sent from the site
+TONE = {
+    "clean": "No swearing.\n",
+    "cheeky": "Talk like you would to a mate in the pub, not like a professional. Loose, blunt, a bit rude. Mild British swearing is welcome where it gets a bigger laugh "
+              "(bloody, arse, sod it, crap, bollocks): once or twice in a whole script, never in line 1.\n",
+    "sweary": "Talk like you would to a mate in the pub, not like a professional. Loose, blunt, a bit rude. Swear where a real person would, on the word that gets the laugh: "
+              "one or two proper swear words in a whole script, the milder ones (bloody, arse, bollocks) when they fit. Never in line 1. "
+              "If a line is just as funny without it, leave it out. Swear at the situation, never at a kind of person.\n",
+}
+
+
+def tone():
+    return TONE.get(STYLE.get("language"), TONE["cheeky"])
+
+
+def swearing(lines):
+    """{line number: what is wrong}. Rude is fine when it is chosen; careless is not."""
+    out, found = {}, []
+    for n, line in enumerate(lines):
+        words = [w for w in re.findall(r"[a-z]+", str(line).lower())]
+        strong, mild = [w for w in words if w in STRONG], [w for w in words if w in MILD]
+        level = STYLE.get("language")
+        if n == 0 and (strong or mild):
+            out[n] = "keep line 1 clean, it is also the title: remove " + ", ".join(strong + mild)
+        elif strong and level != "sweary" or mild and level == "clean":
+            out[n] = "leave out " + ", ".join(strong + (mild if level == "clean" else []))
+        else:
+            found += [(n, w) for w in strong]
+            if len(found) > 2:
+                out[n] = f"that is too much swearing to be funny, leave out {found[-1][1]}"
+                found = [f for f in found if f[0] != n]
+    return out
+
+
 STIFF = ("however", "moreover", "furthermore", "therefore", "indeed", "thus", "upon", "whilst", "regarding",
          "embark", "to my surprise", "to my dismay", "proceeded to", "in order to", "nevertheless", "additionally",
          "delve", "truly", "literally")
@@ -125,7 +162,7 @@ BRIEF = """THE PROJECT
 You work for Storyline, a small studio where a team of agents makes short vertical videos for TikTok, Instagram and YouTube.
 The goal: 5 to 10 good videos a day that real people in Britain watch to the end and send to a friend. Quality beats quantity.
 Each video is 30 to 40 seconds of deadpan 'What to do if' advice, filmed as a 3D clay-toy world with one of the studio's own characters as the host.
-Your words are all the viewer gets: they are spoken aloud, shown as big 3D captions and acted out on screen.
+Your words are all the viewer gets: they are spoken aloud, shown as one or two words at a time in 3D and acted out on screen.
 So every line must be clear, make sense heard once, and be something that can be shown.
 The owner reviews every video before anything is posted. Learn from what they approve and what they bin.
 """
@@ -385,7 +422,7 @@ def next_line(generate, world, thing, lines, opening, learned="", after=(), why=
     ahead = "\nWhat comes after it, already written:\n" + "\n".join(f"{i}. {x}" for i, x in enumerate(after, n + 2)) if after else ""
     good, faults = [], [why] if why else []
     for heat in (.9, 1.0, 1.1, 1.2):
-        reply = generate(f"{brief('writer')}{RULES}\n{HUMAN}{learned}\n"
+        reply = generate(f"{brief('writer')}{RULES}\n{HUMAN}{tone()}{learned}\n"
                          f"You are writing about a {name}. It is treated like {world}; nobody finds that odd and nobody says so.\nThe script so far:\n{story}{ahead}\n\n"
                          f"Now line {n + 1}. {JOB[n]}\nWhat happens in it (notes, capitals must appear in ordinary letters): {note_for}\n"
                          f"How that line went in other videos, for the tone only:\n" + "\n".join(f"- {e[n]}" for e in [*others, model])
@@ -423,7 +460,7 @@ def draft(generate, world, thing, opening, learned=""):
     name = chains.THINGS.get(thing, thing.replace("_", " "))
     at("writer", f"Writing about a {name}")
     model, other = random.sample([e for w, e in EXAMPLES if w != world], 2)  # its own world's example gets copied, so it is never shown
-    reply = generate(f"{brief('writer')}{RULES}\n{HUMAN}\n{BLUEPRINT}{learned}\n"
+    reply = generate(f"{brief('writer')}{RULES}\n{HUMAN}{tone()}\n{BLUEPRINT}{learned}\n"
                      "A finished script, for the voice:\n" + "\n".join(f"{i}. {x}" for i, x in enumerate(other, 1))
                      + "\n\nAnother, from a different video:\n" + "\n".join(f"{i}. {x}" for i, x in enumerate(model, 1))
                      + f"\n\nWrite a new one about a {name}, at least as good. Before you write, think about: what is particular to a {name} (its parts, noises, what people do and say about it); "
@@ -449,10 +486,87 @@ def faults(world, thing, lines, opening):
             wrong.append(f"'{same}' is from another video")
         if wrong:
             out[n] = "; ".join(wrong)
+    for n, why in swearing(lines).items():
+        out[n] = "; ".join([x for x in (out.get(n), why) if x])
     return out
 
 
 PASS = 7.0  # out of 10, from the reviewer who hears the script once
+
+
+def screens(generate, lines, scenes, thing):
+    """The storyboard artist writes what is really on the phone, tablet or laptop in every shot that shows one."""
+    from studio import devices
+    shown = [i for i, s in enumerate(scenes) if any(p in devices.DEVICES for p in s.get("props") or [])]
+    if not shown:
+        return scenes
+    at("storyboard", "Writing the messages on the screen")
+    story = "\n".join(f"{i}. {x}" for i, x in enumerate(lines, 1))
+    reply = generate(f"{brief('storyboard')}{HUMAN}{tone()}\nYou are the storyboard artist. This film shows a {thing.replace('_', ' ')} and people will pause to read its screen.\n{story}\n"
+                     f"For lines {', '.join(str(i + 1) for i in shown)}, decide what is on the screen while that line is said. It has to belong to this exact story and carry on from one line to the next, "
+                     "like a real conversation. Very short, the way people really text: 2 to 8 words a message. Never repeat the line itself. The joke is how normal it all is.\n"
+                     "app is one of: chat (2 to 4 messages, 'from' is me or a first name or who is texting), call (name is who is ringing, one message is the small print under the name), "
+                     "alert (1 or 2 notifications on the lock screen), page (a website or form: first message is the big heading, then one short line, plus a button).\n"
+                     'Reply with JSON only: {"screens": [{"line": 1, "app": "chat", "name": "who or what it is", "time": "08:12", "messages": [{"from": "me", "text": "..."}], "button": "..."}]}')
+    out = [dict(s) for s in scenes]
+    for row in reply.get("screens") if isinstance(reply.get("screens"), list) else []:
+        n = row.get("line") if isinstance(row, dict) else None
+        screen = devices.clean(row) if isinstance(n, int) and n - 1 in shown else None
+        words = " ".join(m["text"] for m in screen["messages"]).lower() if screen else ""
+        if screen and not _banned(words) and not (STYLE.get("language") != "sweary" and set(re.findall(r"[a-z]+", words)) & set(STRONG)):
+            out[n - 1]["screen"] = screen
+    for i in shown:
+        if "screen" not in out[i] and (made := devices.guess(lines[i])):
+            out[i]["screen"] = made
+        note(f"Screen in line {i + 1}: " + " / ".join(m["text"] for m in out[i].get("screen", {}).get("messages", [])))
+    return out
+
+
+TAKEN = ("in this town", "in this world", "in this hood", "in my town", "in this village", "in this city", "in this house", "what to do", "did you know", "imagine", "welcome", "hello", "hey", "hi ", "once upon",
+         "nobody talks", "pov", "story time", "storytime", "listen up", "breaking")
+
+
+def opener(said):
+    """A usable opening few words, ending in a comma and leading into 'if you', or None."""
+    said = re.sub(r"[^A-Za-z0-9' ,-]", "", str(said).replace("\u2019", "'")).strip(" ,-")
+    said = re.sub(r",?\s+if(?: you)?.*$", "", said, flags=re.I).strip(" ,-")
+    low, words = said.lower(), said.split()
+    if not 2 <= len(words) <= 5 or len(said) > 30 or any(low.startswith(t.strip()) for t in TAKEN) or re.search(r"\bthis (?:town|world|village|city|street|hood)\b", low):
+        return None
+    if set(re.findall(r"[a-z]+", low)) & {*MILD, *STRONG}:
+        return None
+    return said[0].upper() + said[1:] + ","
+
+
+def openers(generate, had=()):
+    """The researcher and writer look for the few words that start every video, and the reviewer marks them."""
+    at("research", "Hunting for our opening line")
+    samples = [f"if you {m} and {chains.WORLDS[w]['starts']}" for _, m, w in random.sample(chains.openings(), 4)]
+    reply = generate(f"{brief('research')}{HUMAN}\nEvery video we make will start with the same few words, so people know it is us in the first second. "
+                     "Big series do this: the same short start every time, then something new and daft straight after it.\n"
+                     f"After our words the video goes straight into the story, for example:\n" + "\n".join(f"- [our words], {x}..." for x in samples) + "\n"
+                     "What good ones have in common: 2 to 5 words; they set up a little world or a rule where this sort of thing is normal; they sound like a real British person; "
+                     "they fit every story; they make you want the next word; you could shout them at a mate and he would know the videos.\n"
+                     "Do not use or copy: 'in this town', 'in this world', 'welcome to', 'did you know', greetings, or any catchphrase from a real person, show or channel. It has to be ours.\n"
+                     + ("Already suggested, so do not repeat: " + "; ".join(list(had)[-30:]) + "\n" if had else "")
+                     + 'Think of twelve very different ones: a place, a time, a rule, a person who told you, a job. Reply with JSON only: {"openers": ["...", "..."]}', think=True)
+    found = []
+    for x in reply.get("openers") if isinstance(reply.get("openers"), list) else []:
+        said = opener(x)
+        if said and said.lower() not in {h.lower() for h in [*had, *found]}:
+            found.append(said)
+    if not found:
+        return []
+    at("reviewer", "Marking opening lines")
+    reply = generate(f"{brief('reviewer')}\nYou are the reviewer. One of these will start every video we ever make. Say each one out loud in front of: '{samples[0]}'.\n"
+                     + "\n".join(f"{i}. {x} {samples[0]}" for i, x in enumerate(found, 1))
+                     + "\nMark each from 1 to 10: does it flow straight into the sentence, would you know it was us next time, and does it make you want to hear the rest? Use the whole range. "
+                       'Reply with JSON only: {"marks": [n, n, ...]}', think=True)
+    marks = reply.get("marks") if isinstance(reply.get("marks"), list) else []
+    rows = [{"text": x, "mark": float(marks[i]) if i < len(marks) and isinstance(marks[i], (int, float)) else 5.0} for i, x in enumerate(found)]
+    rows.sort(key=lambda r: -r["mark"])
+    note("Opening lines: " + "; ".join(f"{r['text']} {r['mark']:.0f}" for r in rows))
+    return rows[:8]
 
 
 def write(generate, premise, tries=5, learned=""):
@@ -494,4 +608,4 @@ def write(generate, premise, tries=5, learned=""):
         raise RuntimeError(f"The best script only got {mark:.1f} out of 10.")
     title = f"What to do if {opening}"[:140]
     note(f"Script passed: {title} | " + " / ".join(lines))
-    return title, cameras(generate, lines, chains.scenes(world, thing, lines))
+    return title, screens(generate, lines, cameras(generate, lines, chains.scenes(world, thing, lines)), thing)

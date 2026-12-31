@@ -5,9 +5,12 @@ lines with notes are changed, and the PC only films those lines again.
 """
 import json
 import re
+from pathlib import Path
 
+from studio import devices
 from studio.engine import WorkflowError, utc_now
 from studio.gags import GUESTS, STAGINGS, VIEWS
+from studio.render_job import as_filmed
 from studio.things import NEAR, WORDS
 
 AGENTS = {"research": "research", "script": "writer", "storyboard": "storyboard", "review": "reviewer",
@@ -63,6 +66,15 @@ def timings(episode):
     return out
 
 
+def on_screen(store, episode):
+    """What is where in the finished picture, a few times a second, so the owner can tap it. Older films have none."""
+    try:
+        path = (store.render_root / episode["render"]["path"]).with_name("where.json")
+        return json.loads(path.read_text(encoding="utf8"))
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 def _row(r):
     return {"id": r["id"], "episode_id": r["episode_id"], "at": r["at"], "scene": r["scene"], "text": r["text"],
             "change": json.loads(r["change"]), "status": r["status"], "fixed_in": r["fixed_in"], "answer": r["answer"],
@@ -89,10 +101,10 @@ def view(store, episode_id):
     since = None
     if parent in ids:
         old = store.get_episode(parent)
-        since = {"id": parent, "n": ids.index(parent) + 1, "changes": compare(old["storyboard"]["scenes"], episode["storyboard"]["scenes"]),
+        since = {"id": parent, "n": ids.index(parent) + 1, "changes": compare(as_filmed(old), as_filmed(episode)),
                  "seconds": round(sum(c["seconds"] for c in cuts[episode_id]) - sum(c["seconds"] for c in cuts[parent]), 1)}
     scenes = [{**t, "line": s["narration"], "location": s.get("location"), "staging": s.get("staging"), "view": s.get("view"), "who": s.get("who"),
-               "thing": next(iter(s.get("props") or []), None)} for s, t in zip((episode.get("storyboard") or {}).get("scenes") or [], cuts[episode_id])]
+               "thing": (thing := next(iter(s.get("props") or []), None)), "screen": (devices.clean(s.get("screen") or devices.guess(s["narration"])) if thing in devices.DEVICES else None)} for s, t in zip(as_filmed(episode), cuts[episode_id])]
     notes = []
     for note in rows(store, root):
         fixed = cuts.get(note["fixed_in"]) or []
@@ -100,7 +112,7 @@ def view(store, episode_id):
         notes.append({**note, "from": first[note["scene"]] if note["scene"] < len(first) else None,
                       "to": fixed[note["scene"]] if note["scene"] < len(fixed) else None})
     meta = (episode.get("render") or {}).get("metadata") or {}
-    return {"id": episode_id, "root": root, "versions": versions, "scenes": scenes, "notes": notes, "since": since, "approval": (episode.get("approval") or {}).get("decision"), "video": bool(episode.get("render")), "title": episode["title"], "fps": meta.get("sample_fps") or 24,
+    return {"id": episode_id, "root": root, "versions": versions, "scenes": scenes, "notes": notes, "since": since, "approval": (episode.get("approval") or {}).get("decision"), "video": bool(episode.get("render")), "title": episode["title"], "map": on_screen(store, episode), "fps": meta.get("sample_fps") or 24,
             "duration": round(sum(s["seconds"] for s in scenes), 3),
             "choices": {"staging": STAGED, "view": VIEWS, "who": {k: v[0] for k, v in GUESTS.items()},
                         "location": {k: k.capitalize() for k in sorted(NEAR)}, "thing": {k: k.replace("_", " ").capitalize() for k in sorted(WORDS)}}}
@@ -144,6 +156,8 @@ def _change(raw):
     line = " ".join(str(raw.get("line") or "").split())[:300]
     if line:
         out["line"] = line
+    if screen := devices.clean(raw.get("screen")):
+        out["screen"] = screen
     return out
 
 
@@ -243,14 +257,14 @@ def send_back(store, edits, episode_id, apply_edit):
         n["scenes"] = covers(n, cuts)
     if pending(store, episode_id):
         raise WorkflowError("The agents are already working on this one.")
-    said = "; ".join(n["text"] or ", ".join(n["change"].values()) for n in notes)[:280]
+    said = "; ".join(n["text"] or ", ".join(v if isinstance(v, str) else "new messages on the screen" for v in n["change"].values()) for n in notes)[:280]
     written = [n for n in notes if n["text"]]
     _mark(store, notes, "working")
     if written:
         edits.add(episode_id, said, notes=[{"scene": i, "text": n["text"] + (f" (the owner drew on {where(n['marks'])})" if n["marks"] else "")} for n in written for i in n["scenes"]], picked=[n["id"] for n in notes])
         return {"status": "sent", "notes": len(notes)}
     try:
-        new = apply_edit(store, episode_id, episode["title"], apply_changes(episode["storyboard"]["scenes"], notes), said)
+        new = apply_edit(store, episode_id, episode["title"], apply_changes(as_filmed(episode), notes), said)
     except Exception:
         _mark(store, notes, "open")
         raise
@@ -284,7 +298,7 @@ def revised(store, spec, scenes, apply_edit):
     """The PC has rewritten the lines with notes. Everything else stays exactly as it was."""
     ids = spec["picked"]
     episode = store.get_episode(spec["episode_id"])
-    before = episode["storyboard"]["scenes"]
+    before = as_filmed(episode)
     notes = [n for n in rows(store, family(store, spec["episode_id"])[0]) if n["id"] in ids]
     for n in notes:
         n["scenes"] = covers(n, timings(episode))
@@ -295,7 +309,7 @@ def revised(store, spec, scenes, apply_edit):
     out = []
     for i, scene in enumerate(base):
         new = scenes[i] if i in touched and isinstance(scenes[i], dict) else {}
-        now = {**{k: scene.get(k) for k in ("staging", "view", "who", "location")}, "line": scene["narration"], "thing": next(iter(scene.get("props") or []), None)}
+        now = {**{k: scene.get(k) for k in ("staging", "view", "who", "location", "screen")}, "line": scene["narration"], "thing": next(iter(scene.get("props") or []), None)}
         wanted = _change({**new, "line": new.get("narration"), "thing": next(iter(new.get("props") or []), None)})
         now["view"] = now["view"] or "front"  # the ordinary camera, so choosing it is not a change
         change = {k: v for k, v in wanted.items() if v != now[k]}
@@ -394,4 +408,6 @@ def compare(before, after):
             out.append({"scene": i, "what": f"Moved to the {b['location']}"})
         if (a.get("props") or [])[:1] != (b.get("props") or [])[:1] and b.get("props"):
             out.append({"scene": i, "what": f"Now a {b['props'][0].replace('_', ' ')}"})
+        if a.get("screen") != b.get("screen") and b.get("screen"):
+            out.append({"scene": i, "what": "The screen says “" + " / ".join(m["text"] for m in b["screen"]["messages"]) + "”"})
     return out
