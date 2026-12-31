@@ -17,7 +17,6 @@ def note(message):
 
 # Moments people recognise at once, each with a place and props the renderer can build.
 MOMENTS = (
-    ("the self-checkout says there is an unexpected item", "shop", ("checkout", "banana")),
     ("a parcel is marked delivered and it is nowhere", "street", ("parcel", "door")),
     ("the delivery card arrives while you are at home", "street", ("door", "receipt")),
     ("you are asked to tap your card and add a tip", "shop", ("receipt", "checkout")),
@@ -25,7 +24,6 @@ MOMENTS = (
     ("someone holds a door for you from too far away", "street", ("door",)),
     ("you say 'you too' when the waiter says enjoy your meal", "station", ("receipt", "bell")),
     ("the printer refuses to print in black because cyan is low", "station", ("clipboard",)),
-    ("you wave back at someone who was not waving at you", "street", ("umbrella",)),
     ("the vending machine keeps your crisps hanging", "station", ("vending_machine",)),
     ("you open the fridge again hoping for new food", "kitchen", ("lemon", "onion")),
     ("the alarm is snoozed for the fifth time", "kitchen", ("clock",)),
@@ -93,6 +91,9 @@ STOP = set("the a an and or but to of in on at is it its you your i my me he she
            "be was are now so then just not no if when until have has had get got one all".split())
 
 
+CARRY = {"it", "it's", "they", "they're", "them", "he", "he's", "she", "she's", "him", "her"}
+
+
 def _words(text):
     return [w for w in re.findall(r"[a-z0-9']+", str(text).lower())]
 
@@ -112,8 +113,8 @@ def check_premise(premise, used=()):
     """Reasons an idea is not good enough; empty means it may be judged."""
     problems = []
     words = _words(premise)
-    if not 12 <= len(words) <= 45:
-        problems.append("use one or two sentences, 12 to 45 words")
+    if not 12 <= len(words) <= 100:
+        problems.append("tell it in 12 to 100 words")
     if _banned(premise):
         problems.append("remove the stock phrase " + ", ".join(_banned(premise)))
     mine = _content(premise)
@@ -135,8 +136,10 @@ def check_script(lines, premise=""):
         problems.append("line 1 is the hook: 14 words at most")
     if max(counts) > 28:
         problems.append("keep every line under 28 words")
-    if not 55 <= sum(counts) <= 125:
-        problems.append("the whole script should be 55 to 125 words")
+    if not 50 <= sum(counts) <= 125:
+        short = [str(i) for i, n in enumerate(counts, 1) if n < 9]
+        problems.append(f"the script is {sum(counts)} words and must be 50 to 125"
+                        + (f"; say more in lines {', '.join(short)}, 10 to 16 words each" if sum(counts) < 50 and short else ""))
     # The series format: the viewer knows the shape before the first joke lands.
     if not lines[0].lower().startswith("what to do if"):
         problems.append("line 1 must start with 'What to do if'")
@@ -148,7 +151,9 @@ def check_script(lines, premise=""):
         problems.append("remove the stock phrase " + ", ".join(_banned(" ".join(lines))))
     if not _content(lines[0]) & _content(" ".join(lines[-1:])):
         problems.append("the last line must call back to something named in line 1")
-    linked = sum(bool(_content(lines[i]) & _content(" ".join(lines[:i]))) for i in range(1, len(lines)))
+    # Naming the same thing again or saying it/they/them both carry the story on.
+    linked = sum(bool(_content(lines[i]) & _content(" ".join(lines[:i])) or CARRY & set(_words(lines[i].replace("’", "'"))))
+                 for i in range(1, len(lines)))
     if linked < 3:
         problems.append("each turn must follow from the one before, not start a new joke")
     problems += list(dict.fromkeys(stiffness(". ".join(lines))))
@@ -235,7 +240,7 @@ def propose(generate, used=(), count=6, rng=None, learned="", trends=()):
     for moment, place, props in fresh + rng.sample(MOMENTS, min(count - len(fresh) // 2, len(MOMENTS))):
         engine = rng.choice(ENGINES)
         reply = generate(f"{RULES}\n{HUMAN}{learned}\nEveryday moment: {moment}\nComic rule: {engine}\n"
-                         'Reply with JSON only: {"idea": "the premise in one or two sentences, told as what happens"}')
+                         'Reply with JSON only: {"idea": "the whole story in 40 to 80 words, told as what happens to you, each thing caused by the last, with a proper ending"}')
         idea = " ".join(str(reply.get("idea", "")).split())[:600]
         problems = check_premise(idea, used) if idea else ["nothing written"]
         note(f"Idea: {idea}" + (f" [dropped: {'; '.join(problems)}]" if problems else ""))
@@ -315,7 +320,7 @@ def write(generate, premise, tries=4, learned=""):
     feedback = ""
     for _ in range(tries):
         reply = generate(
-            f"{RULES}\n{HUMAN}\n{BLUEPRINT}{learned}\nWrite the spoken script for this idea: {premise}\n"
+            f"{RULES}\n{HUMAN}\n{BLUEPRINT}{learned}\nTurn this story into the spoken script. Keep its events and its ending, only tighten them: {premise}\n"
             f"Your honest thoughts while it happens, use them: {thoughts}\n"
             "Six lines in order, 9 to 16 words each: 1 starts 'What to do if' and names the problem (under 14 words), 2 the obvious move everyone tries, "
             "3 why that backfires, 4 starts 'Instead,' with the daft solution, 5 it goes much too far, 6 flat payoff calling back to line 1.\n"
