@@ -62,11 +62,11 @@ def next_render(store):
 
 def tick(store, providers, start_render):
     note = draft(store)
-    voice = next((p for p in ("pocket", "kokoro", "local") if p in providers), None)
+    voice = next((p for p in ("kokoro", "pocket") if p in providers), None)
     episode_id = next_render(store)
     if voice and episode_id:
         try:
-            start_render(episode_id, {"preview": True, "voice_provider": voice, "style_profile": "low_poly"})
+            start_render(episode_id, {"preview": False, "voice_provider": voice, "style_profile": "low_poly"})
         except (WorkflowError, ValueError) as exc:
             store.log("renderer", "production_queue", "blocked", str(exc)[:400], episode_id)
     return note

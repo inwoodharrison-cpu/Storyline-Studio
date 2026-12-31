@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from studio.engine import Store, WorkflowError
 from studio.reference import analyze_local, ffprobe
-from studio import autopilot,publishing,social_queue,local_config,character_library,remote_render,production,missions
+from studio import autopilot,publishing,social_queue,local_config,character_library,remote_render,production,missions,factory
 local_config.apply()
 from studio.voice import configured as voice_configured, estimate as voice_estimate
 from studio.kokoro_voice import status as kokoro_status
@@ -248,6 +248,11 @@ def _local_renderer_tools():
     from studio.render import _has_flite
     ffmpeg=shutil.which("ffmpeg")
     return bool(ffmpeg and shutil.which("ffprobe") and shutil.which("blender")), bool(ffmpeg and _has_flite(ffmpeg))
+
+@app.get("/api/factory")
+def factory_floor():
+    jobs_now=_workflow_state(floor_only=True)["render_jobs"]
+    return factory.view(STORE,jobs_now,worker_seen=remote_queue.last_seen_seconds() if remote_queue else 0)
 
 @app.get("/api/game-state")
 def studio_game_state():

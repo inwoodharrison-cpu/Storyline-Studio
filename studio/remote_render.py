@@ -120,6 +120,18 @@ class Queue:
             self._done(spec, "complete")
             return {"status": "complete"}
 
+        @app.post("/api/worker/job/{attempt_id}/progress")
+        def progress(attempt_id: int, payload: dict):
+            spec = self._spec(attempt_id)
+            done, total = payload.get("frames_rendered"), payload.get("frames_total")
+            if type(done) is not int or type(total) is not int or not 0 <= done <= total <= 5000:
+                raise WorkflowError("Invalid progress report.")
+            self.heartbeat(self.providers())
+            with self.lock:
+                self.jobs[spec["episode_id"]] = {**self.jobs.get(spec["episode_id"], {}), "status": "running",
+                                                 "frames_rendered": done, "frames_total": total}
+            return {"ok": True}
+
         @app.post("/api/worker/job/{attempt_id}/fail")
         def fail(attempt_id: int, payload: dict):
             spec = self._spec(attempt_id)

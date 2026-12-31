@@ -2,7 +2,7 @@
 
 Usage: python tools/render_worker.py  (reads worker-config.json beside server.py)
 """
-import base64, json, os, shutil, sys, tempfile, time, traceback, urllib.error, urllib.request, uuid
+import base64, json, os, shutil, sys, tempfile, threading, time, traceback, urllib.error, urllib.request, uuid
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -55,6 +55,19 @@ def run_job(url, password, job):
     out = work / f"job-{job['attempt_id']}"
     out.mkdir(parents=True, exist_ok=True)
     print(f"Rendering episode {job['episode_id']}...", flush=True)
+    finished = threading.Event()
+
+    def report():
+        while not finished.wait(10):
+            try:
+                task = json.loads(next(out.glob(".episode-work-*/render.json")).read_text(encoding="utf8"))
+                body = json.dumps({"frames_total": sum(int(s["frames"]) for s in task["scenes"]),
+                                   "frames_rendered": len(list(Path(task["frames_dir"]).glob("frame_*.png")))}).encode()
+                request(f"{url}/api/worker/job/{job['attempt_id']}/progress", password, body, "application/json")
+            except Exception:
+                pass  # progress is cosmetic; the render carries on
+
+    threading.Thread(target=report, daemon=True).start()
     try:
         video, meta = render_story(job["story"], out, preview=job["preview"], voice_provider=job["voice_provider"],
                                    checkpoint_root=work / "checkpoints" / str(job["attempt_id"]),
@@ -64,6 +77,8 @@ def run_job(url, password, job):
         body = json.dumps({"error": f"PC render failed: {exc}"[:450]}).encode()
         request(f"{url}/api/worker/job/{job['attempt_id']}/fail", password, body, "application/json")
         return
+    finally:
+        finished.set()
     body, content_type = multipart(meta, video)
     request(f"{url}/api/worker/job/{job['attempt_id']}/result", password, body, content_type, timeout=900)
     print("Uploaded. It is ready to review on the site.", flush=True)

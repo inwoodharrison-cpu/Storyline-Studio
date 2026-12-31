@@ -340,7 +340,8 @@ def render_episode(storyboard,out_dir,preview=True,*,resolution=None,sample_fps=
         # Preserve the actual committed frames if a render is interrupted.
         # Quantities, scene direction, renderer source and quality options all
         # participate in the cache identity, preventing mismatched footage.
-        visual_recipe={"width":w,"height":h,"sample_fps":fps,"scenes":[{k:r[k] for k in ("scene_type","props","location","action","character","frames")} for r in scenes],
+        for index,r in enumerate(scenes):r["shot"]=index
+        visual_recipe={"width":w,"height":h,"sample_fps":fps,"scenes":[{k:r[k] for k in ("scene_type","props","location","action","character","frames","shot")} for r in scenes],
                        "source_sha256":hashlib.sha256(script.read_bytes()+script.with_name("filmcraft.py").read_bytes()+script.with_name("render_techniques.py").read_bytes()).hexdigest(),
                        "filmcraft":os.getenv("STORYLINE_FILMCRAFT","0" if preview else "1"),
                        "engine":os.getenv("STORYLINE_RENDER_ENGINE","EEVEE"),"samples":os.getenv("STORYLINE_RENDER_SAMPLES","default")}

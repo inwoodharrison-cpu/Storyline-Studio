@@ -245,6 +245,13 @@ def pose_frame(shot,i,*,record_keys=False):
         elif stage=="resolution":target=Vector((.02,-.02,1.10));distance=4.20-.12*ease;lens=43;cx=.25;cz=1.85
         elif props:target=Vector((.02,-.02,1.02));distance=4.65;lens=44;cx=.10;cz=1.88
         else:target=Vector((a.location.x,-.05,1.18));distance=3.6;lens=51;cx=a.location.x+.30;cz=1.78
+    if a:
+        # Alternate the framing from scene to scene so consecutive beats read as cuts.
+        kind=int(s.get("shot",0))%5;head=Vector((a.location.x,-.08,1.55 if a.get("production_character_id")!="merv" else 1.3))
+        if kind==1:target=head;distance=2.55-.22*ease;lens=58;cx=a.location.x+.12;cz=head.z+.12
+        elif kind==2:cx=target.x-1.75+.35*ease;distance*=.92;cz+=.12
+        elif kind==3:cx=target.x+1.35-.30*ease;cz=.72;distance*=.9;lens=40
+        elif kind==4:distance*=1.22-.16*ease;cz+=.75;lens=38
     if s["location"] in ("street","parking"):cz+=.1
     cam.location=(cx+.09*ease,-distance,cz);cam.rotation_euler=(target-cam.location).to_track_quat("-Z","Y").to_euler();cam.data.lens=lens
     cam.data.dof.use_dof=scene.render.engine!="BLENDER_WORKBENCH";cam.data.dof.focus_distance=(target-cam.location).length;cam.data.dof.aperture_fstop=7.1

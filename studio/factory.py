@@ -1,0 +1,52 @@
+"""Read model for the factory floor: every recorded step of every episode."""
+import json
+
+STATIONS = (("research", "Research"), ("script", "Script"), ("storyboard", "Storyboard"), ("review", "Quality check"),
+            ("render", "Render"), ("approval", "Your approval"), ("publish", "Publish"))
+
+
+def _load(value):
+    try:
+        return json.loads(value) if value else None
+    except ValueError:
+        return None
+
+
+def _station(e, published):
+    """The step an episode is currently waiting at."""
+    for key in ("research", "script", "storyboard", "review"):
+        if not e[key]:
+            return key
+    if not e["review"].get("passed"):
+        return "review"
+    if not e["render"]:
+        return "render"
+    if not e["approval"]:
+        return "approval"
+    return "done" if published else "publish"
+
+
+def view(store, jobs, worker_seen=None, limit=25):
+    with store.connect() as c:
+        rows = [dict(r) for r in c.execute("SELECT * FROM episodes ORDER BY id DESC LIMIT ?", (limit,))]
+        episodes = []
+        for row in rows:
+            e = {k: _load(row[k]) for k in ("research", "script", "storyboard", "review", "render", "approval", "publication")}
+            events = [dict(x) for x in c.execute(
+                "SELECT agent,action,status,message,created_at FROM events WHERE episode_id=? ORDER BY id", (row["id"],))]
+            job = jobs.get(str(row["id"])) or {}
+            published = bool(c.execute("SELECT 1 FROM social_jobs WHERE episode_id=? AND status='published'", (row["id"],)).fetchone())
+            episodes.append({
+                "id": row["id"], "title": row["title"], "premise": row["premise"], "created_at": row["created_at"],
+                "station": _station(e, published),
+                "sources": [{k: s.get(k) for k in ("title", "url", "notes")} for s in (e["research"] or {}).get("source_receipts", [])],
+                "script": (e["script"] or {}).get("narration"),
+                "scenes": [{k: s.get(k) for k in ("title", "narration", "visual", "seconds", "location")} for s in (e["storyboard"] or {}).get("scenes", [])],
+                "checks": (e["review"] or {}).get("checks", []),
+                "render_job": {k: job.get(k) for k in ("status", "error", "frames_total", "frames_rendered")} if job else None,
+                "video": bool(e["render"]),
+                "approval": (e["approval"] or {}).get("decision"),
+                "events": events,
+            })
+    return {"stations": [{"key": k, "label": label, "waiting": [e["id"] for e in episodes if e["station"] == k]} for k, label in STATIONS],
+            "episodes": episodes, "worker_last_seen_seconds": worker_seen}

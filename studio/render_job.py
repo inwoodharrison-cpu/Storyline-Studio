@@ -6,7 +6,7 @@ from studio.reference import ffprobe
 
 
 DEX_ASSET = Path(__file__).resolve().parents[1] / "assets" / "new-cast" / "Dex_character.blend"
-STAND_IN_LOCATIONS = {"aircraft_cabin": "station", "cockpit": "station", "terminal": "station",
+STAND_IN_LOCATIONS = {"aircraft_cabin": "portrait", "cockpit": "station", "terminal": "station",
                       "baggage_claim": "station", "runway": "parking"}
 
 
