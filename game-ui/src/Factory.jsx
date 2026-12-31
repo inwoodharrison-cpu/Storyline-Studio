@@ -68,6 +68,14 @@ function NewIdea({onMade}){
   return <section className="panel"><h2>Your idea</h2><form className="post-it" onSubmit={go}><textarea rows="3" value={idea} onChange={e=>setIdea(e.target.value)} placeholder="A parking meter that will only accept compliments" aria-label="Describe your idea"/><button className="btn primary wide">Put it on the line</button></form>{note&&<p role="status">{note}</p>}</section>;
 }
 
+// What the PC is doing right now, with the newest frame it has filmed.
+function Filming({e}){
+  const job=e.render_job,total=job.frames_total,done=job.frames_rendered||0;
+  return <div role="status"><p><b>{job.stage||'Waiting for your PC to pick this up'}</b></p>
+    {total?<><progress value={done} max={total} style={{width:'100%'}}/><p>{Math.round(done/total*100)}% filmed, {done} of {total} frames</p></>:null}
+    {total&&done>1?<img key={e.id} src={'/api/episodes/'+e.id+'/live.jpg?f='+done} alt="Newest filmed frame" style={{width:'100%',maxWidth:270,borderRadius:12}} onError={x=>{x.target.style.visibility='hidden'}} onLoad={x=>{x.target.style.visibility='visible'}}/>:null}</div>;
+}
+
 function Episode({e,onDecide}){
   const job=e.render_job,running=job?.status==='running';
   return <section className="panel">
@@ -77,7 +85,7 @@ function Episode({e,onDecide}){
     <Step title="Script" done={!!e.script}><p>{e.script}</p></Step>
     <Step title={'Storyboard · '+e.scenes.length+' scenes'} done={e.scenes.length>0}>{e.scenes.map((s,i)=><p key={i}><b>{i+1}. {s.title}</b> ({s.seconds}s, {s.location})<br/>{s.narration}<br/><small>{s.visual}</small></p>)}</Step>
     <Step title="Quality check" done={e.checks.length>0&&e.checks.every(c=>c.passed)}>{e.checks.map((c,i)=><p key={i}>{c.passed?'✓':'✗'} {c.name}</p>)}</Step>
-    <Step title="Render" done={e.video} busy={running}>{running?(job.frames_total?<><progress value={job.frames_rendered||0} max={job.frames_total} style={{width:'100%'}}/><p>{job.frames_rendered||0} of {job.frames_total} frames</p></>:<p>Queued for your PC: preparing voice and lip-sync.</p>):job?.status==='failed'?<p>{job.error} <button className="btn outline" onClick={()=>send('/api/episodes/'+e.id+'/retry').catch(()=>{})}>Try again</button></p>:<p>{e.video?'Video finished.':'Waiting for its turn.'}</p>}</Step>
+    <Step title="Render" done={e.video} busy={running}>{running?<Filming e={e}/>:job?.status==='failed'?<p>{job.error} <button className="btn outline" onClick={()=>send('/api/episodes/'+e.id+'/retry').catch(()=>{})}>Try again</button></p>:<p>{e.video?'Video finished.':'Waiting for its turn.'}</p>}</Step>
     {e.video&&<video className="reel-video" src={'/api/episodes/'+e.id+'/video'} controls playsInline preload="metadata"/>}
     {e.video&&!e.approval&&<div className="actions"><button className="btn primary" onClick={()=>onDecide(e.id,'approved')}>Approve video</button><button className="btn outline" onClick={()=>document.querySelector('.jarvis-bar input')?.focus()}>Make changes</button><button className="btn outline" onClick={()=>onDecide(e.id,'rejected')}>Bin it</button></div>}
     {e.approval&&<p>You {e.approval} this video.</p>}
@@ -330,6 +338,10 @@ export default function Factory({onDecide}){
     <nav className="factory-line" aria-label="Production line">{STATIONS.map(([k,t,,c],i)=><button key={k} style={{'--c':c}} className={i===focus?'on':''} aria-label={t} aria-current={i===focus?'step':undefined} onClick={()=>{setOpen(null);setFocus(i)}}><i/>{data?.episodes.some(e=>e.station===k&&e.approval!=='rejected')&&<b/>}</button>)}</nav>
     <div className="factory-pc">{data?PC(data.worker_last_seen_seconds):''}</div>
     <div className="factory-tools"><button onClick={()=>setOpen({type:'idea'})}>Add an idea</button><button onClick={()=>setOpen({type:'kit'})}>Cast and sets</button></div>
+    {!open&&data?.episodes.filter(e=>e.render_job?.status==='running').slice(0,1).map(e=>{const j=e.render_job,done=j.frames_rendered||0;
+      return <button key={e.id} className="factory-live" onClick={()=>pick({type:'episode',id:e.id})}>
+        {j.frames_total&&done>1?<img src={'/api/episodes/'+e.id+'/live.jpg?f='+done} alt="" onError={x=>{x.target.style.visibility='hidden'}} onLoad={x=>{x.target.style.visibility='visible'}}/>:null}
+        <span><b>Making video {e.id} now</b><small>{j.stage||'Waiting for your PC'}</small>{j.frames_total?<progress value={done} max={j.frames_total}/>:null}</span></button>})}
     {open&&<div className="factory-drawer"><button className="factory-close" onClick={()=>setOpen(null)} aria-label="Close">✕</button>
       {open.type==='kit'?<Kit/>:open.type==='idea'?<NewIdea onMade={id=>{load();setOpen({type:'episode',id})}}/>:episode?<Episode key={episode.id} e={episode} onDecide={async(id,d)=>{await onDecide(id,d);load()}}/>:
        <section className="panel"><h2>{title}</h2>{here.length?here.map(e=><button key={e.id} className="btn outline wide" onClick={()=>setOpen({type:'episode',id:e.id})}>#{e.id} {e.title}</button>):<p className="muted">Nothing at this station right now.</p>}<h3>All videos</h3>{data?.episodes.map(e=><button key={e.id} className="btn outline wide" onClick={()=>setOpen({type:'episode',id:e.id})}>#{e.id} {e.title} · {e.approval||e.station}</button>)}</section>}

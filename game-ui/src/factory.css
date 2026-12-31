@@ -34,3 +34,7 @@
 .kit-grid figure{margin:0;display:flex;flex-direction:column;gap:5px;font-size:13px}
 .kit-grid img,.kit-wait{width:100%;aspect-ratio:9/16;object-fit:cover;border-radius:8px}
 .kit-wait{display:grid;place-items:center;text-align:center;background:#0d1433;color:var(--dim);padding:8px;box-sizing:border-box}
+.factory-live{position:absolute;left:8px;right:8px;bottom:66px;z-index:2;display:flex;gap:10px;align-items:center;background:var(--panel);border:1px solid var(--cyan);border-radius:14px;padding:8px;color:var(--ink);text-align:left;font-family:Barlow,sans-serif;max-width:420px}
+.factory-live img{width:54px;height:96px;object-fit:cover;border-radius:8px}
+.factory-live span{display:flex;flex-direction:column;gap:4px;flex:1;min-width:0}
+.factory-live progress{width:100%}

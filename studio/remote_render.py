@@ -4,10 +4,10 @@ Enabled with STUDIO_REMOTE_RENDER=1. The PC worker signs in with the same
 studio password, polls for the single pending job, renders it, and uploads
 the finished MP4. Nothing here publishes anything.
 """
-import json, os, re, secrets, shutil, time
+import base64, binascii, json, os, re, secrets, shutil, time
 from pathlib import Path
 
-from fastapi import File, Form, HTTPException, UploadFile
+from fastapi import File, Form, HTTPException, Response, UploadFile
 
 from studio import kit
 from studio import character_library
@@ -28,6 +28,7 @@ class Queue:
         self.store, self.jobs, self.lock = store, jobs, lock
         self.folder = Path(data) / "remote-jobs"
         self.folder.mkdir(parents=True, exist_ok=True)
+        self.frames = {}  # newest filmed picture per episode, in memory only
 
     def _worker(self):
         try:
@@ -131,11 +132,25 @@ class Queue:
             done, total = payload.get("frames_rendered"), payload.get("frames_total")
             if type(done) is not int or type(total) is not int or not 0 <= done <= total <= 5000:
                 raise WorkflowError("Invalid progress report.")
+            stage, frame = str(payload.get("stage") or "")[:80], payload.get("frame")
+            if isinstance(frame, str) and len(frame) <= 160000:
+                try:
+                    picture = base64.b64decode(frame, validate=True)
+                except (binascii.Error, ValueError):
+                    raise WorkflowError("Invalid progress picture.") from None
+                if picture.startswith(b"\xff\xd8"):
+                    self.frames[spec["episode_id"]] = picture
             self.heartbeat(self.providers())
             with self.lock:
                 self.jobs[spec["episode_id"]] = {**self.jobs.get(spec["episode_id"], {}), "status": "running",
-                                                 "frames_rendered": done, "frames_total": total}
+                                                 "stage": stage, "frames_rendered": done, "frames_total": total}
             return {"ok": True}
+
+        @app.get("/api/episodes/{episode_id}/live.jpg")
+        def live(episode_id: int):
+            if episode_id not in self.frames:
+                raise HTTPException(404, "No picture yet.")
+            return Response(self.frames[episode_id], media_type="image/jpeg")
 
         @app.post("/api/worker/job/{attempt_id}/fail")
         def fail(attempt_id: int, payload: dict):

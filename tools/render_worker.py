@@ -58,15 +58,40 @@ def run_job(url, password, job):
     print(f"Rendering episode {job['episode_id']}...", flush=True)
     finished = threading.Event()
 
+    def send(stage, done=0, total=0, picture=None):
+        try:
+            payload = {"stage": stage, "frames_rendered": done, "frames_total": total}
+            if picture:
+                payload["frame"] = picture
+            request(f"{url}/api/worker/job/{job['attempt_id']}/progress", password,
+                    json.dumps(payload).encode(), "application/json")
+        except Exception:
+            pass  # progress is cosmetic; the render carries on
+
     def report():
-        while not finished.wait(10):
+        while not finished.wait(8):
             try:
-                task = json.loads(next(out.glob(".episode-work-*/render.json")).read_text(encoding="utf8"))
-                body = json.dumps({"frames_total": sum(int(s["frames"]) for s in task["scenes"]),
-                                   "frames_rendered": len(list(Path(task["frames_dir"]).glob("frame_*.png")))}).encode()
-                request(f"{url}/api/worker/job/{job['attempt_id']}/progress", password, body, "application/json")
+                found = next(out.glob(".episode-work-*/render.json"), None)
+                if not found:
+                    send("Recording the voice and matching the mouths")
+                    continue
+                task = json.loads(found.read_text(encoding="utf8"))
+                frames = sorted(Path(task["frames_dir"]).glob("frame_*.png"))
+                total = sum(int(s["frames"]) for s in task["scenes"])
+                if len(frames) >= total:
+                    send("Adding sound and captions, then checking the video", total, total)
+                    continue
+                scene, seen = 1, 0
+                for s in task["scenes"]:
+                    seen += int(s["frames"])
+                    if seen > len(frames):
+                        break
+                    scene += 1
+                # The second newest frame is certainly finished being written.
+                send(f"Filming scene {scene} of {len(task['scenes'])}", len(frames), total,
+                     thumbnail(frames[-2]) if len(frames) > 1 else None)
             except Exception:
-                pass  # progress is cosmetic; the render carries on
+                pass
 
     threading.Thread(target=report, daemon=True).start()
     try:
@@ -80,10 +105,22 @@ def run_job(url, password, job):
         return
     finally:
         finished.set()
+    send("Uploading to the site")
     body, content_type = multipart(meta, video)
     request(f"{url}/api/worker/job/{job['attempt_id']}/result", password, body, content_type, timeout=900)
     print("Uploaded. It is ready to review on the site.", flush=True)
     keep_copy(job, video)
+
+
+def thumbnail(frame):
+    """A small picture of the newest frame, so the site can show filming live."""
+    try:
+        data = subprocess.run(["ffmpeg", "-v", "error", "-i", str(frame), "-vf", "scale=270:-2",
+                               "-frames:v", "1", "-f", "image2pipe", "-vcodec", "mjpeg", "-q:v", "5", "-"],
+                              capture_output=True, timeout=30, check=True).stdout
+        return base64.b64encode(data).decode() if 0 < len(data) < 120000 else None
+    except (OSError, subprocess.SubprocessError):
+        return None
 
 
 def keep_copy(job, video):
