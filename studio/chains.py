@@ -80,7 +80,7 @@ WORLDS = {
                     "steps": (("help", "WRINGING it out, and what that does to it", "wring|squeeze|shake"),
                               ("line", "PEGS, washing LINE, waiting for the right weather", "peg|line"),
                               ("counter", "DRY CLEANER'S. What they look at, and the day they tell you", "dry cleaner"),
-                              ("giant", "DAY it comes back, HOW MANY SIZES TOO BIG", "size|sizes|bigger|big|stretched"),
+                              ("giant", "DAY it comes back, HOW MANY SIZES TOO BIG", "too big|bigger|too long|too tall|too wide|stretched"),
                               ("hold", "the LABEL. {again}", "label"))},
     "a parked car": {"sign": "ticket", "starts": "it gets a parking ticket", "proof": "ticket", "who": "beanpole",
                      "steps": (("carry", "grabbing it and RUNNING, they have seen you", "run|pick|move|hide"),
@@ -158,6 +158,7 @@ NUMBER = r"\b(?:\d+|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|t
 WHEN = r"\b(?:by|on|come|before|within)\s+(?:the\s+)?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|midnight|teatime|lunchtime|morning|weekend|tomorrow|next|christmas|end)\b"
 
 
+DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 ODD = (r"\b(?:not|isn't|only|just|still) (?:really )?an? (?:dog|pet|baby|person|human|plant|guest|car|child|machine|boss|animal|object|appliance|thing)\b"
        r"|\bit's an? (?:machine|phone|fridge|toaster|bin)\b")
 PLANNING = r"\b(?:line \d|the mistake|named day|exact number|out loud|the person there|of its own kind)\b"
@@ -209,17 +210,21 @@ def check(world, thing, lines, opening):
     if not isinstance(lines, list) or len(lines) != 6:
         return ["give exactly 6 non-empty lines"]
     out = [f"line {n + 1}: {p}" for n, x in enumerate(lines) for p in check_line(world, thing, n, x, opening)]
+    days = [next((i for i, d in enumerate(DAYS) if d in str(x).lower()), None) for x in lines[3:5]]
+    if None not in days and days[1] < days[0] and "week on" not in lines[3].lower():
+        out.append(f"line 5: it is {DAYS[days[0]].capitalize()} in line 4, so line 5 must be that day or later in the week")
     total = sum(len(re.findall(r"[a-z0-9']+", str(x).lower())) for x in lines)
     return out if out or 60 <= total <= 145 else [f"the script is {total} words and must be 60 to 145"]
 
 
 def pick(rng, used, count):
     """Fresh openings: nothing filmed before, no thing or world from the last few videos, all different."""
-    from studio.ideas import _same_subject
+    from studio.ideas import EXAMPLES, _same_subject
     from studio.things import mentioned
     recent = [t for u in list(used)[-5:] for t in mentioned(u)[:1]]
     last = {p[0] for u in list(used)[-3:] if (p := plan(u))}
-    options = [o for o in openings() if o[0] not in recent and not any(_same_subject(premise(o[1], o[2]), u) for u in used)]
+    shown = {(world, plan(f"What to do {lines[0]}")[1]) for world, lines in EXAMPLES}  # already told, as the writer's examples
+    options = [o for o in openings() if (o[2], o[0]) not in shown and o[0] not in recent and not any(_same_subject(premise(o[1], o[2]), u) for u in used)]
     rng.shuffle(options)
     out, things, worlds = [], set(), set(last)
     for thing, mistake, world in options:

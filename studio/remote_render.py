@@ -107,6 +107,12 @@ class Queue:
             story = build_story(episode, cast, spec["style_profile"])
             return {"job": {**spec, "story": kit.dress(self.store, story, spec["episode_id"])}}
 
+        @app.post("/api/worker/alive")
+        def alive():
+            """The PC is busy writing, which can take minutes, and is still there."""
+            self.heartbeat(self.providers())
+            return {"ok": True}
+
         @app.post("/api/worker/job/{attempt_id}/result")
         def result(attempt_id: int, meta: str = Form(...), video: UploadFile = File(...)):
             spec = self._spec(attempt_id)

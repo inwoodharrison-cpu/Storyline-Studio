@@ -340,11 +340,10 @@ def next_line(generate, world, thing, lines, opening, learned="", after=(), why=
 def draft(generate, world, thing, opening, learned=""):
     """The whole story in one go, thought through first."""
     name = chains.THINGS.get(thing, thing.replace("_", " "))
-    model = next(e for w, e in EXAMPLES if w == world)
-    other = random.choice([e for w, e in EXAMPLES if w != world])
+    model, other = random.sample([e for w, e in EXAMPLES if w != world], 2)  # its own world's example gets copied, so it is never shown
     reply = generate(f"{brief('writer')}{RULES}\n{HUMAN}\n{BLUEPRINT}{learned}\n"
                      "A finished script, for the voice:\n" + "\n".join(f"{i}. {x}" for i, x in enumerate(other, 1))
-                     + "\n\nThe same kind of story as yours, about a different thing:\n" + "\n".join(f"{i}. {x}" for i, x in enumerate(model, 1))
+                     + "\n\nAnother, from a different video:\n" + "\n".join(f"{i}. {x}" for i, x in enumerate(model, 1))
                      + f"\n\nWrite a new one about a {name}, at least as good. Before you write, think about: what is particular to a {name} (its parts, noises, what people do and say about it); "
                        "what would really happen at each step if this were an ordinary week; and which small detail makes each line funny while staying completely clear. "
                        "Try several versions of each line in your head and keep the plainest one that still makes you smile. Do not reuse the jokes above.\n"
@@ -390,6 +389,10 @@ def write(generate, premise, tries=4, learned=""):
             note(f"Draft dropped: {trouble}")
             continue
         problems = chains.check(world, thing, lines, opening)
+        if len(problems) == 1 and problems[0].startswith("line 5: it is "):
+            late = [d for d in chains.DAYS if d in lines[3].lower()][0].capitalize()
+            lines[4] = re.sub(r"\b(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day\b", late, lines[4], count=1)
+            problems = chains.check(world, thing, lines, opening)
         if problems:
             trouble = "; ".join(problems)
             note(f"Draft dropped: {trouble}")

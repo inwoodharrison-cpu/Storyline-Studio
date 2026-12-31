@@ -146,6 +146,23 @@ def writers_log(message):
 
 
 def run_edit(url, password):
+    """Write or change something, telling the site every minute that this PC is still at it."""
+    finished = threading.Event()
+
+    def still_here():
+        while not finished.wait(45):
+            try:
+                request(f"{url}/api/worker/alive", password, b"{}", "application/json")
+            except Exception:
+                pass
+    threading.Thread(target=still_here, daemon=True).start()
+    try:
+        _edit(url, password)
+    finally:
+        finished.set()
+
+
+def _edit(url, password):
     from studio import ideas
     ideas.note = writers_log
     from studio.ollama_edit import model, rewrite

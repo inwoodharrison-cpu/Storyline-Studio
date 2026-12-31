@@ -10,6 +10,11 @@ class Ideas(unittest.TestCase):
         for world, lines in ideas.EXAMPLES:
             self.assertEqual(chains.check(world, things[world], list(lines), chains.hook(lines[0].split(",")[0])), [], world)
 
+    def test_days_run_forwards(self):
+        lines = list(dict(ideas.EXAMPLES)["the washing"])
+        lines[4] = lines[4].replace("Thursday", "Tuesday")
+        self.assertIn("Thursday", chains.check("the washing", "toaster", lines, "you leave the toaster out in the rain and it's soaked through")[0])
+
     def test_muddled_script_is_rejected(self):
         old = ["What to do if your phone has been made your new manager.", "Don't say yes to the meeting. That's how they get you to work late.",
                "Don't ask for a raise, or it'll demand a bonus in quid.", "Instead, set it on silent and pretend it's a broken clock.",

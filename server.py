@@ -346,7 +346,7 @@ def worker_edit_result(ident:str,payload:dict):
                 STORE.log("writer","script_polish","blocked",str(payload.get("error") or "No script yet.")[:300],number)
                 edit_queue.failed(number)
                 return {"status":"waiting"}
-            jarvis.apply_polish(STORE,edit_queue,number,payload.get("scenes") or e["storyboard"]["scenes"],str(payload.get("title") or "")[:120] if _own(e) else None)
+            jarvis.apply_polish(STORE,edit_queue,number,payload.get("scenes") or e["storyboard"]["scenes"],str(payload.get("title") or "")[:140] if _own(e) else None)
             return {"status":"complete"}
         spec=edit_queue.take(ident)
         if payload.get("error"):
