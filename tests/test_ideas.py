@@ -34,6 +34,10 @@ class Ideas(unittest.TestCase):
             return {"idea": "A parcel marked delivered starts paying rent on the doorstep and asks for its own front door key."}
         self.assertEqual(ideas.best_idea(model, rng=random.Random(1)), "")
 
+    def test_examples_pass_their_own_rules(self):
+        for lines in ideas.EXAMPLES:
+            self.assertEqual(ideas.check_script(list(lines)), [])
+
     def test_writer_retries_then_returns_six_beats(self):
         replies = [{"thoughts": ["Oh no."]}, {"scenes": []}, {"title": "Unexpected item", "scenes": [
             {"narration": line, "location": "shop", "props": ["checkout", "dragon"], "action": "fly"} for line in GOOD]}, {"makes_sense": 9}, {"shots": []}]

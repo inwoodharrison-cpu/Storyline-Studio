@@ -168,6 +168,21 @@ The owner reviews every video before anything is posted. Learn from what they ap
 """
 
 
+# Worked examples of the shape; they pass the same checks as everything else.
+EXAMPLES = (
+    ("What to do if the self-checkout says there's an unexpected item.",
+     "You take the banana off, put it back, and smile at the camera.",
+     "Now it wants to know what you've done with the banana.",
+     "Instead, climb onto the scales yourself, so the weight finally makes sense.",
+     "There's a queue behind you now, and they're all watching you get weighed.",
+     "You come up as eighty nine pence a kilo. Nothing unexpected about that item."),
+    ("What to do if you wave back at someone who wasn't waving at you.",
+     "You turn the wave into fixing your hair, like that was always the plan.",
+     "They saw your hair. They saw the wave. Now they feel sorry for you.",
+     "Instead, keep waving until somebody, anybody, finally waves back at you.",
+     "It's Thursday now. You've missed two days of work and your arm's gone numb.",
+     "A bus driver waves. You were right all along, someone was waving."),
+)
 RULES = (
     BRIEF +
     "You write very short deadpan comedy videos for a British audience. Rules:\n"
@@ -178,14 +193,9 @@ RULES = (
     "5. The last line is short, flat and calls back to the first line. Never explain the joke.\n"
     "Weak (never write like this): 'Meet Bob, whose toaster comes alive and chaos ensues!'\n"
     "6. It must make sense heard once: the same person, the same problem, start to end. Each line happens BECAUSE of the last.\n"
-    "A good one:\n"
-    "What to do if the self-checkout says unexpected item. / You take the banana off and try again. / "
-    "It asks what you've done with the banana. / Instead, climb on the scales yourself. / "
-    "Now there's a queue watching you get weighed. / Eighty nine pence a kilo. No more unexpected item.\n"
-    "Another good one:\n"
-    "What to do if you wave back at someone who wasn't waving. / You pretend you were fixing your hair. / "
-    "They saw. Everyone saw. / Instead, keep waving until someone waves back. / "
-    "It's Thursday. You've missed two days of work. / A stranger waves. Finally, you weren't wrong.\n")
+    "7. Every line is a full spoken sentence or two, 9 to 16 words.\n"
+    "A good one:\n" + " / ".join(EXAMPLES[0]) + "\nAnother good one:\n" + " / ".join(EXAMPLES[1])
+    + "\nThese show the shape. Never reuse their subject or their lines.\n")
 
 
 def research(generate, trends=()):
@@ -307,7 +317,7 @@ def write(generate, premise, tries=4, learned=""):
         reply = generate(
             f"{RULES}\n{HUMAN}\n{BLUEPRINT}{learned}\nWrite the spoken script for this idea: {premise}\n"
             f"Your honest thoughts while it happens, use them: {thoughts}\n"
-            "Six lines in order: 1 starts 'What to do if' and names the problem (under 14 words), 2 the obvious move everyone tries, "
+            "Six lines in order, 9 to 16 words each: 1 starts 'What to do if' and names the problem (under 14 words), 2 the obvious move everyone tries, "
             "3 why that backfires, 4 starts 'Instead,' with the daft solution, 5 it goes much too far, 6 flat payoff calling back to line 1.\n"
             f"For each line also pick a place from {list(LOCATIONS)}, up to 2 props from {list(PROPS)}, "
             f"and an action from {list(ACTIONS)}.\n"

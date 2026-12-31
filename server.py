@@ -301,7 +301,7 @@ def worker_edit(writer:int=0):
             return {"edit":spec_out}
     if not spec:
         state=STORE.state()
-        waiting=sum(production._waiting_on_owner(x) for x in state["episodes"])
+        waiting=sum(production._waiting_on_owner(x) and not edit_queue.stuck(x["id"]) for x in state["episodes"])
         if writer and waiting<production.BACKLOG and (production.agents_write() or not STORE.generate_ideas([],1)["ideas"]):
             return {"edit":{"id":"ideas","used":[x["title"] for x in state["episodes"]][-40:],"learned":_learned()}}
         return {"edit":None}
@@ -316,7 +316,7 @@ def worker_edit_result(ident:str,payload:dict):
             if seen:
                 STORE.log("research","trend_search","complete",("Looked at what is getting watched on YouTube Shorts: "+"; ".join(f"{str(r['title'])[:60]} ({r.get('views',0)} views)" for r in seen[:3]))[:480],details={"videos":seen})
             state=STORE.state()
-            if sum(production._waiting_on_owner(x) for x in state["episodes"])<production.BACKLOG and payload.get("idea"):
+            if sum(production._waiting_on_owner(x) and not edit_queue.stuck(x["id"]) for x in state["episodes"])<production.BACKLOG and payload.get("idea"):
                 kit.own_idea(STORE,payload["idea"])
             elif not payload.get("idea"):
                 STORE.log("reviewer","idea_check","complete","None of this round's ideas were good enough. The writer is trying again.")
@@ -326,6 +326,7 @@ def worker_edit_result(ident:str,payload:dict):
             e=STORE.get_episode(number)
             if _own(e) and not payload.get("scenes"):
                 STORE.log("writer","script_polish","blocked",str(payload.get("error") or "No script yet.")[:300],number)
+                edit_queue.failed(number)
                 return {"status":"waiting"}
             jarvis.apply_polish(STORE,edit_queue,number,payload.get("scenes") or e["storyboard"]["scenes"])
             return {"status":"complete"}

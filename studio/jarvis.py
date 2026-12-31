@@ -120,11 +120,24 @@ class Edits:
     def polished(self, episode_id):
         return (self.folder / f"polished-{episode_id}").exists()
 
+    def failed(self, episode_id):
+        """Count a script the writer could not get right."""
+        path = self.folder / f"tries-{episode_id}"
+        path.write_text(str(self.tries(episode_id) + 1))
+
+    def tries(self, episode_id):
+        path = self.folder / f"tries-{episode_id}"
+        return int(path.read_text() or 0) if path.is_file() else 0
+
+    def stuck(self, episode_id):
+        """After three rounds the writer moves on to another idea."""
+        return self.tries(episode_id) >= 3 and not self.polished(episode_id)
+
     def candidate(self, episodes, busy):
         """The oldest drafted episode the PC writer has not improved yet."""
         from studio import production
         rows = [e["id"] for e in episodes if e.get("render_handoff") and not e.get("render") and not e.get("approval")
-                and e["id"] not in busy and not self.polished(e["id"]) and not production.parked(e)
+                and e["id"] not in busy and not self.polished(e["id"]) and not production.parked(e) and not self.stuck(e["id"])
                 and not str(e.get("idempotency_key", "")).startswith("auto-edit-")]
         return min(rows, default=None)
 
