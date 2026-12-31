@@ -47,11 +47,13 @@ def narration_providers():
     return [p for p,ok in (("pocket",tools_ready and pocket_status().get("configured")),("kokoro",tools_ready and kokoro_status().get("configured")),("local",tools_ready and local_voice)) if ok]
 daily_lock=threading.Lock()
 scheduler_task=None
+# The logo files, and nothing else, load before sign-in: phones fetch an app icon without the password.
+BRAND={"/"+n for n in ("icon-48.png","icon-192.png","icon-512.png","icon-maskable-512.png","apple-touch-icon.png","favicon.ico","manifest.webmanifest")}
 # Live publishing requires explicit opt-in, approved artifacts and authenticated accounts.
 @app.middleware("http")
 async def security(request:Request,call_next):
     # Host health checks carry no credentials; /health exposes only version and posting state.
-    if SECRET and not (request.url.path=="/health" and request.method in ("GET","HEAD")):
+    if SECRET and not (request.url.path in {"/health",*BRAND} and request.method in ("GET","HEAD")):
         import base64
         auth=request.headers.get("authorization","")
         valid=False
@@ -108,6 +110,21 @@ def floor_asset(asset_path:str):
     content_type=FLOOR_ASSET_TYPES.get(path.suffix.lower())
     if not content_type or not path.is_relative_to(root) or not path.is_file():raise HTTPException(404,"Asset unavailable.")
     return FileResponse(path,media_type=content_type,headers={"Content-Security-Policy":FLOOR_CSP})
+
+@app.get("/{name}.png")
+def brand_picture(name:str):
+    path=ROOT/"assets"/"brand"/f"{name}.png"
+    if not re.fullmatch(r"[a-z0-9-]+",name) or not path.is_file():raise HTTPException(404,"No such picture.")
+    return FileResponse(path,media_type="image/png")
+
+@app.get("/favicon.ico")
+def favicon():return FileResponse(ROOT/"assets"/"brand"/"favicon.ico",media_type="image/x-icon")
+
+@app.get("/manifest.webmanifest")
+def manifest():
+    icon=lambda n,s,**k:{"src":f"/{n}.png","sizes":f"{s}x{s}","type":"image/png",**k}
+    return JSONResponse({"name":"Storyline","short_name":"Storyline","description":"Your AI video studio","start_url":"/game","scope":"/","display":"standalone","background_color":"#0a0f26","theme_color":"#0a0f26",
+        "icons":[icon("icon-192",192),icon("icon-512",512),icon("icon-maskable-512",512,purpose="maskable")]},media_type="application/manifest+json")
 
 @app.get("/game")
 def studio_game():

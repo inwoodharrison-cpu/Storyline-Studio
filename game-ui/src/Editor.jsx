@@ -43,7 +43,7 @@ const Still=({id,at,label})=><figure><img src={'/api/episodes/'+id+'/still.jpg?a
 
 export default function Editor({id:first,floor,onClose,onDecide,onChanged}){
   const [id,setId]=useState(first),[d,setD]=useState(null),[t,setT]=useState(0),[playing,setPlaying]=useState(false),[speed,setSpeed]=useState(0),[loud,setLoud]=useState(true),[note,setNote]=useState(''),[busy,setBusy]=useState(false);
-  const [tab,setTab]=useState('notes'),[filter,setFilter]=useState('open'),[text,setText]=useState(''),[change,setChange]=useState({}),[line,setLine]=useState(null),[range,setRange]=useState(null),[drawing,setDrawing]=useState(false),[marks,setMarks]=useState([]),[shown,setShown]=useState([]),[watch,setWatch]=useState(null);
+  const [tab,setTab]=useState('notes'),[filter,setFilter]=useState('open'),[text,setText]=useState(''),[change,setChange]=useState({}),[line,setLine]=useState(null),[range,setRange]=useState(null),[drawing,setDrawing]=useState(false),[marks,setMarks]=useState([]),[shown,setShown]=useState([]),[watch,setWatch]=useState(null),[more,setMore]=useState(false);
   const video=useRef(null),canvas=useRef(null),stroke=useRef(null),root=useRef(null);
   const load=useCallback(async()=>{try{const r=await fetch('/api/episodes/'+id+'/edit',{credentials:'same-origin',cache:'no-store'});const j=await r.json();if(!r.ok)throw new Error(j.error||j.detail);setD(j)}catch(x){setNote(x.message||'Could not open the video.')}},[id]);
   // The floor refreshes every few seconds; reload when this video's notes or versions move on.
@@ -65,7 +65,7 @@ export default function Editor({id:first,floor,onClose,onDecide,onChanged}){
   const label=(k,v)=>d.choices[k]?.[v]||v,picked=c=>Object.entries(c).map(([k,v])=>k==='line'?'New words: “'+v+'”':label(k,v));
   const list=notes.filter(n=>filter==='all'||(filter==='open'?['open','working'].includes(n.status):!['open','working'].includes(n.status)));
   const act=async(f,after)=>{setBusy(true);setNote('');try{const j=await f();after?.(j);await load()}catch(x){setNote(x.message)}finally{setBusy(false)}};
-  const save=()=>act(()=>send('/api/episodes/'+id+'/notes',{at:range?Math.min(...range):t,until:range?Math.max(...range):undefined,text,marks,change:{...change,...(line!=null?{line}:{})}}),()=>{setText('');setChange({});setLine(null);setRange(null);setMarks([]);setDrawing(false);setFilter('open');setNote('Note saved.')});
+  const save=()=>act(()=>send('/api/episodes/'+id+'/notes',{at:range?Math.min(...range):t,until:range?Math.max(...range):undefined,text,marks,change:{...change,...(line!=null?{line}:{})}}),()=>{setText('');setChange({});setLine(null);setRange(null);setMarks([]);setDrawing(false);setMore(false);setFilter('open');setNote('Note saved.')});
   const sendBack=()=>act(()=>send('/api/episodes/'+id+'/send-back'),j=>{onChanged();if(j.episode_id){setNote('');setId(j.episode_id)}else setNote('Sent. The agents are on it.')});
   const verdict=(n,v)=>act(()=>send('/api/notes/'+n.id+'/check',{verdict:v}),()=>{onChanged();const next=checks.find(c=>c.id!==n.id);if(watch)setWatch(next||null);if(v==='not_yet'&&!next){setTab('notes');setFilter('open')}});
   const down=ev=>{if(!drawing)return;const r=canvas.current.getBoundingClientRect();stroke.current=[[(ev.clientX-r.left)/r.width,(ev.clientY-r.top)/r.height]];canvas.current.setPointerCapture(ev.pointerId)};
@@ -97,14 +97,15 @@ export default function Editor({id:first,floor,onClose,onDecide,onChanged}){
           <label htmlFor="ed-text">{range?'Note from '+clock(Math.min(...range))+' to '+clock(Math.max(...range)):'Note at '+clock(t)+', line '+(at+1)}</label>
           <p className="ed-line">“{d.scenes[at].line}”</p>
           <textarea id="ed-text" rows="2" value={text} onFocus={()=>video.current?.pause()} onChange={x=>setText(x.target.value)} placeholder="Say what to change, in your own words"/>
-          <div className="ed-picks">{KINDS.map(([k,l])=><select key={k} value={change[k]||''} onChange={x=>setChange(c=>{const n={...c};if(x.target.value)n[k]=x.target.value;else delete n[k];return n})} aria-label={l} className={change[k]?'on':''}><option value="">{l}</option>{Object.entries(d.choices[k]).map(([v,w])=><option key={v} value={v}>{w}{d.scenes[at][k]===v?' (now)':''}</option>)}</select>)}
-            <button className={line!=null?'on':''} disabled={!!range} onClick={()=>setLine(l=>l==null?d.scenes[at].line:null)}>{line!=null?'Keep the words':'Change the words'}</button>
-            <button className={range?'on':''} onClick={()=>setRange(r=>r?null:[t,t])}>{range?'One moment':'Cover a range'}</button>
-            <button className={drawing?'on':''} onClick={()=>{video.current?.pause();setDrawing(x=>!x);setShown([])}}>{drawing?'Done drawing':'Draw on it'}</button>{marks.length>0&&<button onClick={()=>setMarks([])}>Rub out</button>}</div>
+          <div className="ed-quick"><button className={more?'on':''} aria-expanded={more} onClick={()=>setMore(m=>!m)}>Options{Object.keys(change).length+(line!=null?1:0)?' '+(Object.keys(change).length+(line!=null?1:0)):''}</button>
+            <button className={drawing?'on':''} onClick={()=>{video.current?.pause();setDrawing(x=>!x);setShown([])}}>{drawing?'Done drawing':'Draw'}</button>
+            <button className={range?'on':''} aria-pressed={!!range} onClick={()=>setRange(r=>r?null:[t,t])}>{range?'One moment':'Range'}</button>{marks.length>0&&<button onClick={()=>setMarks([])}>Rub out</button>}</div>
+          {more&&<div className="ed-picks">{KINDS.map(([k,l])=><select key={k} value={change[k]||''} onChange={x=>setChange(c=>{const n={...c};if(x.target.value)n[k]=x.target.value;else delete n[k];return n})} aria-label={l} className={change[k]?'on':''}><option value="">{l}</option>{Object.entries(d.choices[k]).map(([v,w])=><option key={v} value={v}>{w}{d.scenes[at][k]===v?' (now)':''}</option>)}</select>)}
+            <button className={line!=null?'on':''} disabled={!!range} onClick={()=>setLine(l=>l==null?d.scenes[at].line:null)}>{line!=null?'Keep the words':'Change the words'}</button></div>}
           {range&&<div className="ed-row"><button onClick={()=>setRange(r=>[t,r[1]])}>Start here</button><button onClick={()=>setRange(r=>[r[0],t])}>End here</button></div>}
           {line!=null&&<textarea rows="2" value={line} onChange={x=>setLine(x.target.value)} aria-label={'New words for line '+(at+1)}/>}
           <button className="ed-main" disabled={busy||!(text.trim()||Object.keys(change).length||(line!=null&&line.trim()!==d.scenes[at].line))} onClick={save}>Save note</button></div>}
-        <div className="ed-filter">{[['open','Open'],['done','Done'],['all','All']].map(([k,l])=><button key={k} aria-pressed={filter===k} onClick={()=>setFilter(k)}>{l}</button>)}</div>
+        {notes.length>0&&<div className="ed-filter">{[['open','Open'],['done','Done'],['all','All']].map(([k,l])=><button key={k} aria-pressed={filter===k} onClick={()=>setFilter(k)}>{l}</button>)}</div>}
         {list.length?list.map(n=><article key={n.id} className={'ed-card '+n.status}><button className="ed-when" onClick={()=>seek(n.at,n)}>{pins.findIndex(p=>p.id===n.id)+1} at {clock(n.at)}{n.until!=null?' to '+clock(n.until):''}</button>
           {n.text&&<p>{n.text}</p>}{picked(n.change).map((x,i)=><p key={i} className="ed-pick">{x}</p>)}{n.marks.length>0&&<p className="ed-pick">Has a drawing</p>}{n.answer&&<p className="ed-bad">{n.answer}</p>}
           <small>{{open:'Not sent yet',working:'The agents are on it',check:'Changed in the next version',fixed:'Fixed',not_yet:'Sent back again'}[n.status]}</small>

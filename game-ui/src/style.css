@@ -93,3 +93,22 @@ body{background:#090c18}
 
 body,button,input,select,textarea{font-family:Barlow,system-ui,sans-serif}
 h1,h2,h3,.brand b,.map-name b{font-family:'Chakra Petch',Barlow,sans-serif;font-weight:600}
+
+.brand{display:flex;align-items:center;gap:10px}
+
+.brand-word{height:44px;width:auto;display:block}
+@media(max-width:640px){
+ /* Phone header: who you are, your level, nothing else. Jarvis and the full menu live at the bottom. */
+ .topbar{height:calc(52px + env(safe-area-inset-top));padding:env(safe-area-inset-top) 12px 0;justify-content:space-between}
+ .topbar .hamburger,.topbar .top-status{display:none}
+ .brand-word{height:34px}
+ .topbar .level-header{max-width:none;min-width:0;gap:8px;margin-left:auto;flex:none}
+ .topbar .level-header small,.topbar .level-header .progress{display:none}
+ .topbar .level-header b{font-size:14px}
+ .mobile-nav{grid-template-columns:repeat(5,1fr)}
+ .mobile-nav button{font-size:12px;min-height:46px}
+ .mobile-nav button:nth-child(2){display:none}
+ .main:has(.factory3d){padding:0 10px}
+ .main:has(.factory3d) footer{display:none}
+}
+@media(max-width:640px){.main small,.main .muted,.main .badge{font-size:12px}.sidenav{top:52px;padding-bottom:90px;overflow:auto}.backdrop{inset:52px 0 0}.sidenav button{font-size:15px;min-height:44px}}

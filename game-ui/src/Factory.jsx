@@ -401,7 +401,7 @@ function Scene({data,focus,wide,paused,onPick}){
 }
 
 function JarvisBar({episodeId,onDone}){
-  const [text,setText]=useState(''),[reply,setReply]=useState(''),context=useRef({});
+  const [text,setText]=useState(''),[reply,setReply]=useState(''),[shown,setShown]=useState(false),context=useRef({}),field=useRef(null);
   context.current={episodeId,onDone};
   const send=async words=>{
     setReply('Working on it…');
@@ -419,21 +419,22 @@ function JarvisBar({episodeId,onDone}){
     window.studioSay=async say=>{try{const r=await fetch('/api/jarvis/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:say})});if(!r.ok)throw 0;const a=new Audio(URL.createObjectURL(await r.blob()));await a.play()}catch{try{speechSynthesis.speak(new SpeechSynthesisUtterance(say))}catch{}}};
     return()=>{jarvis.current?.disarm();delete window.studioSay};
   },[]);
-  return <div className="jarvis-bar">
+  return <div className={'jarvis-bar'+(shown?' shown':'')}>
+    <button type="button" className="jarvis-open btn primary" aria-expanded={shown} onClick={()=>{setShown(true);setTimeout(()=>field.current?.focus(),50)}}>Ask Jarvis</button>
     <div id="talk" hidden><span id="tkS"/> · <span id="tkQ"/><br/><span id="tkA"/>
       <span hidden><button id="tkToggle"/><span id="tkDetails"/><button id="tkTap"/></span>
       <button id="tkMute" className="btn outline">Sound on</button><button id="tkEnd" className="btn outline">End call</button></div>
-    {reply&&<p role="status">{reply}</p>}
+    {reply&&<p role="status">{reply} <button type="button" className="jarvis-clear" onClick={()=>setReply('')} aria-label="Dismiss">✕</button></p>}
     <form onSubmit={e=>{e.preventDefault();if(text.trim()){send(text.trim()).then(s=>window.studioSay?.(s));setText('')}}}>
       <button type="button" id="hTalk" className="btn primary"><span>Call Jarvis</span></button>
-      <input value={text} onChange={e=>setText(e.target.value)} placeholder={episodeId?'Change video '+episodeId+'…':'Tell Jarvis what to change…'} aria-label="Tell Jarvis what to change"/>
-      <button className="btn outline">Send</button>
+      <input ref={field} value={text} onChange={e=>setText(e.target.value)} placeholder={episodeId?'Change video '+episodeId+'…':'Tell Jarvis what to change…'} aria-label="Tell Jarvis what to change"/>
+      <button className="btn outline">Send</button><button type="button" className="jarvis-hide btn outline" onClick={()=>setShown(false)} aria-label="Hide Jarvis">✕</button>
     </form>
   </div>;
 }
 
 export default function Factory({onDecide}){
-  const [data,setData]=useState(null),[error,setError]=useState(''),[focus,setFocus]=useState(0),[open,setOpen]=useState(null),[editor,setEditor]=useState(null),[mode,setMode]=useState('floor'),[wide,setWide]=useState(false),[list,setList]=useState(false);
+  const [data,setData]=useState(null),[error,setError]=useState(''),[focus,setFocus]=useState(0),[open,setOpen]=useState(null),[editor,setEditor]=useState(null),[mode,setMode]=useState('floor'),[wide,setWide]=useState(false),[list,setList]=useState(false),[more,setMore]=useState(false);
   const load=async()=>{try{const r=await fetch('/api/factory',{credentials:'same-origin',cache:'no-store'});if(!r.ok)throw new Error('The studio returned '+r.status);setData(await r.json());setError('')}catch(x){setError(x.message)}};
   useEffect(()=>{load();const t=setInterval(load,5000);return()=>clearInterval(t)},[]);
   const go=i=>{setWide(false);setMode('floor');setFocus(Math.max(0,Math.min(STATIONS.length-1,i)))};
@@ -442,7 +443,7 @@ export default function Factory({onDecide}){
   // A finished video that is waiting for you opens straight in the editor.
   const visit=e=>{if(e.video&&!e.approval){setList(false);setEditor(e.id)}else show(e)};
   const pick=p=>{
-    setList(false);
+    setList(false);setMore(false);
     if(p.type==='move')return move(p.by);
     if(p.type==='calendar'){setOpen({type:'station',index:6});return go(6)}
     if(p.type==='wall'){setOpen(null);setMode('board');return}
@@ -460,13 +461,17 @@ export default function Factory({onDecide}){
     {mode==='board'&&data&&<Board data={data} onOpen={e=>e.video&&!e.approval?setEditor(e.id):setOpen({type:'episode',id:e.id})}/>}
     <div className="factory-top"><button onClick={()=>move(-1)} disabled={!focus} aria-label="Previous station">‹</button><button className="factory-title" onClick={()=>{setMode('floor');setWide(false);setOpen({type:'station',index:focus})}}><b>{mode==='board'?'Board':wide?'Whole floor':title}</b><small>{error||(data?(mode==='board'||wide?data.episodes.filter(e=>e.approval!=='rejected').length+' on the line':here.length+' here · tap for work'):'Loading…')}</small></button><button onClick={()=>move(1)} disabled={focus===STATIONS.length-1} aria-label="Next station">›</button></div>
     <nav className="factory-line" aria-label="Map of the line">{STATIONS.map(([k,t,,c],i)=>{const n=data?.episodes.filter(e=>e.station===k&&e.approval!=='rejected').length||0;return <button key={k} style={{'--c':c}} className={(i===focus&&!wide&&mode==='floor'?'on':'')+(n?' has':'')} aria-label={t+', '+n+(n===1?' video':' videos')} aria-current={i===focus?'step':undefined} onClick={()=>{setOpen(null);go(i)}}><i>{n||''}</i></button>})}</nav>
-    <div className="factory-pc">{data?PC(data.worker_last_seen_seconds):''}</div>
-    <div className="factory-tools"><button className={mine.length?'yours':''} aria-expanded={list} onClick={()=>setList(l=>!l)}>Your move <b>{mine.length}</b></button>
-      <button aria-pressed={mode==='board'} onClick={()=>{setOpen(null);setList(false);setMode(m=>m==='board'?'floor':'board')}}>{mode==='board'?'Factory':'Board'}</button>
-      <button aria-pressed={wide} onClick={()=>{setOpen(null);setList(false);setMode('floor');setWide(w=>mode==='board'?true:!w)}}>{wide&&mode==='floor'?'Close up':'Whole floor'}</button>
-      <button onClick={()=>{setList(false);setOpen({type:'idea'})}}>Add an idea</button><button onClick={()=>{setList(false);setOpen({type:'kit'})}}>Cast and sets</button></div>
+    {data&&!(data.worker_last_seen_seconds<120&&data.worker_last_seen_seconds!=null)&&<div className="factory-pc">{PC(data.worker_last_seen_seconds)}</div>}
+    <div className="factory-tools"><button className={mine.length?'yours':''} aria-expanded={list} onClick={()=>{setMore(false);setList(l=>!l)}}>Your move <b>{mine.length}</b></button>
+      <button aria-pressed={mode==='board'} onClick={()=>{setOpen(null);setList(false);setMore(false);setMode(m=>m==='board'?'floor':'board')}}>{mode==='board'?'Factory':'Board'}</button>
+      <button aria-expanded={more} onClick={()=>{setList(false);setMore(m=>!m)}}>Options</button></div>
+    {more&&<div className="your-move factory-more">
+      <button className="btn outline wide" onClick={()=>{setOpen(null);setMore(false);setMode('floor');setWide(w=>mode==='board'?true:!w)}}>{wide&&mode==='floor'?'Go back to close up':'See the whole floor'}</button>
+      <button className="btn outline wide" onClick={()=>{setMore(false);setOpen({type:'idea'})}}>Add an idea</button>
+      <button className="btn outline wide" onClick={()=>{setMore(false);setOpen({type:'kit'})}}>Cast and sets</button>
+      <p className="muted">{data?PC(data.worker_last_seen_seconds):''}</p></div>}
     {list&&<div className="your-move">{mine.length?<><button className="btn primary wide" onClick={()=>next(mine[0])}>Your next step: {mine[0].say.toLowerCase()}</button>{mine.map(m=>{const e=data.episodes.find(x=>x.id===m.id);return <button key={m.id} className="factory-card" onClick={()=>next(m)}><span className="factory-thumb"><Thumb e={e}/></span><span className="factory-words"><small>{m.say}</small><b>{short(e.title)}</b></span></button>})}</>:<p>Nothing needs you. The agents are getting on with it.</p>}</div>}
-    {!open&&!list&&mode==='floor'&&!wide&&strip.length>0&&<div key={focus} className="factory-strip" role="list" aria-label={'Videos at '+title}>{strip.map(e=>{const j=e.render_job,run=j?.status==='running';
+    {!open&&!list&&!more&&mode==='floor'&&!wide&&strip.length>0&&<div key={focus} className="factory-strip" role="list" aria-label={'Videos at '+title}>{strip.map(e=>{const j=e.render_job,run=j?.status==='running';
       return <button key={e.id} role="listitem" className={'factory-card'+(run?' on':'')} onClick={()=>visit(e)}>
         <span className="factory-thumb"><Thumb e={e}/></span>
         <span className="factory-words"><small>{status(e)}</small><b>{short(e.title)}</b>{run&&<><small>{j.stage||'Waiting for your PC'}</small>{j.frames_total?<progress value={j.frames_rendered||0} max={j.frames_total}/>:null}</>}</span></button>})}</div>}
