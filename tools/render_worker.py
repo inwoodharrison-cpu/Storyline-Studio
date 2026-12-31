@@ -3,7 +3,7 @@
 Usage: python tools/render_worker.py  (reads worker-config.json beside server.py)
 """
 import re
-import base64, json, os, shutil, subprocess, sys, tempfile, threading, time, traceback, urllib.error, urllib.request, uuid
+import base64, importlib, json, os, shutil, subprocess, sys, tempfile, threading, time, traceback, urllib.error, urllib.request, uuid
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
