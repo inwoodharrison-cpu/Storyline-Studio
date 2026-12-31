@@ -81,7 +81,7 @@ def taste(liked=(), binned=()):
     if liked:
         out += "The owner approved lines like these, match how they sound:\n" + "\n".join(f"- {x}" for x in liked[-6:]) + "\n"
     if binned:
-        out += "The owner threw these away, don't write anything like them:\n" + "\n".join(f"- {x}" for x in binned[-6:]) + "\n"
+        out += "The owner threw these away and you lost 5 XP for each. Never write that subject or that kind of story again:\n" + "\n".join(f"- {x}" for x in binned[-6:]) + "\n"
     return out
 
 

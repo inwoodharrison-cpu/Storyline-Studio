@@ -879,6 +879,8 @@ class Store:
             e=self._update(c,e,"approval",{"decision":decision,"notes":notes,"at":utc_now(),"actor":"owner"},decision)
             self._event(c,"owner","approval","complete",f"Owner decision: {decision}.",e["id"],xp=10 if e["render"] else 0)
             if decision=="approved":self._daily_bonus(c)
+            elif not notes.startswith("Replaced by episode"):
+                self._event(c,"writer","idea_binned","complete","You binned this idea: -5 XP.",e["id"],xp=-5)
             return e
 
     def _daily_bonus(self,c):
@@ -965,7 +967,7 @@ class Store:
             metrics=[{**dict(r),"verified":False} for r in c.execute("""SELECT m.id,m.platform,m.external_post_id,p.episode_id,
                 m.observed_at,m.views,m.likes,m.comments,m.shares,m.source,m.created_at FROM metrics m JOIN metric_posts p
                 USING(platform,external_post_id) ORDER BY m.id DESC LIMIT 500""")]
-            base={r["agent"]:r["xp"] for r in c.execute("SELECT agent,SUM(xp) AS xp FROM events WHERE xp>0 GROUP BY agent")}
+            base={r["agent"]:r["xp"] for r in c.execute("SELECT agent,MAX(0,SUM(xp)) AS xp FROM events WHERE xp!=0 GROUP BY agent")}
             bonus={};milestones=[];pending_points=0
             for row in c.execute("""SELECT m.*,p.episode_id,source.source AS provenance FROM milestones m JOIN metric_posts p USING(platform,external_post_id)
                 LEFT JOIN metrics source ON source.id=COALESCE(m.supporting_receipt_id,m.first_receipt_id)

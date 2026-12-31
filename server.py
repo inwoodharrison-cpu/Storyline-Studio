@@ -263,7 +263,7 @@ def _learned():
     for e in STORE.state()["episodes"]:
         decision=(e.get("approval") or {}).get("decision")
         if decision=="approved":liked+=[s["narration"] for s in (e.get("storyboard") or {}).get("scenes",[])[:2]]
-        elif decision=="rejected":binned.append(e["title"])
+        elif decision=="rejected" and not str(e["approval"].get("notes") or "").startswith("Replaced by episode"):binned.append(f"{e['title']}: {e['premise'][:200]}")
     return {"liked":liked[-6:],"binned":binned[-6:]}
 
 def _awaiting_writer(episode):

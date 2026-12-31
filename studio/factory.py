@@ -50,6 +50,7 @@ def view(store, jobs, worker_seen=None, limit=25):
                 "render_job": {k: job.get(k) for k in ("status", "error", "stage", "frames_total", "frames_rendered")} if job else None,
                 "video": bool(e["render"]),
                 "approval": (e["approval"] or {}).get("decision"),
+                "replaced": str((e["approval"] or {}).get("notes") or "").startswith("Replaced by episode"),
                 "events": events,
             })
     return {"stations": [{"key": k, "label": label, "waiting": [e["id"] for e in episodes if e["station"] == k]} for k, label in STATIONS],
