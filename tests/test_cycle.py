@@ -15,6 +15,18 @@ class Cycle(unittest.TestCase):
         self.store = Store(Path(self.dir.name) / "s.sqlite3")
         kit.init(self.store)
 
+    def test_a_shared_ending_does_not_make_two_ideas_the_same(self):
+        from studio import chains
+        from studio.ideas import _same_subject
+        cold, dog = "a poorly relative", "a stray dog"
+        self.assertFalse(_same_subject(chains.premise("leave the toaster out in the rain", cold), chains.premise("leave the kettle by an open window", cold)))
+        self.assertFalse(_same_subject(chains.premise("forget the sandwich on the bus", dog), chains.premise("wave at the wrong bus", dog)))
+        self.assertTrue(_same_subject(chains.premise("leave the toaster by an open window", cold), chains.premise("leave the toaster near an open window", dog)))
+        bank = Bank(self.dir.name)
+        found = [{"thing": t, "mistake": m, "world": cold, "mark": 7} for t, m in
+                 (("toaster", "leave the toaster out in the rain"), ("fridge", "leave the fridge door open all night"), ("bus", "miss the last bus in January"))]
+        self.assertEqual(bank.add(found), 3)
+
     def test_bank_keeps_the_best_new_ideas(self):
         bank = Bank(self.dir.name)
         found = [{"thing": "toaster", "mistake": "leave the toaster out in the rain", "world": "the washing", "mark": 8},

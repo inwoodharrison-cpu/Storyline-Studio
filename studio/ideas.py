@@ -81,9 +81,17 @@ def _banned(text):
     return [b.strip() for b in BANNED if b in low]
 
 
+def _opening(text):
+    """The mistake itself. How it ends ("and it catches a cold") is shared by many ideas, so it says nothing about sameness."""
+    first = re.split(r"[.?!:]\s", str(text))[0]
+    first = re.sub(r"^\s*what to do (?:if|when)\s+", "", first, flags=re.I)
+    cut = re.split(r"\s+and it(?:'s|\u2019s)?\s+", first, flags=re.I)[0]
+    return cut if len(_content(cut)) >= 2 else first
+
+
 def _same_subject(one, two):
     """Two openings about the same moment, however the rest differs."""
-    a, b = (_content(re.split(r"[.?!:]\s", str(x))[0]) for x in (one, two))
+    a, b = _content(_opening(one)), _content(_opening(two))
     return bool(a and b) and len(a & b) / min(len(a), len(b)) >= .6
 
 
