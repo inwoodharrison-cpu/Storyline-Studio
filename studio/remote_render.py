@@ -28,7 +28,7 @@ class Queue:
         self.store, self.jobs, self.lock = store, jobs, lock
         self.folder = Path(data) / "remote-jobs"
         self.folder.mkdir(parents=True, exist_ok=True)
-        self.frames = {}  # newest filmed picture per episode, in memory only
+        self.frames = {}  # pictures filmed so far per episode, in memory only: [(frame number, jpeg)]
 
     def _worker(self):
         try:
@@ -142,18 +142,27 @@ class Queue:
                 except (binascii.Error, ValueError):
                     raise WorkflowError("Invalid progress picture.") from None
                 if picture.startswith(b"\xff\xd8"):
-                    self.frames[spec["episode_id"]] = picture
+                    reel = self.frames.setdefault(spec["episode_id"], [])
+                    if reel and done < reel[-1][0]:
+                        reel.clear()  # filming started again
+                    # One picture every few frames plays back as a rough cut of the video.
+                    if len(reel) > 1 and done - reel[-2][0] < 5 or len(reel) >= 150:
+                        reel[-1] = (done, picture)
+                    else:
+                        reel.append((done, picture))
             self.heartbeat(self.providers())
             with self.lock:
                 self.jobs[spec["episode_id"]] = {**self.jobs.get(spec["episode_id"], {}), "status": "running",
-                                                 "stage": stage, "frames_rendered": done, "frames_total": total}
+                                                 "stage": stage, "frames_rendered": done, "frames_total": total,
+                                                 "pictures": len(self.frames.get(spec["episode_id"], []))}
             return {"ok": True}
 
         @app.get("/api/episodes/{episode_id}/live.jpg")
-        def live(episode_id: int):
-            if episode_id not in self.frames:
+        def live(episode_id: int, n: int = -1):
+            reel = self.frames.get(episode_id)
+            if not reel or n >= len(reel):
                 raise HTTPException(404, "No picture yet.")
-            return Response(self.frames[episode_id], media_type="image/jpeg")
+            return Response(reel[n if n >= 0 else -1][1], media_type="image/jpeg")
 
         @app.post("/api/worker/job/{attempt_id}/fail")
         def fail(attempt_id: int, payload: dict):

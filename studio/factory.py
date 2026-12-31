@@ -49,7 +49,7 @@ def view(store, jobs, worker_seen=None, limit=25, hidden=lambda e: False, unwrit
                 "script": (e["script"] or {}).get("narration"),
                 "scenes": [{k: s.get(k) for k in ("title", "narration", "visual", "seconds", "location")} for s in (e["storyboard"] or {}).get("scenes", [])],
                 "checks": (e["review"] or {}).get("checks", []),
-                "render_job": {k: job.get(k) for k in ("status", "error", "stage", "frames_total", "frames_rendered")} if job else None,
+                "render_job": {k: job.get(k) for k in ("status", "error", "stage", "frames_total", "frames_rendered", "pictures")} if job else None,
                 "video": bool(e["render"]),
                 "approval": (e["approval"] or {}).get("decision"),
                 "replaced": str((e["approval"] or {}).get("notes") or "").startswith("Replaced by episode"),

@@ -601,21 +601,33 @@ def video(episode_id:int):
     if not path.is_relative_to(STORE.render_root) or not path.is_file() or path.stat().st_size!=r["bytes"]:raise HTTPException(404,"Render unavailable.")
     return FileResponse(path,media_type="video/mp4")
 
-@app.get("/api/episodes/{episode_id}/poster.jpg")
-def poster(episode_id:int):
-    """One clear frame of a finished video for the phone screens."""
+def _made_from(episode_id,name,*options):
+    """A small file made once from a finished video and kept beside it."""
     e=STORE.get_episode(episode_id);r=e.get("render")
     if not r:raise HTTPException(404,"No rendered video.")
     path=(STORE.render_root/r["path"]).resolve()
     if not path.is_relative_to(STORE.render_root) or not path.is_file():raise HTTPException(404,"Render unavailable.")
-    picture=path.with_name("poster.jpg")
-    if not picture.is_file():
+    out=path.with_name(name)
+    if not out.is_file():
         import subprocess
-        made=path.with_name("poster.part.jpg")
-        try:subprocess.run(["ffmpeg","-nostdin","-v","error","-y","-ss","1","-i",str(path),"-frames:v","1","-vf","scale=360:-2","-q:v","4",str(made)],timeout=30,check=True)
-        except (OSError,subprocess.SubprocessError):raise HTTPException(404,"No picture for this video.") from None
-        made.replace(picture)
-    return FileResponse(picture,media_type="image/jpeg",headers={"Cache-Control":"private, max-age=86400"})
+        part=path.with_name(f"part-{secrets.token_hex(4)}-{name}")
+        try:
+            subprocess.run(["ffmpeg","-nostdin","-v","error","-y","-i",str(path),*options,str(part)],timeout=90,check=True)
+            part.replace(out)
+        except (OSError,subprocess.SubprocessError):
+            part.unlink(missing_ok=True)
+            raise HTTPException(404,"Not available for this video.") from None
+    return out
+
+@app.get("/api/episodes/{episode_id}/poster.jpg")
+def poster(episode_id:int):
+    """One clear frame of a finished video for the phone screens."""
+    return FileResponse(_made_from(episode_id,"poster.jpg","-ss","1","-frames:v","1","-vf","scale=360:-2","-q:v","4"),media_type="image/jpeg",headers={"Cache-Control":"private, max-age=86400"})
+
+@app.get("/api/episodes/{episode_id}/clip.mp4")
+def clip(episode_id:int):
+    """The whole video, tiny and silent, so thumbnails can play without using much data."""
+    return FileResponse(_made_from(episode_id,"clip.mp4","-an","-vf","fps=12,scale=240:-2","-c:v","libx264","-preset","veryfast","-crf","30","-pix_fmt","yuv420p","-movflags","+faststart"),media_type="video/mp4",headers={"Cache-Control":"private, max-age=86400"})
 
 @app.post("/api/episodes/{episode_id}/approve")
 def approve(episode_id:int,payload:dict):return STORE.approve(episode_id,payload.get("decision"),payload.get("notes",""))

@@ -75,7 +75,7 @@ function Filming({e}){
   const job=e.render_job,total=job.frames_total,done=job.frames_rendered||0;
   return <div role="status"><p><b>{job.stage||'Waiting for your PC to pick this up'}</b></p>
     {total?<><progress value={done} max={total} style={{width:'100%'}}/><p>{Math.round(done/total*100)}% filmed, {done} of {total} frames</p></>:null}
-    {total&&done>1?<img key={e.id} src={'/api/episodes/'+e.id+'/live.jpg?f='+done} alt="Newest filmed frame" style={{width:'100%',maxWidth:270,borderRadius:12}} onError={x=>{x.target.style.visibility='hidden'}} onLoad={x=>{x.target.style.visibility='visible'}}/>:null}</div>;
+    {e.render_job.pictures>0?<div className="filming-now"><Thumb e={e}/></div>:null}</div>;
 }
 
 function Episode({e,onDecide}){
@@ -115,14 +115,31 @@ const status=e=>{const j=e.render_job;
   if(e.video)return 'Ready to watch';
   if(e.writing)return 'Being written';
   return e.station==='render'?'Next to film':'In progress'};
-const picture=e=>e.video?'/api/episodes/'+e.id+'/poster.jpg':e.render_job?.status==='running'&&e.render_job.frames_rendered>1?'/api/episodes/'+e.id+'/live.jpg?f='+e.render_job.frames_rendered:'';
+const poster=e=>'/api/episodes/'+e.id+'/poster.jpg';
+// Pictures filmed so far, loaded once each and played back as a rough cut.
+const reels=new Map();
+function rough(e){
+  const n=e.render_job?.status==='running'?e.render_job.pictures||0:0;if(!n)return null;
+  let r=reels.get(e.id);if(!r||r.n>n){r={n:0,shots:[]};reels.set(e.id,r)}
+  for(let i=Math.max(r.n,n-48);i<n;i++){const img=new Image();img.onload=()=>{r.shots.push({i,img});r.shots.sort((x,y)=>x.i-y.i);if(r.shots.length>48)r.shots.shift()};img.src='/api/episodes/'+e.id+'/live.jpg?n='+i+'&t='+n}
+  r.n=n;return r.shots.length?r.shots[Math.floor(performance.now()/280)%r.shots.length].img:null;
+}
+const calm=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
+// The thumbnail is the video itself: the finished one, or what has been filmed so far.
+function Thumb({e}){
+  const box=useRef(null),now=useRef(e);now.current=e;
+  useEffect(()=>{if(e.video)return;const t=setInterval(()=>{const img=rough(now.current),c=box.current;if(!img||!c)return;c.width=img.width;c.height=img.height;c.getContext('2d').drawImage(img,0,0);c.style.visibility='visible'},280);return()=>clearInterval(t)},[e.video]);
+  if(e.video)return <video src={'/api/episodes/'+e.id+'/clip.mp4'} poster={poster(e)} muted loop autoPlay={!calm()} playsInline preload="metadata" aria-hidden="true"/>;
+  return <><b>{e.id}</b><canvas ref={box} style={{visibility:'hidden'}} aria-hidden="true"/></>;
+}
 const short=t=>String(t||'').replace(/^what to do if\s+/i,'').replace(/^./,c=>c.toUpperCase());
 // Each phone on the belt is a real video screen: the picture, its progress and what to do next.
 function drawPhone(g,e,stationIndex,photo){
   const W=360,H=640,color=STATIONS[stationIndex][3],face="'Chakra Petch', sans-serif",text='Barlow, sans-serif';
   const round=(x,y,w,h,r)=>{g.beginPath();g.roundRect(x,y,w,h,r)};
   g.clearRect(0,0,W,H);g.save();round(0,0,W,H,38);g.clip();
-  if(photo){const k=Math.max(W/photo.width,H/photo.height),w=photo.width*k,h=photo.height*k;g.drawImage(photo,(W-w)/2,(H-h)/2,w,h)}
+  const pw=photo&&(photo.videoWidth||photo.width),ph=photo&&(photo.videoHeight||photo.height);
+  if(photo&&pw){const k=Math.max(W/pw,H/ph),w=pw*k,h=ph*k;g.drawImage(photo,(W-w)/2,(H-h)/2,w,h)}
   else{g.fillStyle='#151d45';g.fillRect(0,0,W,H);const glow=g.createRadialGradient(W*.5,H*.36,10,W*.5,H*.36,H*.55);glow.addColorStop(0,color);glow.addColorStop(1,'#151d4500');g.globalAlpha=.75;g.fillStyle=glow;g.fillRect(0,0,W,H);g.globalAlpha=1;
     g.fillStyle='#ffffff';g.textAlign='center';g.font='600 190px '+face;g.fillText(String(e.id),W/2,H*.44)}
   const shade=g.createLinearGradient(0,H*.45,0,H);shade.addColorStop(0,'#080c2000');shade.addColorStop(.5,'#080c20d9');shade.addColorStop(1,'#080c20');g.fillStyle=shade;g.fillRect(0,H*.45,W,H*.55);
@@ -231,7 +248,7 @@ function Scene({data,focus,onPick}){
       g.add(shell,front);g.rotation.x=-.12;scene.add(g);pick.push(shell,front);
       return{g,c,texture,shell,front,x:null,drawn:'',src:'',photo:null};
     };
-    const drop=(id,p)=>{for(const m of[p.shell,p.front]){pick.splice(pick.indexOf(m),1);m.material.dispose()}p.texture.dispose();scene.remove(p.g);if(phones.get(id)===p)phones.delete(id)};
+    const drop=(id,p)=>{for(const m of[p.shell,p.front]){pick.splice(pick.indexOf(m),1);m.material.dispose()}p.film?.pause();p.film?.removeAttribute('src');p.texture.dispose();scene.remove(p.g);if(phones.get(id)===p)phones.delete(id)};
     const rebuild=()=>{
       const d=live.current.data;if(!d||d===signature)return;signature=d;
       const count={},seen=new Set();
@@ -244,10 +261,10 @@ function Scene({data,focus,onPick}){
         seen.add(e.id);let p=phones.get(e.id);if(!p){p=makePhone(e.id);phones.set(e.id,p);p.x=i*GAP-GAP}
         p.target=i*GAP+(n-1)*.9-(Math.min(3,d.episodes.filter(x=>x.station===e.station&&x.approval!=='rejected').length)-1)*.45;p.busy=e.render_job?.status==='running';
         const state=[e.station,e.title,e.render_job?.status,e.render_job?.frames_rendered,!!e.video,e.approval,e.scenes.length].join('|');
-        const paint=()=>{drawPhone(p.c.getContext('2d'),e,i,p.photo);p.texture.needsUpdate=true};
-        if(state!==p.drawn){p.drawn=state;paint()}
-        const src=picture(e);
-        if(src!==p.src){p.src=src;if(src){const img=new Image();img.onload=()=>{if(p.src===src&&phones.get(e.id)===p){p.photo=img;paint()}};img.src=src}else p.photo=null}
+        p.paint=()=>{drawPhone(p.c.getContext('2d'),e,i,p.photo);p.texture.needsUpdate=true};p.e=e;
+        if(state!==p.drawn){p.drawn=state;p.paint()}
+        if(e.video&&!p.film){const v=p.film=document.createElement('video');v.muted=true;v.loop=true;v.playsInline=true;v.preload='none';v.poster=poster(e);v.src='/api/episodes/'+e.id+'/clip.mp4';
+          const img=new Image();img.onload=()=>{if(!p.photo){p.photo=img;p.paint()}};img.src=poster(e)}
       });
       for(const[id,p] of phones)if(!seen.has(id))drop(id,p);
       const done=d.episodes.find(e=>e.video&&!e.approval)||d.episodes.find(e=>e.video);
@@ -295,7 +312,10 @@ function Scene({data,focus,onPick}){
         if(bin.sad>=0&&c.head)c.head.rotation.set(.5*Math.min(1,bin.sad*4),Math.sin(t*5)*.12,0);
         if(bin.glad>=0&&bin.glad<2.4){r.position.y=Math.abs(Math.sin(bin.glad*7+i))*.22;if(c.armR)c.armR.rotation.x=-2.6;if(c.armL)c.armL.rotation.x=-2.6}
         const blink=(t+i*.73)%3.4<.14;c.lids.forEach(l=>{l.o.position.y=l.y-(blink?.045:0);l.o.scale.y=blink?3.4:1})});
-      for(const p of phones.values()){p.x+=(p.target-p.x)*(1-Math.exp(-dt*1.6));p.g.position.set(p.x,1.68+(p.busy?Math.sin(t*4)*.04:0),.9);p.g.rotation.y=Math.sin(t*.7+p.target)*.14}
+      for(const p of phones.values()){p.x+=(p.target-p.x)*(1-Math.exp(-dt*1.6));p.g.position.set(p.x,1.68+(p.busy?Math.sin(t*4)*.04:0),.9);p.g.rotation.y=Math.sin(t*.7+p.target)*.14;
+        // Only the phones in front of you play, a few pictures a second.
+        const near=Math.abs(p.x-at.x)<3.2;if(p.film&&!still){if(near&&p.film.paused&&!p.asked){p.asked=true;p.film.play().catch(()=>{}).finally(()=>{p.asked=false})}else if(!near&&!p.film.paused)p.film.pause()}
+        if(near&&p.paint&&now-(p.last||0)>(level<2?110:200)){const view=p.film?(p.film.readyState>1?p.film:null):rough(p.e);if(view&&(view===p.film||view!==p.photo)){p.last=now;p.photo=view;p.paint()}}}
       bin.update(still?0:dt);
       motes.position.y=Math.sin(t*.25)*.25;motes.position.x=Math.sin(t*.11)*.4;
       fx.update({t,dt:still?0:dt,focusX:at.x,filming:!!filming&&!still,phones:[...phones.values()],busy:STATIONS.map(s=>!!d?.episodes.some(e=>e.station===s[0]&&e.approval!=='rejected'))});
@@ -364,9 +384,9 @@ export default function Factory({onDecide}){
     <nav className="factory-line" aria-label="Production line">{STATIONS.map(([k,t,,c],i)=><button key={k} style={{'--c':c}} className={i===focus?'on':''} aria-label={t} aria-current={i===focus?'step':undefined} onClick={()=>{setOpen(null);setFocus(i)}}><i/>{data?.episodes.some(e=>e.station===k&&e.approval!=='rejected')&&<b/>}</button>)}</nav>
     <div className="factory-pc">{data?PC(data.worker_last_seen_seconds):''}</div>
     <div className="factory-tools"><button onClick={()=>setOpen({type:'idea'})}>Add an idea</button><button onClick={()=>setOpen({type:'kit'})}>Cast and sets</button></div>
-    {!open&&strip.length>0&&<div className="factory-strip" role="list" aria-label={'Videos at '+title}>{strip.map(e=>{const j=e.render_job,run=j?.status==='running',src=picture(e);
+    {!open&&strip.length>0&&<div key={focus} className="factory-strip" role="list" aria-label={'Videos at '+title}>{strip.map(e=>{const j=e.render_job,run=j?.status==='running';
       return <button key={e.id} role="listitem" className={'factory-card'+(run?' on':'')} onClick={()=>pick({type:'episode',id:e.id})}>
-        <span className="factory-thumb">{src?<img key={e.video?'v':'l'} src={src} alt="" onError={x=>{x.target.style.visibility='hidden'}} onLoad={x=>{x.target.style.visibility='visible'}}/>:<b>{e.id}</b>}</span>
+        <span className="factory-thumb"><Thumb e={e}/></span>
         <span className="factory-words"><small>{status(e)}</small><b>{short(e.title)}</b>{run&&<><small>{j.stage||'Waiting for your PC'}</small>{j.frames_total?<progress value={j.frames_rendered||0} max={j.frames_total}/>:null}</>}</span></button>})}</div>}
     {open&&<div className="factory-drawer"><button className="factory-close" onClick={()=>setOpen(null)} aria-label="Close">✕</button>
       {open.type==='kit'?<Kit/>:open.type==='idea'?<NewIdea onMade={id=>{load();setOpen({type:'episode',id})}}/>:episode?<Episode key={episode.id} e={episode} onDecide={async(id,d)=>{const i=STATIONS.findIndex(s=>s[0]===episode.station);if(i>=0)setFocus(i);setOpen(null);await onDecide(id,d);await load();if(d==='approved')setTimeout(()=>setOpen(o=>o||{type:'episode',id}),3200)}}/>:
