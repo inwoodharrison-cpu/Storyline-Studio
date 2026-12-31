@@ -19,9 +19,20 @@ def enabled():
     return os.getenv("STUDIO_CONTINUOUS", "1" if os.getenv("STUDIO_REMOTE_RENDER") == "1" else "0") == "1"
 
 
+def agents_write():
+    """With a render PC, its writer makes every script; the built-in bank is not used."""
+    return os.getenv("STUDIO_REMOTE_RENDER") == "1"
+
+
+def parked(episode):
+    """A pre-written bank script that was never filmed; the agents' own work replaces it."""
+    return (agents_write() and not episode.get("render")
+            and (episode.get("script") or {}).get("generation_mode") == "curated_original_story_room")
+
+
 def _waiting_on_owner(episode):
     approval = episode.get("approval")
-    return not approval
+    return not approval and not parked(episode)
 
 
 def draft(store):
@@ -36,6 +47,8 @@ def draft(store):
         return f"{len(open_episodes)} episodes are waiting for your review."
     if unfinished:
         episode = unfinished
+    elif agents_write():
+        return "Waiting for the writer on your PC to think of the next video."
     else:
         ids = [s["id"] for s in state["sources"][:10]]
         ideas = store.generate_ideas(ids, 1)["ideas"]
@@ -57,7 +70,7 @@ def next_render(store, holds=None):
         if c.execute("SELECT 1 FROM render_job_attempts WHERE status='running' LIMIT 1").fetchone():
             return None
     ready = [e["id"] for e in store.state()["episodes"]
-             if e.get("render_handoff") and not e.get("render") and not e.get("approval") and failed.get(e["id"], 0) < MAX_ATTEMPTS
+             if e.get("render_handoff") and not e.get("render") and not e.get("approval") and not parked(e) and failed.get(e["id"], 0) < MAX_ATTEMPTS
              and not (holds and holds(e))]
     edited = {e["id"] for e in store.state()["episodes"] if str(e.get("idempotency_key", "")).startswith("auto-edit-")}
     return min(ready, key=lambda i: (i not in edited, i)) if ready else None

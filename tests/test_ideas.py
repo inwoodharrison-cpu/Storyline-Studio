@@ -36,7 +36,7 @@ class Ideas(unittest.TestCase):
 
     def test_writer_retries_then_returns_six_beats(self):
         replies = [{"thoughts": ["Oh no."]}, {"scenes": []}, {"title": "Unexpected item", "scenes": [
-            {"narration": line, "location": "shop", "props": ["checkout", "dragon"], "action": "fly"} for line in GOOD]}]
+            {"narration": line, "location": "shop", "props": ["checkout", "dragon"], "action": "fly"} for line in GOOD]}, {"makes_sense": 9}]
         title, scenes = ideas.write(lambda prompt: replies.pop(0), "self checkout")
         self.assertEqual(len(scenes), 6)
         self.assertEqual(scenes[0]["props"], ["checkout"])

@@ -32,12 +32,11 @@ MOMENTS = (
 )
 # One rule each, applied without blinking.
 ENGINES = (
-    "the thing takes the wording literally and enforces it like law",
-    "the thing starts keeping score and remembers everything",
-    "politeness must be completed, however long it takes",
-    "the obvious fix creates a bigger version of the same problem",
-    "an object is given the rights and paperwork of a person",
-    "winning the argument comes with a job you did not want",
+    "you take what it says completely literally",
+    "you are too polite to stop, however long it takes",
+    "your obvious fix makes the same problem bigger",
+    "you try to win the argument and go far too far",
+    "you treat it as seriously as a police matter",
 )
 LOCATIONS = ("shop", "street", "parking", "kitchen", "portrait", "station", "bedroom", "field", "laundry")
 ACTIONS = ("point", "react", "sulk", "scan", "weigh", "label", "conveyor")
@@ -160,7 +159,15 @@ RULES = (
     "4. Specific beats general: real numbers, times, prices and objects.\n"
     "5. The last line is short, flat and calls back to the first line. Never explain the joke.\n"
     "Weak (never write like this): 'Meet Bob, whose toaster comes alive and chaos ensues!'\n"
-    "Strong: 'What to do if the self-checkout says unexpected item. ... Instead, climb on the scales. ... You are now 89p a kilo.'\n")
+    "6. It must make sense heard once: the same person, the same problem, start to end. Each line happens BECAUSE of the last.\n"
+    "A good one:\n"
+    "What to do if the self-checkout says unexpected item. / You take the banana off and try again. / "
+    "It asks what you've done with the banana. / Instead, climb on the scales yourself. / "
+    "Now there's a queue watching you get weighed. / Eighty nine pence a kilo. No more unexpected item.\n"
+    "Another good one:\n"
+    "What to do if you wave back at someone who wasn't waving. / You pretend you were fixing your hair. / "
+    "They saw. Everyone saw. / Instead, keep waving until someone waves back. / "
+    "It's Thursday. You've missed two days of work. / A stranger waves. Finally, you weren't wrong.\n")
 
 
 def propose(generate, used=(), count=6, rng=None, learned=""):
@@ -180,22 +187,44 @@ def propose(generate, used=(), count=6, rng=None, learned=""):
 # How a video is built, taken from the owner's reference. Format only: every joke must be our own.
 BLUEPRINT = """BLUEPRINT
 - Open mid-problem, to 'you', with a picture nobody has seen. No greeting, no setup.
-- Every line is a new place and one thing you could photograph. Never two lines in the same room.
+- Every line is one thing you could photograph. Move somewhere new only when the story takes you there, and say why.
 - Treat the impossible as normal admin: the calm, practical tone never changes.
 - Line 2 is what most people would do, with an everyday object used completely wrongly.
 - Use exact, odd numbers and named British things (a traffic warden, a boiled egg, Thursday).
-- Each line makes the last one worse. A person in the story may answer back once.
+- Each line makes the last one worse, about the SAME problem. A person in the story may answer back once.
 - Finish on a flat instruction that sounds sensible and is not. Never explain the joke.
 - The same host stars in every video and reacts with a straight face.
-- Each line gives the host one clear thing to hold or deal with; play with size (giant, tiny, hundreds of them).
+- Each line gives the host one clear thing to hold or deal with; only use size jokes if the story causes them.
 - 30 to 40 seconds spoken."""
+
+
+def _sensible(reply):
+    """A reader must be able to follow it; anything marked under 7 is thrown out."""
+    try:
+        return float(reply.get("makes_sense", 10)) >= 7
+    except (TypeError, ValueError):
+        return False
+
+
+def follows(generate, lines):
+    """A second, stricter read of the finished script. Returns what is wrong, or ""."""
+    reply = generate("Read this script as someone hearing it once who knows nothing about it.\n"
+                     + "\n".join(f"{i}. {x}" for i, x in enumerate(lines, 1))
+                     + "\nDoes every line clearly happen because of the one before, about the same problem? "
+                       "Could you explain the story to a friend? Be harsh. "
+                       'Reply with JSON only: {"makes_sense": n from 1 to 10, "confusing": "the line that loses you and why"}')
+    if _sensible(reply):
+        return ""
+    return "the story does not make sense: " + str(reply.get("confusing") or "lines do not follow each other")[:200]
 
 
 def judge(generate, idea):
     """The local model marks it as a tired viewer would. Lowest score counts most."""
     reply = generate("You are scrolling your phone, bored and hard to impress. Score this video idea from 1 to 10.\n"
                      f"Idea: {idea}\nReply with JSON only: "
-                     '{"relatable": n, "surprising": n, "easy_to_picture": n, "would_send_to_a_friend": n}')
+                     '{"makes_sense": n, "relatable": n, "surprising": n, "easy_to_picture": n, "would_send_to_a_friend": n}')
+    if not _sensible(reply):
+        return 0.0
     try:
         scores = [max(1, min(10, float(reply[k]))) for k in ("relatable", "surprising", "easy_to_picture", "would_send_to_a_friend")]
     except (KeyError, TypeError, ValueError):
@@ -238,6 +267,9 @@ def write(generate, premise, tries=4, learned=""):
             if usable:
                 lines[0] = max(usable, key=lambda h: igtools.hook_score(h)[0])
         problems = check_script(lines, premise)
+        if not problems:
+            confusing = follows(generate, lines)
+            problems = [confusing] if confusing else []
         if not problems:
             scenes = []
             for (name, kind, action), row, line in zip(BEATS, rows, lines):

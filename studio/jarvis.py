@@ -122,8 +122,9 @@ class Edits:
 
     def candidate(self, episodes, busy):
         """The oldest drafted episode the PC writer has not improved yet."""
+        from studio import production
         rows = [e["id"] for e in episodes if e.get("render_handoff") and not e.get("render") and not e.get("approval")
-                and e["id"] not in busy and not self.polished(e["id"])
+                and e["id"] not in busy and not self.polished(e["id"]) and not production.parked(e)
                 and not str(e.get("idempotency_key", "")).startswith("auto-edit-")]
         return min(rows, default=None)
 

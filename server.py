@@ -301,8 +301,8 @@ def worker_edit(writer:int=0):
             return {"edit":spec_out}
     if not spec:
         state=STORE.state()
-        waiting=sum(not x.get("approval") for x in state["episodes"])
-        if writer and waiting<production.BACKLOG and not STORE.generate_ideas([],1)["ideas"]:
+        waiting=sum(production._waiting_on_owner(x) for x in state["episodes"])
+        if writer and waiting<production.BACKLOG and (production.agents_write() or not STORE.generate_ideas([],1)["ideas"]):
             return {"edit":{"id":"ideas","used":[x["title"] for x in state["episodes"]][-40:],"learned":_learned()}}
         return {"edit":None}
     e=STORE.get_episode(spec["episode_id"])
@@ -313,7 +313,7 @@ def worker_edit_result(ident:str,payload:dict):
     with lock:
         if ident=="ideas":
             state=STORE.state()
-            if sum(not x.get("approval") for x in state["episodes"])<production.BACKLOG and payload.get("idea"):
+            if sum(production._waiting_on_owner(x) for x in state["episodes"])<production.BACKLOG and payload.get("idea"):
                 kit.own_idea(STORE,payload["idea"])
             return {"status":"complete"}
         if ident.startswith("polish-"):
