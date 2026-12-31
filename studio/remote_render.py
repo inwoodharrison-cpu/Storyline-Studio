@@ -26,6 +26,9 @@ def enabled():
     return os.getenv("STUDIO_REMOTE_RENDER", "0") == "1"
 
 
+LOOK = 2  # raised when the way films look changes, so nothing new is filmed the old way
+
+
 class Queue:
     def __init__(self, store, data, jobs, lock):
         self.store, self.jobs, self.lock = store, jobs, lock
@@ -105,8 +108,10 @@ class Queue:
 
     def mount(self, app):
         @app.get("/api/worker/job")
-        def next_job(providers: str = ""):
+        def next_job(providers: str = "", look: int = 1):
             self.heartbeat([p for p in providers.split(",") if p in PROVIDERS])
+            if look < LOOK:
+                return {"job": None}  # this PC still films the old way; wait until it has been updated
             from studio import production
             for spec in self.pending():
                 episode = self.store.get_episode(spec["episode_id"])

@@ -9,6 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 CONFIG = ROOT / "worker-config.json"
+LOOK = 2  # must match the site: which way of filming this PC has
 
 
 def load_config():
@@ -323,7 +324,7 @@ def main(once=False):
         threading.Thread(target=office, args=(url, password), daemon=True).start()
     while True:
         try:
-            job = request(f"{url}/api/worker/job?providers={voices}", password)["job"]
+            job = request(f"{url}/api/worker/job?providers={voices}&look={LOOK}", password)["job"]
             if job:
                 from studio.ollama_edit import rest
                 CAMERA.set()  # the writer finishes the script in hand, then the camera has the card
