@@ -20,12 +20,28 @@ class Cycle(unittest.TestCase):
         from studio.ideas import _same_subject
         cold, dog = "a poorly relative", "a stray dog"
         self.assertFalse(_same_subject(chains.premise("leave the toaster out in the rain", cold), chains.premise("leave the kettle by an open window", cold)))
+        self.assertFalse(_same_subject(chains.premise("leave your phone in the fridge", cold), chains.premise("leave your phone out in the rain", cold)))
+        self.assertFalse(_same_subject(chains.premise("argue with a vending machine", dog), chains.premise("kick a vending machine", dog)))
+        self.assertTrue(_same_subject(chains.premise("shout at the toaster", dog), chains.premise("shout at a vending machine", dog)))
         self.assertFalse(_same_subject(chains.premise("forget the sandwich on the bus", dog), chains.premise("wave at the wrong bus", dog)))
         self.assertTrue(_same_subject(chains.premise("leave the toaster by an open window", cold), chains.premise("leave the toaster near an open window", dog)))
         bank = Bank(self.dir.name)
         found = [{"thing": t, "mistake": m, "world": cold, "mark": 7} for t, m in
                  (("toaster", "leave the toaster out in the rain"), ("fridge", "leave the fridge door open all night"), ("bus", "miss the last bus in January"))]
         self.assertEqual(bank.add(found), 3)
+
+    def test_researcher_keeps_new_mistakes(self):
+        from studio import chains, ideas
+        rows = [{"mistake": "You leave the bin at a bus stop", "world": "Stray dog"}, {"mistake": "leave your phone in the fridge, and it shivers", "world": "a poorly relative"},
+                {"mistake": "leave a kettle on", "world": "a baby"}, {"mistake": "leave the toaster near an open window", "world": "a poorly relative"}]
+        used = [chains.premise(m, w) for _, m, w in chains.openings()]
+        self.assertEqual(ideas.research(lambda *a, **k: {"mistakes": rows}, (), used),
+                         [("bin", "leave the bin at a bus stop", "a stray dog"), ("phone", "leave your phone in the fridge", "a poorly relative")])
+
+    def test_an_opening_is_said_once(self):
+        from studio import ideas
+        for said, kept in (("You leave the fridge door open, and the baby starts crying", "leave the fridge door open"), ("if you throw the onion in the bin and it starts crying", "throw the onion in the bin")):
+            self.assertEqual(ideas.tidy(said), kept)
 
     def test_bank_keeps_the_best_new_ideas(self):
         bank = Bank(self.dir.name)

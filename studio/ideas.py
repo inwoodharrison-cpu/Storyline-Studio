@@ -89,10 +89,35 @@ def _opening(text):
     return cut if len(_content(cut)) >= 2 else first
 
 
+VERBS = {"leave", "left", "put", "drop", "give", "tell", "let", "forget", "take", "throw", "bring", "use", "next", "out", "down"}
+
+
+SHORT = {"bin": r"bins?", "alarm_clock": r"(?:alarm )?clock", "milk": r"milk", "mug": r"mug|cup of tea|mug of tea", "bread": r"loaf|bread", "door": r"door",
+         "shopping_bag": r"(?:bag of )?shopping|shopping bag|carrier bag", "vending_machine": r"vending machine"}
+
+
+def _named(text):
+    """The object a mistake is about: the first one named, or None."""
+    low = str(text).lower()
+    found = [(m.start(), t) for t, name in chains.THINGS.items() if (m := re.search(rf"\b(?:{SHORT.get(t, name)})\b", low))]
+    return min(found)[1] if found else None
+
+
 def _same_subject(one, two):
-    """Two openings about the same moment, however the rest differs."""
-    a, b = _content(_opening(one)), _content(_opening(two))
-    return bool(a and b) and len(a & b) / min(len(a), len(b)) >= .6
+    """Two openings about the same moment, however the rest differs.
+
+    Saying what the object is, and that you "left" it, does not make two ideas the same: what matters is what you did with it."""
+    one, two = _opening(one), _opening(two)
+    a, b, x, y = _content(one), _content(two), _named(one), _named(two)
+    if not (a and b):
+        return False
+    if x and y:
+        extra = _content(chains.THINGS[x] + " " + chains.THINGS[y]) | {x, y} | VERBS
+        p, q = a - extra, b - extra
+        if x != y:  # the same accident with something else is still the same joke
+            return bool(p and q) and p == q
+        return p == q or bool(p and q) and len(p & q) / min(len(p), len(q)) > .5
+    return len(a & b) / min(len(a), len(b)) >= .6
 
 
 # What every model-driven agent is told before it works.
@@ -182,6 +207,14 @@ def at(agent, doing):
     """Tells the factory floor who is doing what right now. The worker replaces this."""
 
 
+def tidy(mistake):
+    """Just the mistake: no "if you" in front, and nothing after it, because what happens next is added by the plan."""
+    said = " ".join(str(mistake).split()).strip(" .")
+    said = re.sub(r"^(?:what to do )?(?:if\s+)?(?:you\s+)+", "", said, flags=re.I)
+    said = re.split(r",?\s+(?:and|so|then|but)\s+(?=it|the|your|you|its|he|she|they|a)\b", said, flags=re.I)[0].strip(" ,.")
+    return said[:1].lower() + said[1:]
+
+
 def research(generate, trends=(), used=(), popular=()):
     """The researcher adds fresh mistakes to the planner's own, each tied to what it leads to."""
     at("research", "Hunting for new ideas")
@@ -194,14 +227,23 @@ def research(generate, trends=(), used=(), popular=()):
                      f"What can happen, and good mistakes for each:\n{worlds}\n"
                      f"The thing must be one of: {', '.join(chains.THINGS.values())}. Write 5 new ones, 4 to 9 words each, starting with a verb and naming the thing. "
                      'Reply with JSON only: {"mistakes": [{"mistake": "leave ...", "world": "one of the names above"}]}')
-    out = []
-    for r in (reply.get("mistakes") if isinstance(reply.get("mistakes"), list) else [])[:5]:
-        if not isinstance(r, dict) or r.get("world") not in chains.WORLDS:
-            continue
-        mistake = re.sub(r"^(?:if )?you\s+", "", " ".join(str(r.get("mistake", "")).split()).strip(" .").lower())
-        thing = next((t for t, name in chains.THINGS.items() if name in mistake), None)
-        if thing and 3 <= len(_words(mistake)) <= 11 and not re.search(r"\band\b", mistake) and not any(_same_subject(chains.premise(mistake, r["world"]), u) for u in used):
-            out.append((thing, mistake, r["world"]))
+    out, turned = [], []
+    offered = reply.get("mistakes") if isinstance(reply.get("mistakes"), list) else []
+    for r in offered[:5]:
+        r = r if isinstance(r, dict) else {}
+        world = str(r.get("world", "")).strip(" .").lower()
+        world = next((w for w in chains.WORLDS if w == world or w.split(" ", 1)[1] == world or world.startswith(w)), None)
+        mistake = tidy(r.get("mistake", ""))
+        thing = _named(mistake)
+        idea = chains.premise(mistake, world) if world else ""
+        why = ("no such outcome" if not world else "no object we have" if not thing else "too long or short" if not 3 <= len(_words(mistake)) <= 12
+               else "done before" if any(_same_subject(idea, u) for u in [*used, *(chains.premise(m, w) for _, m, w in out)]) else "")
+        if why:
+            turned.append(f"'{mistake[:50]}' {why}")
+        else:
+            out.append((thing, mistake, world))
+    if turned or not offered:
+        note("Research turned down: " + ("; ".join(turned) or "the model gave no list"))
     return out
 
 
@@ -264,8 +306,7 @@ def plan_for(generate, premise):
                      + '\nReply with JSON only: {"thing": "the short name", "world": str, "mistake": "4 to 10 words starting with a verb and naming the thing, the reason it happens"}')
     world = reply.get("world") if reply.get("world") in chains.WORLDS else "a house guest"
     thing = reply.get("thing") if reply.get("thing") in chains.THINGS else next(iter(mentioned(premise)), "parcel")
-    mistake = re.sub(r"^(?:if )?you\s+", "", " ".join(str(reply.get("mistake", "")).split()).strip(" ."))
-    mistake = mistake[:1].lower() + mistake[1:]
+    mistake = tidy(reply.get("mistake", ""))
     if not 3 <= len(_words(mistake)) <= 13:
         mistake = f"turn your back on the {chains.THINGS.get(thing, thing.replace('_', ' '))}"
     return (world, thing), f"you {mistake} and {chains.WORLDS[world]['starts']}"
@@ -397,7 +438,10 @@ def faults(world, thing, lines, opening):
     return out
 
 
-def write(generate, premise, tries=4, learned=""):
+PASS = 7.0  # out of 10, from the reviewer who hears the script once
+
+
+def write(generate, premise, tries=5, learned=""):
     """Draft the whole story, repair the lines that break a rule, then compare drafts and film the better one."""
     (world, thing), opening = plan_for(generate, premise)
     drafts, trouble = [], ""
@@ -427,12 +471,12 @@ def write(generate, premise, tries=4, learned=""):
         mark, weak = retell(generate, lines)
         note(f"Script marked {mark:.1f}: " + " / ".join(lines) + f" | weakest: {weak}")
         drafts.append((mark, lines))
-        if mark >= 8 or len(drafts) == 2:
+        if mark >= 8 or len(drafts) == 3:
             break
     if not drafts:
         raise RuntimeError("No script passed the writing rules: " + trouble)
     mark, lines = max(drafts, key=lambda d: d[0])
-    if mark < 5.5:
+    if mark < PASS:
         raise RuntimeError(f"The best script only got {mark:.1f} out of 10.")
     title = f"What to do if {opening}"[:140]
     note(f"Script passed: {title} | " + " / ".join(lines))
