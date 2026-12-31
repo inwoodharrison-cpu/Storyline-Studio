@@ -295,6 +295,7 @@ def revised(store, spec, scenes, apply_edit):
         new = scenes[i] if i in touched and isinstance(scenes[i], dict) else {}
         now = {**{k: scene.get(k) for k in ("staging", "view", "who", "location")}, "line": scene["narration"], "thing": next(iter(scene.get("props") or []), None)}
         wanted = _change({**new, "line": new.get("narration"), "thing": next(iter(new.get("props") or []), None)})
+        now["view"] = now["view"] or "front"  # the ordinary camera, so choosing it is not a change
         change = {k: v for k, v in wanted.items() if v != now[k]}
         out += apply_changes([scene], [{"scene": 0, "change": change}])
     if out == before:

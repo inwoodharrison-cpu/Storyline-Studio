@@ -118,6 +118,13 @@ class EditWindow(unittest.TestCase):
                 _, out = ollama_edit.revise("t", scenes(), [{"scene": 1, "text": "x"}])
             self.assertEqual((out[1]["narration"], out[1]["view"], out[0]), (line, "low", scenes()[0]))
 
+    def test_a_note_about_words_always_gets_new_words(self):
+        from studio import ollama_edit
+        first = {"narration": LINES[4], "view": "front", "about_words": False}
+        with mock.patch.object(ollama_edit, "_generate", side_effect=[first, {"options": [LINES[4], "It'll be home by midnight wearing somebody else's magnets."]}]):
+            _, out = ollama_edit.revise("t", scenes(), [{"scene": 4, "text": "make this line funnier"}])
+        self.assertEqual(out[4], {**scenes()[4], "narration": "It'll be home by midnight wearing somebody else's magnets."})
+
     def test_unchanged_scenes_are_reused(self):
         root = Path(self.folder.name)
         recipe = {"width": 540, "scenes": [{"narration": n, "frames": 3} for n in "abc"], "poly_scene_performance_sha256": ["1", "2", "3"]}

@@ -1,5 +1,5 @@
 """Runs on the PC: rewrite a storyboard with a free local Ollama model."""
-import json, urllib.request
+import json, re, urllib.request
 
 HOST = "http://127.0.0.1:11434"
 WRITER = "qwen3:14b"
@@ -53,6 +53,29 @@ def rewrite(title, scenes, request):
     return str(out.get("title") or title)[:180], merged
 
 
+WORDS_NOTE = re.compile(r"\b(funn\w*|joke\w*|word\w*|wording|line|says?|saying|said|script|shorter|longer|punch\w*|rewrite|reword|phrase|sentence|sounds?|sense|boring|swear\w*)\b", re.I)
+
+
+def reword(title, scenes, number, asks):
+    """New words for one line. Asks for several and takes the first usable one that is really different."""
+    from studio.ideas import HUMAN, RULES, brief, spoken
+    old = scenes[number]["narration"]
+    start = {0: "It must start with 'What to do if'.", 1: "It must start with 'Don't'.", 3: "It must start with 'Instead,'."}.get(number, "")
+    story = "\n".join(f"{i}. {s['narration']}" for i, s in enumerate(scenes, 1))
+    for heat in (.8, 1.0, 1.1):
+        reply = _generate(brief("writer") + RULES + HUMAN + f"\nThe owner wants line {number + 1} of this finished script rewritten.\n{story}\n"
+                          f"Line {number + 1} now: {old}\nThe owner's notes on it: {json.dumps(asks)}\n"
+                          f"Write three different new versions of line {number + 1} only, each doing what the notes ask. {start} "
+                          "Same story, 8 to 18 words, and it must lead into the next line. Do not repeat the old wording.\n"
+                          'Reply with JSON only: {"options": [str, str, str]}', temperature=heat)
+        for line in reply.get("options") if isinstance(reply.get("options"), list) else []:
+            line = spoken(" ".join(str(line).split()))
+            begins = {0: "what to do if", 1: ("don't", "never"), 3: "instead"}.get(number)
+            if 4 <= len(line.split()) <= 26 and line.lower().strip(".") != old.lower().strip(".") and (not begins or line.lower().startswith(begins)):
+                return line
+    return None
+
+
 def revise(title, scenes, notes):
     """Change only the lines the owner left notes on. One line at a time, so nothing else can drift."""
     from studio.gags import GUESTS, STAGINGS, VIEWS
@@ -73,10 +96,13 @@ def revise(title, scenes, notes):
                           f"location is one of {sorted(NEAR)}. thing is one of {sorted(WORDS)}.\n"
                           'Reply with JSON only: {"narration": str, "staging": str, "view": str, "who": str or null, "location": str, "thing": str, "about_words": true or false}', temperature=.4)
         line = " ".join(str(reply.get("narration") or "").split())
-        if line and reply.get("about_words") is True and 3 <= len(line.split()) <= 30:
+        said = [a for a in asks if WORDS_NOTE.search(a)]
+        if line and line != scene["narration"] and reply.get("about_words") is True and 3 <= len(line.split()) <= 30:
             scene["narration"] = spoken(line)
+        elif said or reply.get("about_words") is True:
+            scene["narration"] = reword(title, out, number, said or asks) or scene["narration"]
         for key, options in (("staging", STAGINGS), ("view", VIEWS), ("who", GUESTS), ("location", NEAR)):
-            if isinstance(reply.get(key), str) and reply[key] in options:
+            if isinstance(reply.get(key), str) and reply[key] in options and (key != "view" or reply[key] != now["view"]):
                 scene[key] = reply[key]
         if isinstance(reply.get("thing"), str) and reply["thing"] in WORDS:
             scene["props"] = [reply["thing"]]
