@@ -1,0 +1,65 @@
+# One-time setup so this PC renders the videos queued on your Storyline site.
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+$root = Split-Path $PSScriptRoot -Parent
+Set-Location $root
+
+function Find-Exe($name, $places) {
+  $cmd = Get-Command $name -ErrorAction SilentlyContinue
+  if ($cmd) { return $cmd.Source }
+  foreach ($p in $places) {
+    $hit = Get-ChildItem -Path $p -Filter $name -Recurse -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1
+    if ($hit) { return $hit.FullName }
+  }
+  return $null
+}
+
+Write-Host "1/5 Blender"
+$blender = Find-Exe 'blender.exe' @("$env:ProgramFiles\Blender Foundation", "${env:ProgramFiles(x86)}\Steam\steamapps\common\Blender")
+if (-not $blender) { throw "Blender was not found. Install it from blender.org, then run this again." }
+
+Write-Host "2/5 FFmpeg"
+$places = @("$env:LOCALAPPDATA\Microsoft\WinGet\Packages")
+$ffmpeg = Find-Exe 'ffmpeg.exe' $places
+if (-not $ffmpeg) {
+  winget install --id Gyan.FFmpeg -e --accept-source-agreements --accept-package-agreements
+  $ffmpeg = Find-Exe 'ffmpeg.exe' $places
+}
+if (-not $ffmpeg) { throw "FFmpeg did not install." }
+
+Write-Host "3/5 Python packages"
+$python = "$root\.venv\Scripts\python.exe"
+if (-not (Test-Path $python)) { py -3 -m venv "$root\.venv" }
+& $python -m pip install --quiet -r "$root\requirements.txt" kokoro-onnx==0.6.0
+if ($LASTEXITCODE -ne 0) { throw "Python packages did not install." }
+
+Write-Host "4/5 Voice and lip-sync (about 440 MB from GitHub)"
+New-Item -ItemType Directory -Force "$root\.kokoro-models", "$root\worker-tools" | Out-Null
+$base = 'https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0'
+foreach ($f in 'kokoro-v1.0.onnx', 'voices-v1.0.bin') {
+  if (-not (Test-Path "$root\.kokoro-models\$f")) {
+    Invoke-WebRequest "$base/$f" -OutFile "$root\.kokoro-models\$f.part"
+    Move-Item "$root\.kokoro-models\$f.part" "$root\.kokoro-models\$f"
+  }
+}
+$rhubarb = Find-Exe 'rhubarb.exe' @("$root\worker-tools")
+if (-not $rhubarb) {
+  Invoke-WebRequest 'https://github.com/DanielSWolf/rhubarb-lip-sync/releases/download/v1.14.0/Rhubarb-Lip-Sync-1.14.0-Windows.zip' -OutFile "$root\worker-tools\rhubarb.zip"
+  Expand-Archive "$root\worker-tools\rhubarb.zip" "$root\worker-tools" -Force
+}
+
+Write-Host "5/5 Sign in"
+$secure = Read-Host "Paste your site password (Railway, Variables, STUDIO_PASSWORD)" -AsSecureString
+$password = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure))
+$config = @{ url = 'https://storyline-studio-production.up.railway.app'; password = $password; path = @((Split-Path $blender), (Split-Path $ffmpeg)) }
+[IO.File]::WriteAllText("$root\worker-config.json", ($config | ConvertTo-Json))
+
+# Start the worker every time you sign in to Windows.
+$shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut("$([Environment]::GetFolderPath('Startup'))\Storyline Render Worker.lnk")
+$shortcut.TargetPath = "$root\Start-Render-Worker.bat"
+$shortcut.WorkingDirectory = $root
+$shortcut.WindowStyle = 7
+$shortcut.Save()
+Start-Process "$root\Start-Render-Worker.bat" -WorkingDirectory $root
+Write-Host "Done. The worker is running in its own window."
