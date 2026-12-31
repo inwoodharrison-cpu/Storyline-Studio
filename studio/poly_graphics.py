@@ -132,7 +132,9 @@ def complete(shot,api,r):
         mark("planar_reflections","Polished floor reflects the cast and set")
     mark("particle_systems","Drifting dust particles")
     from filmcraft import atmosphere_box,_glow
-    atmosphere_box(c,(0,.6,1.7),(6,4.4,3.4),density=.012,anisotropy=.35,name="Light haze");mark("volumetric_lighting","Light scattering haze")
+    if not (shot.get("world") and shot["spec"]["location"] in ("street","parking","field")):
+        atmosphere_box(c,(0,.6,1.7),(6,4.4,3.4),density=.004 if shot.get("world") else .012,anisotropy=.35,name="Light haze")
+        mark("volumetric_lighting","Light scattering haze")
     for lamp in [o for o in c.objects if o.type=="LIGHT" and o.data.type=="AREA"]:
         lamp.data.size=min(lamp.data.size,2.2);lamp.data.use_shadow_jitter=True
     mark("soft_shadows","Area lights with real penumbra")

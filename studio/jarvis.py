@@ -10,7 +10,7 @@ from studio.engine import WorkflowError
 
 VOICE = "en-GB-RyanNeural"
 STAGES = ("research", "script", "storyboard", "review", "render_handoff")
-PLACES = ("shop", "street", "parking", "kitchen", "portrait", "station")
+PLACES = ("shop", "street", "parking", "kitchen", "portrait", "station", "bedroom", "field", "laundry")
 
 
 async def speech(text):

@@ -107,7 +107,7 @@ def dress(store, story, episode_id):
         rows = c.execute("SELECT kind,recipe FROM kit_items WHERE status='approved' ORDER BY id").fetchall()
     leads = [json.loads(r["recipe"])["lead"] for r in rows if r["kind"] == "cast"]
     sets = [json.loads(r["recipe"]) for r in rows if r["kind"] == "set"]
-    lead = leads[episode_id % len(leads)] if leads else None
+    lead = ("lead" if "lead" in leads else leads[0]) if leads else None  # one recurring host, like a series
     scenes = []
     for scene in story["scenes"]:
         scene = dict(scene)

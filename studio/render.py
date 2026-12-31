@@ -17,7 +17,7 @@ from studio.render_techniques import graphics_plan
 
 SCENE_TYPES=("intro","object","reaction","inspection","escalation","resolution")
 PROPS=("vending_machine","cloud","storm_cloud","clipboard","umbrella","receipt","warning_cone","clock","parcel","bell","door","airliner","suitcase","captain_case","ticket_booth","checkout","banana","basket","price_tag","onion")
-LOCATIONS=("station","aircraft_cabin","cockpit","runway","terminal","baggage_claim","kitchen","street","shop","portrait")
+LOCATIONS=("station","aircraft_cabin","cockpit","runway","terminal","baggage_claim","kitchen","street","shop","portrait","bedroom","field","laundry")
 CHARACTERS=("auto","pip","milo","captain","clerk","barry","dex","none")
 ACTIONS=("idle","clap","pilot","takeoff","queue","conveyor","luggage_pilot","point","walk","react","scan","weigh","label","sulk")
 ALIASES={"hook":"intro","setup":"intro","reveal":"object","object_reveal":"object","problem":"object",
@@ -128,6 +128,9 @@ def normalise_storyboard(storyboard,*,style_profile="legacy"):
             elapsed+=r["seconds"]
             end=len(words) if i==len(scenes)-1 else round(len(words)*elapsed/total)
             r["narration"]=" ".join(words[cursor:end]);cursor=end
+    if style_profile=="low_poly":
+        from studio.places import assign
+        assign(scenes)
     # Never treat a render plan as executed native effects. The low-poly renderer
     # emits an independent eleven-technique receipt per rendered shot.
     for row in scenes:row["graphics_plan"]=graphics_plan(row)
@@ -381,10 +384,10 @@ def render_episode(storyboard,out_dir,preview=True,*,resolution=None,sample_fps=
         # participate in the cache identity, preventing mismatched footage.
         climax=next((i for i,r in enumerate(scenes) if r["scene_type"]=="escalation"),min(1,len(scenes)-1))
         for index,r in enumerate(scenes):r["shot"]=index;r["climax"]=index==climax
-        visual_recipe={"width":w,"height":h,"sample_fps":fps,"scenes":[{k:r[k] for k in ("scene_type","props","location","action","character","frames","shot","lead","set","climax","narration","words") if k in r} for r in scenes],
+        visual_recipe={"width":w,"height":h,"sample_fps":fps,"scenes":[{k:r[k] for k in ("scene_type","props","location","place","action","character","frames","shot","lead","set","climax","narration","words") if k in r} for r in scenes],
                        "source_sha256":hashlib.sha256(script.read_bytes()+script.with_name("filmcraft.py").read_bytes()+script.with_name("render_techniques.py").read_bytes()).hexdigest(),
                        "filmcraft":os.getenv("STORYLINE_FILMCRAFT","0" if preview else "1"),
-                       "engine":os.getenv("STORYLINE_RENDER_ENGINE","EEVEE"),"hdri":sorted(p.name for p in (Path(__file__).resolve().parents[1]/"assets"/"polyhaven").glob("*.hdr"))+sorted(p.name for p in (Path(__file__).resolve().parents[1]/"assets"/"polyhaven"/"tex").glob("*.jpg")),"cast":os.getenv("STORYLINE_CAST","crew"),"cast_source":hashlib.sha256(script.with_name("people.py").read_bytes()+script.with_name("poly_graphics.py").read_bytes()+script.with_name("action.py").read_bytes()+script.with_name("type3d.py").read_bytes()).hexdigest(),"samples":os.getenv("STORYLINE_RENDER_SAMPLES","default")}
+                       "engine":os.getenv("STORYLINE_RENDER_ENGINE","EEVEE"),"hdri":sorted(p.name for p in (Path(__file__).resolve().parents[1]/"assets"/"polyhaven").glob("*.hdr"))+sorted(p.name for p in (Path(__file__).resolve().parents[1]/"assets"/"polyhaven"/"tex").glob("*.jpg")),"cast":os.getenv("STORYLINE_CAST","crew"),"cast_source":hashlib.sha256(script.with_name("people.py").read_bytes()+script.with_name("poly_graphics.py").read_bytes()+script.with_name("action.py").read_bytes()+script.with_name("type3d.py").read_bytes()+script.with_name("worlds.py").read_bytes()+script.with_name("backdrop.py").read_bytes()+script.with_name("shots.py").read_bytes()+script.with_name("places.py").read_bytes()).hexdigest(),"samples":os.getenv("STORYLINE_RENDER_SAMPLES","default")}
         if any(r["character"]=="dex" for r in scenes):
             native=Path(__file__).resolve().parents[1]/"assets"/"new-cast"/"Dex_character.blend"
             if not native.is_file():
@@ -470,7 +473,7 @@ def render_episode(storyboard,out_dir,preview=True,*,resolution=None,sample_fps=
                 for r in scenes:
                     path=frames/f"graphics_{idx:06d}.json"
                     if not path.is_file():raise RenderError("Missing graphics report for rendered scene")
-                    try:report=validate_graphics_report(json.loads(path.read_text(encoding="utf8")),r["location"])
+                    try:report=validate_graphics_report(json.loads(path.read_text(encoding="utf8")),r.get("place") or r["location"])
                     except (OSError,ValueError) as exc:raise RenderError("Invalid low-poly graphics receipt") from exc
                     reports.append(report);idx+=r["frames"]
                     status={"Applied":"applied","Not applicable":"not_applicable","Not yet implemented":"missing"}

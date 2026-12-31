@@ -223,7 +223,7 @@ def breakage(api, col, seed, at=(.82, -.55, .92)):
     return update, [o for o, *_ in shards]
 
 
-def fire(api, col, at=(.82, -.55, .92)):
+def fire(api, col, at=(.82, -.55, .92), bulk=1.25):
     """A rising ball of volumetric flame with its own flickering light."""
     holder = api.empty("fire", col, None, at)
     flame = api.ico("flame volume", col, holder, (0, 0, 0), (.45, .45, .6), "gold")
@@ -266,7 +266,7 @@ def fire(api, col, at=(.82, -.55, .92)):
         if on:
             size = min(1.0, since * 4) * (1 - max(0, since - .8) / .8)
             holder.location = (at[0], at[1], at[2] + since * .55)
-            holder.scale = (max(.05, size) * 1.25,) * 3
+            holder.scale = (max(.05, size) * bulk,) * 3
             moved.inputs["Location"].default_value = (0, 0, -since * 2.2)
             strength.inputs[1].default_value = 5.5 * size
             glow.data.energy = 55 * size * (.8 + .2 * math.sin(since * 38))
@@ -329,11 +329,17 @@ def apply(shot, api):
     seed = index * 31 + len(spec.get("narration", ""))
     fps = max(1, s.render.fps)
     done = {"hard_surface": hard_surface(api, col)}
-    done["architecture"], lane = architecture(api, col, outdoor, seed)
+    if shot.get("world"):  # the full sets bring their own buildings
+        done["architecture"], lane = "Procedural set built for this place", (0, 1.25, .02, .85)
+    else:
+        done["architecture"], lane = architecture(api, col, outdoor, seed)
     if outdoor:
         lane = (0, 1.25, .02, .85)
-    drive, cars = traffic(api, col, lane, seed)
-    done["traffic"] = f"{len(cars)} cars keeping their distance"
+    if shot.get("world") and not outdoor:
+        drive, cars = (lambda sec: None), []
+    else:
+        drive, cars = traffic(api, col, lane, seed)
+        done["traffic"] = f"{len(cars)} cars keeping their distance"
     done["wet_ground"] = wet_ground(outdoor)
     # One big moment per video: the escalation scene, or the second scene if there is none.
     climax = bool(spec.get("climax"))
@@ -342,7 +348,7 @@ def apply(shot, api):
     smash, burn, shards, rain, heap = None, None, [], None, []
     if climax:
         smash, shards = breakage(api, col, seed)
-        burn = fire(api, col)
+        burn = fire(api, col, bulk=.55 if shot.get("world") else 1.25)
         done["fracture"] = f"{len(shards)} pieces"
         done["fire"] = "Volumetric flame burst"
         rain, heap = swarm(shot, col, seed)

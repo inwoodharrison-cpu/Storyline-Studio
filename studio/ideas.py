@@ -39,7 +39,7 @@ ENGINES = (
     "an object is given the rights and paperwork of a person",
     "winning the argument comes with a job you did not want",
 )
-LOCATIONS = ("shop", "street", "parking", "kitchen", "portrait", "station")
+LOCATIONS = ("shop", "street", "parking", "kitchen", "portrait", "station", "bedroom", "field", "laundry")
 ACTIONS = ("point", "react", "sulk", "scan", "weigh", "label", "conveyor")
 PROPS = ("checkout", "banana", "parcel", "door", "receipt", "warning_cone", "bell", "clipboard", "umbrella",
          "vending_machine", "lemon", "onion", "clock", "storm_cloud", "cloud", "price_tag")
@@ -177,6 +177,20 @@ def propose(generate, used=(), count=6, rng=None, learned=""):
     return out
 
 
+# How a video is built, taken from the owner's reference. Format only: every joke must be our own.
+BLUEPRINT = """BLUEPRINT
+- Open mid-problem, to 'you', with a picture nobody has seen. No greeting, no setup.
+- Every line is a new place and one thing you could photograph. Never two lines in the same room.
+- Treat the impossible as normal admin: the calm, practical tone never changes.
+- Line 2 is what most people would do, with an everyday object used completely wrongly.
+- Use exact, odd numbers and named British things (a traffic warden, a boiled egg, Thursday).
+- Each line makes the last one worse. A person in the story may answer back once.
+- Finish on a flat instruction that sounds sensible and is not. Never explain the joke.
+- The same host stars in every video and reacts with a straight face.
+- Each line gives the host one clear thing to hold or deal with; play with size (giant, tiny, hundreds of them).
+- 30 to 40 seconds spoken."""
+
+
 def judge(generate, idea):
     """The local model marks it as a tired viewer would. Lowest score counts most."""
     reply = generate("You are scrolling your phone, bored and hard to impress. Score this video idea from 1 to 10.\n"
@@ -204,7 +218,7 @@ def write(generate, premise, tries=4, learned=""):
     feedback = ""
     for _ in range(tries):
         reply = generate(
-            f"{RULES}\n{HUMAN}{learned}\nWrite the spoken script for this idea: {premise}\n"
+            f"{RULES}\n{HUMAN}\n{BLUEPRINT}{learned}\nWrite the spoken script for this idea: {premise}\n"
             f"Your honest thoughts while it happens, use them: {thoughts}\n"
             "Six lines in order: 1 starts 'What to do if' and names the problem (under 14 words), 2 the obvious move everyone tries, "
             "3 why that backfires, 4 starts 'Instead,' with the daft solution, 5 it goes much too far, 6 flat payoff calling back to line 1.\n"

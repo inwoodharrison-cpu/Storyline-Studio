@@ -47,7 +47,7 @@ STAGES={
 JSON_FIELDS=("source_ids","creator_script","creator_storyboard","research","script","storyboard","review","render_handoff","render","approval","schedule","publication")
 SCENE_TYPES=("intro","object","reaction","inspection","escalation","resolution")
 PROPS=("vending_machine","cloud","storm_cloud","clipboard","umbrella","receipt","warning_cone","clock","parcel","bell","door","airliner","suitcase","captain_case","ticket_booth","checkout","banana","basket","price_tag","onion")
-LOCATIONS=("station","aircraft_cabin","cockpit","runway","terminal","baggage_claim","kitchen","street","shop","portrait")
+LOCATIONS=("station","aircraft_cabin","cockpit","runway","terminal","baggage_claim","kitchen","street","shop","portrait","bedroom","field","laundry")
 CHARACTERS=("auto","pip","milo","captain","clerk","barry","dex","none")
 ACTIONS=("idle","clap","pilot","takeoff","queue","conveyor","luggage_pilot","point","walk","react","scan","weigh","label","sulk")
 

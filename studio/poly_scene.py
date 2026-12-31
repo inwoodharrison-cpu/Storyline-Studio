@@ -3,7 +3,7 @@ from __future__ import annotations
 import json,math,os,sys
 from pathlib import Path
 import bpy
-from mathutils import Vector
+from mathutils import Vector,Quaternion
 HERE=Path(__file__).resolve().parent;ROOT=HERE.parent
 sys.path.insert(0,str(HERE));sys.path.insert(0,str(ROOT/"assets/poly-cast"))
 from poly_timing import validate_scene,validate_performance
@@ -160,7 +160,12 @@ def make_prop(name,c):
 def setup(spec,w,h,threads,filmcraft="0",fps=24,graphics="0"):
     validate_scene(spec);validate_performance(spec["performance"],spec["frames"])
     bpy.ops.wm.read_factory_settings(use_empty=True);scene=bpy.context.scene;col=bpy.data.collections.new("POLY_STAGE");scene.collection.children.link(col)
-    loc=spec["location"];stage=spec["scene_type"];set_room(scene,col,loc)
+    if spec.get("place"):spec=dict(spec,location=spec["place"])  # where this line actually happens
+    loc=spec["location"];stage=spec["scene_type"];world=False
+    if graphics=="1":
+        import worlds
+        world=worlds.build(scene,col,loc,spec)
+    if not world:set_room(scene,col,loc)
     actor=None
     if spec["character"]!="none":
         if spec["character"] in ("merv","auto") and os.getenv("STORYLINE_CAST","crew")=="crew":
@@ -192,30 +197,34 @@ def setup(spec,w,h,threads,filmcraft="0",fps=24,graphics="0"):
     scene.render.engine=ENGINE[eng] if eng!="EEVEE" or bpy.app.version<(5,0,0) else "BLENDER_EEVEE";scene.eevee.taa_render_samples=samples;scene.cycles.device="CPU";scene.cycles.samples=samples;scene.cycles.use_denoising=os.getenv("STORYLINE_CYCLES_DENOISE","0")=="1";scene.cycles.max_bounces=4;scene.cycles.use_adaptive_sampling=True;scene.cycles.adaptive_threshold=.035 if w<=540 else .015
     scene.render.threads_mode="FIXED";scene.render.threads=max(1,min(6,int(threads)))
     scene.render.resolution_x=w;scene.render.resolution_y=h;scene.render.resolution_percentage=100;scene.render.image_settings.file_format="PNG";scene.render.image_settings.color_mode="RGB"
-    scene.render.fps=fps;scene.frame_start=1;scene.frame_end=spec["frames"];scene.world=bpy.data.worlds.new("Poly sky ambient");scene.world.use_nodes=True
-    bg=scene.world.node_tree.nodes["Background"];bg.inputs["Color"].default_value=(.23,.29,.34,1);bg.inputs["Strength"].default_value=.52
-    hdri=ROOT/"assets"/"polyhaven"/("outdoor.hdr" if loc in ("street","parking") else "indoor.hdr")
-    if hdri.is_file():
-        # Poly Haven (CC0) light and reflections; the camera still sees the plain backdrop.
-        tree=scene.world.node_tree;env=tree.nodes.new("ShaderNodeTexEnvironment");env.image=bpy.data.images.load(str(hdri))
-        lit=tree.nodes.new("ShaderNodeBackground");lit.inputs["Strength"].default_value=.55;tree.links.new(env.outputs["Color"],lit.inputs["Color"])
-        path=tree.nodes.new("ShaderNodeLightPath");blend=tree.nodes.new("ShaderNodeMixShader")
-        tree.links.new(path.outputs["Is Camera Ray"],blend.inputs["Fac"]);tree.links.new(lit.outputs["Background"],blend.inputs[1]);tree.links.new(bg.outputs["Background"],blend.inputs[2])
-        tree.links.new(blend.outputs["Shader"],tree.nodes["World Output"].inputs["Surface"])
+    scene.render.fps=fps;scene.frame_start=1;scene.frame_end=spec["frames"]
+    if not world:
+        scene.world=bpy.data.worlds.new("Poly sky ambient");scene.world.use_nodes=True
+        bg=scene.world.node_tree.nodes["Background"];bg.inputs["Color"].default_value=(.23,.29,.34,1);bg.inputs["Strength"].default_value=.52
+        hdri=ROOT/"assets"/"polyhaven"/("outdoor.hdr" if loc in ("street","parking") else "indoor.hdr")
+        if hdri.is_file():
+            # Poly Haven (CC0) light and reflections; the camera still sees the plain backdrop.
+            tree=scene.world.node_tree;env=tree.nodes.new("ShaderNodeTexEnvironment");env.image=bpy.data.images.load(str(hdri))
+            lit=tree.nodes.new("ShaderNodeBackground");lit.inputs["Strength"].default_value=.55;tree.links.new(env.outputs["Color"],lit.inputs["Color"])
+            path=tree.nodes.new("ShaderNodeLightPath");blend=tree.nodes.new("ShaderNodeMixShader")
+            tree.links.new(path.outputs["Is Camera Ray"],blend.inputs["Fac"]);tree.links.new(lit.outputs["Background"],blend.inputs[1]);tree.links.new(bg.outputs["Background"],blend.inputs[2])
+            tree.links.new(blend.outputs["Shader"],tree.nodes["World Output"].inputs["Surface"])
     scene.view_settings.view_transform="AgX" if eng!="WORKBENCH" else "Standard"
     if eng!="WORKBENCH":scene.view_settings.look="AgX - Medium High Contrast";scene.view_settings.exposure=-.17
     else:
         sh=scene.display.shading;sh.light="STUDIO";sh.color_type="MATERIAL";sh.show_shadows=True;sh.show_cavity=True;sh.cavity_type="BOTH"
-    if loc in ("street","parking"):
-        d=bpy.data.lights.new("soft sun","SUN");d.energy=2.4;d.angle=.25;obj("sun",d,col).rotation_euler=(.62,-.48,-.58)
-        area(col,"Outdoor key",(-3,-4,5),(0,0,1.2),450,4,(1,.86,.68));area(col,"Sky fill",(3,-2,4),(0,0,1.2),250,3,(.65,.82,1))
+    if world:worlds.lights(scene,col,loc)
     else:
-        area(col,"Warm diffuse key",(-3,-4,4.8),(0,0,1.3),820,4,(1,.84,.66));area(col,"Cool broad fill",(3,-2,3.1),(0,0,1.2),410,3.2,(.66,.84,1));area(col,"Rim",(1.4,2.2,4.1),(0,0,1.4),650,3,(1,.75,.48))
+        if loc in ("street","parking"):
+            d=bpy.data.lights.new("soft sun","SUN");d.energy=2.4;d.angle=.25;obj("sun",d,col).rotation_euler=(.62,-.48,-.58)
+            area(col,"Outdoor key",(-3,-4,5),(0,0,1.2),450,4,(1,.86,.68));area(col,"Sky fill",(3,-2,4),(0,0,1.2),250,3,(.65,.82,1))
+        else:
+            area(col,"Warm diffuse key",(-3,-4,4.8),(0,0,1.3),820,4,(1,.84,.66));area(col,"Cool broad fill",(3,-2,3.1),(0,0,1.2),410,3.2,(.66,.84,1));area(col,"Rim",(1.4,2.2,4.1),(0,0,1.4),650,3,(1,.75,.48))
     cam=camera(col);scene.camera=cam
     if filmcraft=="1":
         from filmcraft import apply_profile
         apply_profile(scene,"outdoor_day" if loc in ("street","parking") else "closeup" if stage=="reaction" else "interior",keyframed=False,bloom=False)
-    shot={"scene":scene,"collection":col,"actor":actor,"props":props,"camera":cam,"spec":spec}
+    shot={"scene":scene,"collection":col,"actor":actor,"props":props,"camera":cam,"spec":spec,"world":world}
     if graphics=="1":
         from poly_graphics import apply
         shot["graphics_report"]=apply(shot,sys.modules[__name__])
@@ -229,11 +238,9 @@ def setup(spec,w,h,threads,filmcraft="0",fps=24,graphics="0"):
             scene.view_settings.view_transform="Khronos PBR Neutral";scene.view_settings.look="None"
             scene.view_settings.exposure=-.75
         import backdrop
-        if backdrop.wanted(spec):
-            backdrop.apply(shot);scene.view_settings.exposure=-.15
-            r=shot["graphics_report"]["effects"]
-            for k in ("planar_reflections","flow_maps","particle_systems","volumetric_lighting","fractal_trees","alpha_masking","displacement_mapping","procedural_textures"):
-                r[k]={"status":"not_applicable","detail":"Clean studio shot"}
+        if world:
+            scene.view_settings.exposure=-.8 if loc in ("street","field") else -.35
+            if backdrop.wanted(spec):backdrop.apply(shot)
         import type3d
         shot["titles"]=type3d.Titles(col,cam,spec,fps)
     print("STORYLINE_RENDER_BACKEND",scene.render.engine,"SAMPLES",samples,flush=True);return shot
@@ -309,9 +316,15 @@ def pose_frame(shot,i,*,record_keys=False):
         else:
             target=Vector((x,-.08,1.34));distance=3.1-.3*ease;lens=62;cx=x+.1;cz=1.45
             if int(i/max(1,scene.render.fps)/1.8)%2:distance*=.76;cz=1.6
-    cam.location=(cx+.09*ease,-distance,cz);cam.rotation_euler=(target-cam.location).to_track_quat("-Z","Y").to_euler();cam.data.lens=lens
-    cam.data.dof.use_dof=scene.render.engine!="BLENDER_WORKBENCH";cam.data.dof.focus_distance=(target-cam.location).length;cam.data.dof.aperture_fstop=2.6 if shot.get("studio") else 7.1
-    if shot.get("titles"):shot["titles"].update(i,cam.data.lens,cam.data.dof.focus_distance,.86 if shot.get("studio") else .62)
+    cam.location=(cx+.09*ease,-distance,cz);roll=0.;aperture=3.2 if shot.get("studio") else 7.1;near=.86 if shot.get("studio") else .62
+    if shot.get("world") and a and not s.get("climax"):
+        import shots
+        slam=shot.get("titles") and any(x<=i<y for _,x,y in shot["titles"].slams)
+        location,target,lens,roll,aperture=shots.frame(shot,i/max(1,scene.render.fps),ease,"wide" if slam else s.get("camera"))
+        cam.location=location;near=.82
+    cam.rotation_euler=((target-cam.location).to_track_quat("-Z","Y")@Quaternion((0,0,1),roll)).to_euler();cam.data.lens=lens
+    cam.data.dof.use_dof=scene.render.engine!="BLENDER_WORKBENCH";cam.data.dof.focus_distance=(target-cam.location).length;cam.data.dof.aperture_fstop=aperture
+    if shot.get("titles"):shot["titles"].update(i,cam.data.lens,cam.data.dof.focus_distance,near)
     if record_keys:cam.keyframe_insert(data_path="location",frame=i+1);cam.keyframe_insert(data_path="rotation_euler",frame=i+1)
     if shot.get("graphics_update"):shot["graphics_update"](i)
     if record_keys:

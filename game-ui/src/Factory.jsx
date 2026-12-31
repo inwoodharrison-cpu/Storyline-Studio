@@ -135,8 +135,9 @@ function Scene({data,focus,onPick}){
     const el=host.current;let renderer;
     try{renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'})}catch{el.textContent='3D is not available in this browser.';return}
     const phoneSized=Math.min(screen.width,screen.height)<800;
-    renderer.setPixelRatio(Math.min(devicePixelRatio,phoneSized?1.5:1.75));
-    renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;
+    // Wide screens have millions of pixels, so cap how many get drawn rather than the ratio alone.
+    const pixelRatio=(w,h,budget)=>Math.min(devicePixelRatio,1.5,Math.sqrt(budget/Math.max(1,w*h)));
+    renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;renderer.shadowMap.autoUpdate=false;
     renderer.toneMapping=THREE.NeutralToneMapping;renderer.toneMappingExposure=1;
     el.appendChild(renderer.domElement);
     const scene=new THREE.Scene();scene.background=new THREE.Color('#5fb0ea');scene.fog=new THREE.Fog('#5fb0ea',24,58);
@@ -152,10 +153,10 @@ function Scene({data,focus,onPick}){
     const mirror=new Reflector(new THREE.PlaneGeometry(end+18,13.4),{textureWidth:phoneSized?384:768,textureHeight:phoneSized?384:768,color:'#9aa4b4'});
     mirror.rotation.x=-Math.PI/2;mirror.position.set(end/2,-.012,.3);scene.add(mirror);
 
-    const loader=new GLTFLoader();
+    const loader=new GLTFLoader();let floor=null;
     loader.load(new URL('./factory-world.glb',import.meta.url).href,gltf=>{
       gltf.scene.traverse(o=>{if(!o.isMesh)return;const m=o.material,name=m.name;o.receiveShadow=true;o.castShadow=!/floor|glass|glow|lamp|hazard|plate|brick/.test(name);
-        if(name==='floor'){m.transparent=true;m.opacity=.82;m.roughness=.25}
+        if(name==='floor'){floor=m;m.transparent=true;m.opacity=.82;m.roughness=.25}
         if(name==='fence'){m.alphaTest=.5;m.transparent=false;m.side=THREE.DoubleSide}
         if(/glow/.test(name))m.emissiveIntensity=1.3;if(name==='lamp')m.emissiveIntensity=1.4;if(name==='glass')m.emissiveIntensity=.35;if(!/glow|lamp|glass|screen/.test(name)&&m.color&&!m.userData.toy){m.userData.toy=true;m.metalness=Math.min(m.metalness,.15);m.roughness=Math.max(m.roughness,.45);const hsl={};m.color.getHSL(hsl);m.color.setHSL(hsl.h,Math.min(1,hsl.s*1.25),Math.min(.82,hsl.l*1.7+.12))}});
       scene.add(gltf.scene);
@@ -226,7 +227,17 @@ function Scene({data,focus,onPick}){
 
     const composer=new EffectComposer(renderer);composer.addPass(new RenderPass(scene,camera));
     composer.addPass(new UnrealBloomPass(new THREE.Vector2(256,256),.12,.3,.95));composer.addPass(new OutputPass());const blur=motionBlurPass();composer.addPass(blur);
-    const size=()=>{const w=el.clientWidth,h=el.clientHeight;if(!w||!h)return;renderer.setSize(w,h);composer.setPixelRatio(renderer.getPixelRatio());composer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix()};
+    // Quality steps down by itself until the factory moves smoothly on this machine.
+    // 0 everything, 1 no floor reflection, 2 no glow or blur, 3 fewer pixels and no shadow refresh.
+    let level=el.clientWidth*el.clientHeight*Math.min(devicePixelRatio,1.5)**2>2.5e6?1:0,frames=0,spent=0;
+    const size=()=>{const w=el.clientWidth,h=el.clientHeight;if(!w||!h)return;renderer.setPixelRatio(pixelRatio(w,h,level<3?2.2e6:1.1e6));renderer.setSize(w,h);composer.setPixelRatio(renderer.getPixelRatio());composer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();renderer.shadowMap.needsUpdate=true};
+    const pace=ms=>{
+      if(document.hidden||ms>5000||level>=3){frames=0;spent=0;return} // a hidden tab is not a slow PC
+      frames++;if(frames<=5)return;spent+=ms;
+      if(spent<2500)return; // judge by a few seconds of movement, however slow the frames
+      if(spent/(frames-5)>26){level++;size()}
+      frames=0;spent=0;
+    };
     const observer=new ResizeObserver(size);observer.observe(el);size();
     const ray=new THREE.Raycaster(),point=new THREE.Vector2();let down=null;
     const press=e=>{down={x:e.clientX,y:e.clientY}};
@@ -239,9 +250,9 @@ function Scene({data,focus,onPick}){
     };
     renderer.domElement.addEventListener('pointerdown',press);renderer.domElement.addEventListener('pointerup',release);
     const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const at=new THREE.Vector3(live.current.focus*GAP,1.4,-.4);let raf,t=0,last=performance.now();
+    const at=new THREE.Vector3(live.current.focus*GAP,1.4,-.4);let raf,t=0,beat=0,last=performance.now();
     const frame=now=>{
-      raf=requestAnimationFrame(frame);const dt=Math.min(.05,(now-last)/1000);last=now;if(!still)t+=dt;rebuild();
+      raf=requestAnimationFrame(frame);pace(now-last);const dt=Math.min(.05,(now-last)/1000);last=now;if(!still)t+=dt;rebuild();
       const narrow=camera.aspect<1,x=live.current.focus*GAP,k=1-Math.exp(-dt*4);
       const before=at.x;at.x+=(x-at.x)*k;blur.uniforms.smear.value=still?0:THREE.MathUtils.clamp((at.x-before)/Math.max(dt,.001)*.0022,-.035,.035);blur.enabled=Math.abs(blur.uniforms.smear.value)>.0015;camera.position.set(at.x+(narrow?1.1:2.2),narrow?4.0:3.6,narrow?8.6:6.4);camera.lookAt(at.x,narrow?1.25:1.4,-.6);
       sun.position.x=at.x-4;sun.target.position.set(at.x,0,0);accent.position.set(at.x-2.6,2.6,1.6);accent2.position.set(at.x+2.8,2.4,-2.6);
@@ -256,7 +267,12 @@ function Scene({data,focus,onPick}){
       for(const p of phones.values()){p.x+=(p.target-p.x)*(1-Math.exp(-dt*1.6));p.g.position.set(p.x,1.68+(p.busy?Math.sin(t*4)*.04:0),.9);p.g.rotation.y=Math.sin(t*.7+p.target)*.14}
       motes.position.y=Math.sin(t*.25)*.25;motes.position.x=Math.sin(t*.11)*.4;
       fx.update({t,dt:still?0:dt,focusX:at.x,filming:!!filming&&!still,phones:[...phones.values()],busy:STATIONS.map(s=>!!d?.episodes.some(e=>e.station===s[0]&&e.approval!=='rejected'))});
-      composer.render();
+      mirror.visible=level<1;
+      if(floor&&floor.transparent!==mirror.visible){floor.transparent=mirror.visible;floor.opacity=mirror.visible?.82:1;floor.needsUpdate=true}
+      // Shadows are refreshed a few times a second; things that cast them barely move.
+      beat++;if(beat<120||(level<3&&beat%8===0))renderer.shadowMap.needsUpdate=true;
+      el.dataset.quality=level;
+      if(level<2)composer.render();else renderer.render(scene,camera);
     };
     raf=requestAnimationFrame(frame);
     return()=>{cancelAnimationFrame(raf);observer.disconnect();video.pause();video.removeAttribute('src');composer.dispose();fx.dispose();mirror.dispose();pmrem.dispose();renderer.dispose();renderer.domElement.remove()};
