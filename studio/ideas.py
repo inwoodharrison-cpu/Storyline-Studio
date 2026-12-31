@@ -98,7 +98,9 @@ def _words(text):
 
 
 def _content(text):
-    return {w.rstrip("s") for w in _words(text) if w not in STOP and len(w) > 2}
+    # "bell's" and "bells" are the same thing as "bell".
+    words = (re.sub(r"'(s|re|ve|ll|d|m)?$", "", w) for w in _words(str(text).replace("’", "'")))
+    return {w.rstrip("s") for w in words if w not in STOP and len(w) > 2}
 
 
 def _banned(text):
@@ -311,7 +313,7 @@ def write(generate, premise, tries=4, learned=""):
             f"and an action from {list(ACTIONS)}.\n"
             "Also give two other ways of saying line 1.\n"
             'Reply with JSON only: {"title": "under 8 words", "hooks": [str, str], "scenes": [{"narration": str, "location": str, "props": [str], "action": str}]}'
-            + (f"\nYour last attempt failed: {feedback}. Fix that." if feedback else ""))
+            + (f"\nYour last attempt was sent back: {feedback}.\nIt read: {' / '.join(lines)}\nWrite a different, clearer script that fixes this. Do not reuse those lines." if feedback else ""))
         rows = reply.get("scenes")
         rows = rows if isinstance(rows, list) and all(isinstance(r, dict) for r in rows) else []
         lines = [igtools.clean(" ".join(str(r.get("narration", "")).split())) for r in rows]

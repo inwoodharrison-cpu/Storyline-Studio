@@ -9,6 +9,7 @@ import os
 from studio import kit
 from studio.engine import WorkflowError
 from studio.reference_catalog import import_catalog
+from studio.story_room import STORIES
 
 # The owner wants 5 to 10 good videos a day, so the PC writer may keep that many waiting.
 BACKLOG = int(os.getenv("STUDIO_BACKLOG", "10" if os.getenv("STUDIO_REMOTE_RENDER") == "1" else "3"))
@@ -25,10 +26,14 @@ def agents_write():
     return os.getenv("STUDIO_REMOTE_RENDER") == "1"
 
 
+BANK = {" ".join(s["premise"].casefold().split()) for s in STORIES}
+
+
 def parked(episode):
-    """A pre-written bank script that was never filmed; the agents' own work replaces it."""
+    """An unfilmed idea from the pre-written bank, reworded or not; the agents' own work replaces it."""
     return (agents_write() and not episode.get("render")
-            and (episode.get("script") or {}).get("generation_mode") == "curated_original_story_room")
+            and not str(episode.get("idempotency_key") or "").startswith("auto-edit-")
+            and " ".join(str(episode.get("premise")).casefold().split()) in BANK)
 
 
 def _waiting_on_owner(episode):
