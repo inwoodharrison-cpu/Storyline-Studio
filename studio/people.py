@@ -24,6 +24,15 @@ CAST = {
     "lead":       {"shirt": "ff5a4f", "legs": "2a3f9e", "hair": "ffcb1f", "style": "bobble", "skin": "f6bd94", "brow": "1d1512", "rollneck": True},
 }
 
+# Comedy types for the arguments and the crowds. All invented: they are kinds of comic, never a real person.
+TYPES = {
+    "grump":    {"shirt": "8a6a45", "legs": "4a4f57", "hair": "6f7f52", "style": "flatcap", "skin": "f0b592", "brow": "c9c5bd", "tash": "d8d4cc"},
+    "showman":  {"shirt": "8a35d6", "legs": "3a1670", "hair": "f2f2f5", "style": "quiff", "skin": "d9935f", "brow": "2a1c14", "bow": "ffd21f"},
+    "dame":     {"shirt": "ff4fa0", "legs": "17a99a", "hair": "e8541e", "style": "beehive", "skin": "f8c8a6", "brow": "7a2a10", "glasses": True, "beads": "fff6e0"},
+    "beanpole": {"shirt": "e0a51b", "legs": "5b4636", "hair": "191316", "style": "mop", "skin": "7c4a2e", "brow": "191316", "glasses": True, "bow": "e3172b"},
+}
+CAST.update(TYPES)
+
 NAMES = {"lead": "Sunny", "research": "Robin", "writer": "Wren", "storyboard": "Sketch", "reviewer": "Quinn",
          "renderer": "Ray", "scheduler": "Skye", "publisher": "Piper", "analytics": "Nova"}
 
@@ -237,10 +246,41 @@ def build(col, key, variant=None):
         _sculpt(n("cuff"), col, head, (0, .004, .137), [((a, b, -.034), (a * 1.02, b * 1.02, .036), .0275, .0275) for a, b in rib], hair, .8, voxel=.006, keep=.5)
         fluff = [(math.sqrt(1 - z * z) * math.cos(k * 2.4), math.sqrt(1 - z * z) * math.sin(k * 2.4), z) for k in range(42) for z in (1 - 2 * (k + .5) / 42,)]
         _sculpt(n("pom"), col, head, (0, .02, .455), [((0, 0, 0), (0, 0, .001), .088, .088)] + [((a * .07, b * .07, z * .07), (a * .096, b * .096, z * .096), .023, .018) for a, b, z in fluff], "fffaf0", .9, voxel=.007, keep=.5)
+    elif style == "flatcap":
+        _sculpt(n("cap"), col, head, (0, 0, 0), [((0, .01, .17), (0, .02, .2), .178, .168), ((-.07, .06, .21), (.07, .06, .21), .13, .13), ((-.07, -.1, .19), (.07, -.1, .19), .08, .08)], hair, .9, squash=(1.08, 1.05, 1))
+        _sculpt(n("peak"), col, head, (0, -.2, .15), [((-.075, 0, 0), (.075, 0, 0), .045, .045)], hair, .9, squash=(1, 1.1, .35))
+        for x in (-1, 1):
+            _sculpt(n("sides"), col, head, (0, 0, 0), [((.15 * x, .05, .07), (.152 * x, .06, .0), .035, .028)], "d8d4cc", .8, voxel=.006)
+    elif style == "quiff":
+        _sculpt(n("quiff"), col, head, (0, 0, 0), [((0, .05, .14), (0, .04, .17), .165, .15), ((-.09, -.11, .25), (.07, -.13, .3), .06, .085), ((.07, -.13, .3), (.02, -.02, .36), .085, .07), ((-.04, .02, .27), (.05, .06, .28), .1, .1)], hair, .5, voxel=.007, keep=.4)
+    elif style == "beehive":
+        _sculpt(n("beehive"), col, head, (0, 0, 0), [((0, .05, .14), (0, .05, .19), .175, .17), ((0, .05, .26), (0, .05, .3), .16, .15), ((0, .045, .38), (0, .045, .42), .13, .115), ((0, .04, .48), (0, .04, .5), .09, .07)]
+                + [((.15 * x, .06, .1), (.165 * x, .07, -.1), .06, .045) for x in (-1, 1)], hair, .55, voxel=.008, keep=.35)
+        for x in (-1, 1):
+            _ball(n("earring"), col, head, (.185 * x, -.01, -.085), (.05, .05, .05), "ffd21f", .25, 16)
+    elif style == "mop":
+        lumps = [((0, .03, .16), (0, .03, .2), .16, .15)]
+        for k in range(26):
+            z = .08 + .92 * (k + .5) / 26
+            a, w = k * 2.4, math.sqrt(max(0, 1 - z * z))
+            if w * math.sin(a) < -.55 and z < .45:
+                continue
+            lumps.append(((.17 * w * math.cos(a), .03 + .17 * w * math.sin(a), .14 + .17 * z), (.215 * w * math.cos(a), .03 + .215 * w * math.sin(a), .14 + .225 * z), .055, .05))
+        _sculpt(n("mop"), col, head, (0, 0, 0), lumps, hair, .85, voxel=.008, keep=.35)
     elif style == "hardhat":
         _sculpt(n("hat"), col, head, (0, 0, 0), [((0, 0, .165), (0, 0, .185), .175, .15)], hair, .22)
         _sculpt(n("hatbrim"), col, head, (0, -.012, .15), [((-.01, 0, 0), (.01, 0, 0), .205, .205)], hair, .22, squash=(1, 1, .12))
         _sculpt(n("hatrib"), col, head, (0, 0, .325), [((0, -.11, -.02), (0, 0, .004), .022, .028), ((0, 0, .004), (0, .11, -.02), .028, .022)], hair, .22)
+    if c.get("tash"):  # a proper walrus
+        _sculpt(n("tash"), col, head, (0, -.168, -.108), [((0, 0, .008), (.055 * x, .004, -.006), .026, .024) for x in (-1, 1)] + [((.055 * x, .004, -.006), (.088 * x, .012, -.04), .024, .013) for x in (-1, 1)], c["tash"], .8, voxel=.0045, keep=.45)
+        mouth.scale = (.01, .01, .01)
+    if c.get("bow"):
+        _sculpt(n("bow"), col, pelvis, (0, -.148, .455), [((.012 * x, 0, 0), (.075 * x, 0, 0), .018, .045) for x in (-1, 1)], c["bow"], .4, voxel=.005, keep=.45, squash=(1, .6, 1))
+        _ball(n("knot"), col, pelvis, (0, -.168, .455), (.04, .03, .045), c["bow"], .4, 16)
+    if c.get("beads"):
+        for k in range(15):
+            a = math.pi * (k / 14)
+            _ball(n("bead"), col, pelvis, (.125 * math.cos(a), -.085 - .075 * math.sin(a), .465 - .06 * math.sin(a)), (.036, .036, .036), c["beads"], .2, 14)
     if c.get("glasses"):
         import mathutils
         for x in (-1, 1):

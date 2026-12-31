@@ -355,14 +355,14 @@ def best_idea(generate, used=(), minimum=7.5, rng=None, learned="", trends=()):
     return ""
 
 
-CONTRACT = {"i am": "I'm", "do not": "don't", "does not": "doesn't", "did not": "didn't", "it is": "it's", "cannot": "can't",
+CONTRACT = {"yard": "garden", "trash": "rubbish", "sidewalk": "pavement", "i am": "I'm", "do not": "don't", "does not": "doesn't", "did not": "didn't", "it is": "it's", "cannot": "can't",
             "will not": "won't", "i have been": "I've been", "they are": "they're", "you are": "you're"}
 
 
 def spoken(line):
     """Say it the way people talk, instead of sending a good line back over "cannot"."""
     for stiff, said in CONTRACT.items():
-        line = re.sub(rf"\b{stiff}\b(?=\s+\w)", lambda m: said[0].upper() + said[1:] if m[0][0].isupper() else said, line, flags=re.I)
+        line = re.sub(rf"\b{stiff}\b" + (r"(?=\s+\w)" if "'" in said else ""), lambda m: said[0].upper() + said[1:] if m[0][0].isupper() else said, line, flags=re.I)
     return line
 
 
@@ -376,6 +376,9 @@ def _open_with(premise, lines, rows):
     if len(lines) == len(BEATS) and lines[3].lower().startswith("instead"):
         # Keep "Instead" on line 4: fold the first two lines together.
         return [hook, lines[0].rstrip() + " " + lines[1], *lines[2:]], rows
+    if len(lines) == len(BEATS) and lines[2].lower().startswith("instead"):
+        # Everything is one line early, so the last two share the ending.
+        return [hook, *lines[:4], lines[4].rstrip() + " " + lines[5]], [rows[0], *rows[:5]]
     return lines, rows
 
 

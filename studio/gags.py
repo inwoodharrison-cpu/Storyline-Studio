@@ -159,11 +159,13 @@ def apply(shot, kind):
         p.location, p.rotation_euler.z, p.scale = at, turn, (scale,) * 3
         p["base_location"] = tuple(at)
         parts["extras"].append(p)
+        if name == "beanpole":
+            p.scale = (scale * .94, scale * .94, scale * 1.14)
         return p
 
     def others(count):
         """A few different people, copied to make a crowd."""
-        names = ["reviewer", "publisher", "scheduler", "analytics"]
+        names = ["grump", "showman", "dame", "beanpole"]
         rng.shuffle(names)
         originals = [person(n, (0, 0, 0)) for n in names[:min(count, 4)]]
         made = list(originals)
@@ -239,7 +241,7 @@ def apply(shot, kind):
         cams = [((.1, -4.8, .95), (0, -.2, .98), 42, 0), ((.5, -3.1, .25), (.05, -.5, .78), 30, 0), ((1.6, -4.0, 1.5), (0, -.3, .95), 42, 4)]
     elif kind == "help":
         k = min(.78 / w, .72 / h) * (1.35 if h > 1.3 * w and h > 1.2 else 1)
-        other = person(rng.choice(["reviewer", "publisher", "scheduler", "analytics", "storyboard"]), (.6, 0, 0), math.radians(-62))
+        other = person(rng.choice(["grump", "showman", "dame", "beanpole"]), (.6, 0, 0), math.radians(-62))
         host.location, host.rotation_euler.z = (-.6, 0, 0), math.radians(62)
         host["base_location"] = tuple(host.location)
         reach = max(.12, min(.3, w * k / 2 - .02))
