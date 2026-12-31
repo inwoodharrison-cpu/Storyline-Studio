@@ -31,6 +31,14 @@ def _generate(prompt, **options):
     return json.loads(_call("/api/generate", body)["response"])
 
 
+def rest():
+    """Give the graphics card's memory back before a video is filmed."""
+    try:
+        _call("/api/generate", {"model": model(), "keep_alive": 0}, timeout=30)
+    except Exception:
+        pass
+
+
 def rewrite(title, scenes, request):
     from studio.ideas import BRIEF, HUMAN
     prompt = (BRIEF + HUMAN + "You edit a storyboard for a short vertical comedy video. Apply the owner's change and keep everything else.\n"

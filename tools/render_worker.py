@@ -211,6 +211,8 @@ def main(once=False):
             run_edit(url, password)
             job = request(f"{url}/api/worker/job?providers={voices}", password)["job"]
             if job:
+                from studio.ollama_edit import rest
+                rest()
                 run_job(url, password, job)
             else:
                 try:
