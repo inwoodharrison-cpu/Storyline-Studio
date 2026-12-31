@@ -52,7 +52,7 @@ function App(){
  <div className="shell"><nav className={'sidenav '+(menu?'open':'')} aria-label="Pages">{NAV.map(([t,items])=><div key={t} className="nav-group">{t&&<span>{t}</span>}{items.map(Item)}</div>)}</nav>{menu&&<button className="backdrop" onClick={()=>setMenu(false)} aria-label="Close menu"/>}
  <main ref={main} className="main" key={page}>
  {!live&&page!=='factory'&&<p className="say">{stale?'The studio stopped answering. This is the last thing it said, and it reconnects by itself.':'Connecting to your studio…'}</p>}
- {page==='factory'&&<Factory crew={data} visit={asked} onDecide={decide}/>}
+ {page==='factory'&&<Factory crew={data} visit={asked} onDecide={decide} onGo={go}/>}
  {page==='workshop'&&<Videos onDecide={decide}/>}
  {page==='editor'&&<Scripts state={data} live={live} busy={busy} onSave={saveScript}/>}
  {page==='research'&&<Research state={data} live={live} busy={busy} onSave={saveLink}/>}

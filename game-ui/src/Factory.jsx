@@ -13,8 +13,10 @@ import {createFx,motionBlurPass} from './factoryFx.js';
 import{createBin}from'./binFx.js';
 import{createSigns}from'./floorSigns.js';
 import Editor from'./Editor.jsx';
-import{ArrowUp,ChartColumn,ChevronLeft,ChevronRight,Clapperboard,Factory as Plant,LayoutGrid,Maximize2,Mic,Minimize2,PanelsTopLeft,PenLine,Send,ShieldCheck,SlidersHorizontal,Sparkles,Telescope,ThumbsUp,X}from'lucide-react';
-import{createCrew}from'./crew.js';
+import{ArrowUp,Award,Film,LogOut,Pause,Play,Radar,VenetianMask,Volume2,VolumeX,ChartColumn,ChevronLeft,ChevronRight,Clapperboard,Factory as Plant,LayoutGrid,Maximize2,Mic,Minimize2,PanelsTopLeft,PenLine,Send,ShieldCheck,SlidersHorizontal,Sparkles,Telescope,ThumbsUp,X}from'lucide-react';
+import{createCrew,glow}from'./crew.js';
+import{scatter}from'./fuse.js';
+import{createTower,TOWER,STEP,DOOR,films}from'./tower.js';
 import{RISE,ROOMS,called,createStudio,createLift}from'./studioFloor.js';
 import{MeshoptDecoder}from'three/addons/libs/meshopt_decoder.module.js';
 import './studioJarvis.js';
@@ -266,34 +268,34 @@ const FLOW={
       gl_FragColor=vec4(vec3(.03,.045,.09)+vec3(.1,.55,.9)*line*.5+vec3(.9,.15,.55)*edge,1.);}`
 };
 
-function Scene({data,crew,focus,floor,wide,paused,selected,onPick,onReady}){
+function Scene({data,crew,focus,floor,wide,paused,selected,onPick,onReady,tower:want=null,reel,playing,loud,kit}){
   const host=useRef(null),live=useRef({});
-  live.current={data,crew,focus,floor,wide,paused,selected,onPick,onReady};
+  live.current={data,crew,focus,floor,wide,paused,selected,onPick,onReady,tower:want,reel,playing,loud,kit};
   useEffect(()=>{
     const el=host.current;let renderer;
-    try{renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'})}catch{el.textContent='3D is not available in this browser.';return}
-    const phoneSized=Math.min(screen.width,screen.height)<800;
-    renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;renderer.shadowMap.autoUpdate=false;
+    try{renderer=new THREE.WebGLRenderer({antialias:false,stencil:false,powerPreference:'high-performance'})}catch{el.textContent='3D is not available in this browser.';return}
+    const phoneSized=Math.min(screen.width,screen.height)<800;el.studio=()=>({scene,camera,renderer});
+    // Light and shade are baked into the building, so there is no live shadow pass; smoothing happens in the composer, not twice.
+    renderer.shadowMap.enabled=false;renderer.info.autoReset=false;
     renderer.toneMapping=THREE.NeutralToneMapping;renderer.toneMappingExposure=1;
     el.appendChild(renderer.domElement);
     const scene=new THREE.Scene(),ground=new THREE.Group(),up=new THREE.Group(),out=new THREE.Group();up.position.y=RISE;up.visible=out.visible=false;scene.background=new THREE.Color('#5a4a86');scene.fog=new THREE.Fog('#c58a96',40,90);
     // Dusk, painted once: warm at the horizon, deep blue overhead.
     {const c=document.createElement('canvas');c.width=4;c.height=256;const g=c.getContext('2d'),s=g.createLinearGradient(0,0,0,256);[[0,'#141c4a'],[.3,'#2f3478'],[.42,'#7a5a94'],[.5,'#e59a86'],[.56,'#f3b48e'],[1,'#8a6f86']].forEach(([a,b])=>s.addColorStop(a,b));g.fillStyle=s;g.fillRect(0,0,4,256);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;
-      const dome=new THREE.Mesh(new THREE.SphereGeometry(110,24,24),new THREE.MeshBasicMaterial({map:t,side:THREE.BackSide,fog:false,depthWrite:false,toneMapped:false}));dome.position.set(18,0,0);dome.renderOrder=-1;scene.add(dome);const land=new THREE.Mesh(new THREE.CircleGeometry(108,48),new THREE.MeshBasicMaterial({color:'#2c2838'}));land.rotation.x=-Math.PI/2;land.position.set(18,-.35,0);land.name='land';scene.add(land)}
+      const dome=new THREE.Mesh(new THREE.SphereGeometry(110,24,24),new THREE.MeshBasicMaterial({map:t,side:THREE.BackSide,fog:false,depthWrite:false,toneMapped:false}));dome.position.set(18,0,0);dome.renderOrder=-1;scene.add(dome);const land=new THREE.Mesh(new THREE.CircleGeometry(300,64),new THREE.MeshBasicMaterial({color:'#4a4668'}));land.rotation.x=-Math.PI/2;land.position.set(18,-.35,0);land.name='land';scene.add(land)}
     const pmrem=new THREE.PMREMGenerator(renderer);scene.environment=pmrem.fromScene(new RoomEnvironment(),.04).texture;scene.environmentIntensity=.55;scene.add(ground,up,out);
     const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const camera=new THREE.PerspectiveCamera(52,1,.2,260);
+    const camera=new THREE.PerspectiveCamera(52,1,.2,260);camera.layers.enable(1); // people, robots and phones live on layer 1, which the floor does not mirror
     scene.add(new THREE.HemisphereLight('#f4f9ff','#c99a70',1.25));
     const end=GAP*(STATIONS.length-1),pick=[],rings=[];
-    const sun=new THREE.DirectionalLight('#fff0d8',2.1);sun.position.set(-4,12,9);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.radius=4;
-    Object.assign(sun.shadow.camera,{left:-10,right:10,top:10,bottom:-10});scene.add(sun,sun.target);
+    const sun=new THREE.DirectionalLight('#fff0d8',2.1);sun.position.set(-4,12,9);scene.add(sun,sun.target);
     const accent=new THREE.PointLight('#ff3d9a',3,9,1.6),accent2=new THREE.PointLight('#37d6ff',3,9,1.6);scene.add(accent,accent2);
 
     // Wet-look floor: a planar mirror under the Blender floor, seen through it.
     const mirror=new Reflector(new THREE.PlaneGeometry(end+18,13.4),{textureWidth:phoneSized?384:768,textureHeight:phoneSized?384:768,color:'#9aa4b4'});
     mirror.rotation.x=-Math.PI/2;mirror.position.set(end/2,-.012,.3);scene.add(mirror);
     // The reflection is a second drawing of the room, so while the camera rests it is only refreshed now and then.
-    const reflect=mirror.onBeforeRender;let glances=0,moving=true;mirror.onBeforeRender=(...a)=>{if(moving||glances++%3===0)reflect.apply(mirror,a)};
+    const reflect=mirror.onBeforeRender;let glances=0,moving=true;mirror.onBeforeRender=(...a)=>{if(glances++%(moving?2:4)===0)reflect.apply(mirror,a)};mirror.camera.layers.set(0);
 
     const loader=new GLTFLoader();loader.setMeshoptDecoder(MeshoptDecoder);const floors=[],shared=new Map(),fetchModel=url=>new Promise((ok,no)=>loader.load(url,ok,undefined,no));
     // Every model uses the same paint pots: a material that already exists is reused, so nothing is uploaded twice.
@@ -308,13 +310,13 @@ function Scene({data,crew,focus,floor,wide,paused,selected,onPick,onReady}){
       w_gloss:new THREE.MeshStandardMaterial({vertexColors:true,roughness:.08,metalness:.55,envMapIntensity:1.5,color:new THREE.Color(1.6,1.6,1.6)}),
       w_fence:new THREE.MeshStandardMaterial({color:'#cfe6ff',roughness:.05,metalness:.1,transparent:true,opacity:.14,depthWrite:false,side:THREE.DoubleSide,envMapIntensity:1.6})};
     const clothe=(root,level)=>root.traverse(o=>{if(!o.isMesh)return;const n=o.material.name;o.castShadow=o.receiveShadow=false;o.matrixAutoUpdate=false;o.updateMatrix();
-      if(n==='w_floor'){const m=o.material=new THREE.MeshBasicMaterial({vertexColors:true,color:'#a9b6d2',transparent:true,opacity:.8});m.name='floor';floors[level]=m}else o.material=paints[n]||o.material});
-    const fresh=()=>{renderer.shadowMap.needsUpdate=true};let lift=null,studio=null,dead=false;
+      if(n==='w_floor'){const m=o.material=new THREE.MeshBasicMaterial({vertexColors:true,color:'#a9b6d2',transparent:true,opacity:.8});m.name='floor';floors[level]=m}else o.material=level===3&&n==='w_painted'?(paints.tower||(paints.tower=new THREE.MeshBasicMaterial({vertexColors:true,color:new THREE.Color(1.35,1.32,1.38)}))):paints[n]||o.material});
+    const fresh=()=>{};let lift=null,studio=null,dead=false;
     const main=fetchModel(new URL('./factory-world.glb',import.meta.url).href).then(gltf=>{if(dead)return;clothe(gltf.scene,0);ground.add(gltf.scene);fresh();el.classList.add('ready');live.current.onReady?.()});
     // Upstairs, the lift and the outside arrive quietly once you can already see the factory.
     main.then(async()=>{await new Promise(r=>setTimeout(r,250));const[l,u]=await Promise.all([fetchModel(new URL('./lift.glb',import.meta.url).href),fetchModel(new URL('./studio-floor.glb',import.meta.url).href)]);if(dead)return;
       dress(l.scene);lift=createLift(scene,l.scene);pick.push(...lift.picks);clothe(u.scene,1);up.add(u.scene);studio=createStudio(up,{gap:GAP});pick.push(...studio.picks);document.fonts?.ready.then(()=>studio.redraw());up.visible=true;await renderer.compileAsync(scene,camera).catch(()=>{});fresh();
-      const o=await fetchModel(new URL('./outside.glb',import.meta.url).href);if(dead)return;clothe(o.scene,2);out.add(o.scene)}).catch(()=>{});
+      const o=await fetchModel(new URL('./outside.glb',import.meta.url).href);if(dead)return;clothe(o.scene,2);out.add(o.scene);if(!phoneSized)setTimeout(()=>{if(!dead)tower.open(g=>clothe(g,3)).then(()=>{tower.group.visible=true;return renderer.compileAsync(scene,camera)}).catch(()=>{}).finally(()=>{tower.group.visible=!!inside})},2500)}).catch(()=>{});
 
     const beltMaterial=new THREE.ShaderMaterial({uniforms:THREE.UniformsUtils.clone(FLOW.uniforms),vertexShader:FLOW.vertexShader,fragmentShader:FLOW.fragmentShader});
     const belt=new THREE.Mesh(new THREE.PlaneGeometry(end+4.4,1.04),beltMaterial);belt.rotation.x=-Math.PI/2;belt.position.set(end/2,.975,.9);ground.add(belt);
@@ -324,7 +326,7 @@ function Scene({data,crew,focus,floor,wide,paused,selected,onPick,onReady}){
       vertexShader:'varying float h;varying vec3 n;varying vec3 v;void main(){h=uv.y;vec4 p=modelViewMatrix*vec4(position,1.);n=normalize(normalMatrix*normal);v=-p.xyz;gl_Position=projectionMatrix*p;}',
       fragmentShader:'varying float h;varying vec3 n;varying vec3 v;void main(){float f=pow(abs(dot(normalize(n),normalize(v))),2.);gl_FragColor=vec4(1.,.95,.85,f*h*h*.02);}'});
     const cone=new THREE.ConeGeometry(1.25,4.3,24,1,true);
-    for(let i=0;i<STATIONS.length;i++)for(const dx of[-1.3,1.3]){const m=new THREE.Mesh(cone,beam);m.position.set(i*GAP+dx,4.2,-1.4);ground.add(m);up.add(m.clone())}
+    {const shafts=scatter(cone,STATIONS.flatMap((_,i)=>[-1.3,1.3].map(dx=>[i*GAP+dx,4.2,-1.4])),beam);ground.add(shafts);up.add(shafts.clone())}
     const dust=new Float32Array(600*3);for(let i=0;i<600;i++)dust.set([Math.random()*(end+8)-4,Math.random()*5,Math.random()*7-4],i*3);
     const dustGeometry=new THREE.BufferGeometry();dustGeometry.setAttribute('position',new THREE.BufferAttribute(dust,3));
     const motes=new THREE.Points(dustGeometry,new THREE.PointsMaterial({color:'#ffffff',size:.016,transparent:true,opacity:.35,depthWrite:false}));ground.add(motes);
@@ -333,8 +335,14 @@ function Scene({data,crew,focus,floor,wide,paused,selected,onPick,onReady}){
       const ring=new THREE.Mesh(new THREE.RingGeometry(.55,.64,40),new THREE.MeshBasicMaterial({color}));ring.rotation.x=-Math.PI/2;ring.position.set(i*GAP-.45,.025,-1.75);ground.add(ring);rings[i]=ring;up.add(ring.clone());
       const zone=new THREE.Mesh(new THREE.BoxGeometry(2.4,2.4,1.4),new THREE.MeshBasicMaterial({visible:false}));zone.position.set(i*GAP,1.6,-1.7);zone.userData={type:'station',index:i};ground.add(zone);const above=zone.clone();above.userData={type:'station',index:i};up.add(above);pick.push(zone,above);
     });
-    const crew=createCrew(scene,{gap:GAP,keys:STATIONS.map(s=>s[2]),colors:STATIONS.map(s=>s[3])});
-    fetchModel(new URL('./studio-workers.glb',import.meta.url).href).then(gltf=>{if(!dead){crew.load(gltf);fresh()}}).catch(()=>{});
+    // The tower: a sign to tap from outside, and four rooms that only exist while you are in them.
+    const tower=createTower(scene,{loader:fetchModel}),door=new THREE.Mesh(new THREE.CylinderGeometry(3.6,5.6,27,12),new THREE.MeshBasicMaterial({visible:false}));door.position.set(DOOR.x,13.5,DOOR.z);door.userData={type:'tower',act:'enter'};scene.add(door);
+    const plate=document.createElement('canvas');plate.width=640;plate.height=200;const plateMap=new THREE.CanvasTexture(plate);plateMap.colorSpace=THREE.SRGBColorSpace;const letter=()=>{const g=plate.getContext('2d');g.clearRect(0,0,640,200);g.fillStyle='#160d47ee';g.beginPath();g.roundRect(4,4,632,150,40);g.fill();g.beginPath();g.moveTo(290,152);g.lineTo(350,152);g.lineTo(320,192);g.fill();g.fillStyle='#fff';g.textAlign='center';g.font="750 expanded 52px 'Mona Sans Variable', sans-serif";g.fillText('The Tower',320,74);g.fillStyle='#ffc24b';g.font="600 34px 'Mona Sans Variable', sans-serif";g.fillText('Go inside',320,122);plateMap.needsUpdate=true};letter();document.fonts?.ready.then(letter);
+    const plaque=new THREE.Sprite(new THREE.SpriteMaterial({map:plateMap,transparent:true,depthTest:false,opacity:0,toneMapped:false}));plaque.position.set(DOOR.x+1.5,16.5,DOOR.z+6);plaque.scale.set(9.6,3,1);plaque.renderOrder=9;plaque.userData={type:'tower',act:'enter'};scene.add(plaque);
+    const veil=document.createElement('div');veil.className='tower-veil';el.appendChild(veil);
+    const colors=STATIONS.map(s=>s[3]),crew=createCrew(scene,{gap:GAP,keys:STATIONS.map(s=>s[2]),colors,level:RISE}),robots=createCrew(scene,{gap:GAP,keys:STATIONS.map((_,i)=>'bot'+i),colors});
+    // The robots stand on the agents' skeleton, so one set of moves drives everybody.
+    Promise.all([new URL('./studio-workers.glb',import.meta.url),new URL('./studio-robots.glb',import.meta.url)].map(u=>fetchModel(u.href))).then(([people,machines])=>{if(dead)return;robots.load(machines,people.animations);crew.load(people);tower.hire(machines,people.animations,glow);fresh()}).catch(()=>{});
 
     const screenGroup=new THREE.Group();screenGroup.position.set(5*GAP+1.55,0,-2.6);screenGroup.rotation.y=-.18;ground.add(screenGroup);
     screenGroup.add(new THREE.Mesh(new THREE.BoxGeometry(1.9,3.3,.14),new THREE.MeshStandardMaterial({color:'#05060c',metalness:.6,roughness:.3})));
@@ -359,16 +367,18 @@ function Scene({data,crew,focus,floor,wide,paused,selected,onPick,onReady}){
       const front=new THREE.Mesh(face,new THREE.MeshBasicMaterial({map:texture,transparent:true,toneMapped:false,color:'#e4e4e4'}));front.position.z=.052;front.userData={type:'episode',id};
       const halo=new THREE.Mesh(haloShape,new THREE.MeshBasicMaterial({map:haloMap,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,opacity:0,toneMapped:false}));halo.position.z=-.07;halo.visible=false;
       g.add(halo,shell,front);g.rotation.x=-.12;ground.add(g);pick.push(shell,front);
-      return{g,c,texture,shell,front,halo,id,glow:0,pop:0,x:null,drawn:'',src:'',photo:null};
+      g.traverse(o=>o.layers.set(1));return{g,c,texture,shell,front,halo,id,glow:0,pop:0,x:null,drawn:'',src:'',photo:null};
     };
     const drop=(id,p)=>{signs.marker(p,'');for(const m of[p.shell,p.front]){pick.splice(pick.indexOf(m),1);m.material.dispose()}p.halo.material.dispose();p.film?.pause();p.film?.removeAttribute('src');p.texture.dispose();ground.remove(p.g);if(phones.get(id)===p)phones.delete(id)};
-    let desks={},stops=new Map(),bankSize=null;const order=STATIONS.map(s=>s[2]);
+    let desks={},stops=new Map(),bankSize=null,tally={counts:STATIONS.map(()=>0),next:'',filming:false,busy:STATIONS.map(()=>false),films:[]};const order=STATIONS.map(s=>s[2]);
     // Real work changing hands: an idea banked, a video moving on, one agent finishing and the next one starting.
-    const watch=d=>{const n=d.bank?.length||0;if(bankSize!=null&&n>bankSize)crew.pass(0,1);bankSize=n;
-      for(const e of d.episodes){const i=STATIONS.findIndex(s=>s[0]===e.station),was=stops.get(e.id);if(was!=null&&i>was)crew.pass(was,Math.min(i,was+1));if(i>=0)stops.set(e.id,i)}
-      const now=Object.entries(d.desk||{}).sort((a,b)=>a[1].seconds-b[1].seconds)[0]?.[0];if(now&&desks.now&&desks.now!==now)crew.pass(order.indexOf(desks.now),order.indexOf(now));if(now)desks.now=now};
+    const pass=(a,b)=>{crew.pass(a,b);robots.pass(a,b)};
+    const watch=d=>{const n=d.bank?.length||0;if(bankSize!=null&&n>bankSize)pass(0,1);bankSize=n;
+      for(const e of d.episodes){const i=STATIONS.findIndex(s=>s[0]===e.station),was=stops.get(e.id);if(was!=null&&i>was)pass(was,Math.min(i,was+1));if(i>=0)stops.set(e.id,i)}
+      const now=Object.entries(d.desk||{}).sort((a,b)=>a[1].seconds-b[1].seconds)[0]?.[0];if(now&&desks.now&&desks.now!==now)pass(order.indexOf(desks.now),order.indexOf(now));if(now)desks.now=now};
     const rebuild=()=>{
       const d=live.current.data;if(!d||d===signature)return;signature=d;watch(d);
+      const mine=STATIONS.map(s=>d.episodes.filter(e=>e.station===s[0]&&e.approval!=='rejected'));tally={counts:mine.map(l=>l.length),next:nextPost(d),filming:d.episodes.some(e=>e.render_job?.status==='running'),busy:STATIONS.map((s,i)=>!!d.desk?.[s[2]]||mine[i].some(e=>s[0]!=='render'||e.render_job?.status==='running')),films:films(d)};
       const count={},seen=new Set(),need=new Map(moves(d).map(m=>[m.id,m.tag]).reverse());
       // An idea you bin is thrown away in front of the crew.
       d.episodes.forEach(e=>{if(e.approval!=='rejected'||binned.has(e.id))return;binned.add(e.id);const p=phones.get(e.id);
@@ -397,56 +407,95 @@ function Scene({data,crew,focus,floor,wide,paused,selected,onPick,onReady}){
     // What it learns is kept, so the next visit starts at the right setting.
     let level=0,frames=0,spent=0,calmFor=0,ceiling=Infinity;const native=()=>el.clientWidth*el.clientHeight*Math.min(devicePixelRatio,phoneSized?2:1.5)**2,slot='storyline-sharpness-'+screen.width+'x'+screen.height;
     let budget=phoneSized?1.5e6:2.6e6;try{const kept=JSON.parse(localStorage.getItem(slot));if(kept?.budget>5e5){budget=kept.budget;level=kept.level||0}}catch{}
-    const size=()=>{const w=el.clientWidth,h=el.clientHeight;if(!w||!h)return;renderer.setPixelRatio(Math.min(devicePixelRatio,phoneSized?2:1.5,Math.sqrt(budget/Math.max(1,w*h))));renderer.setSize(w,h);composer.setPixelRatio(renderer.getPixelRatio());composer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();renderer.shadowMap.needsUpdate=true};
+    const size=()=>{const w=el.clientWidth,h=el.clientHeight;if(!w||!h)return;renderer.setPixelRatio(Math.min(devicePixelRatio,phoneSized?2:1.5,Math.sqrt(budget/Math.max(1,w*h))));renderer.setSize(w,h);composer.setPixelRatio(renderer.getPixelRatio());composer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix()};
     const keep=()=>{try{localStorage.setItem(slot,JSON.stringify({budget,level}))}catch{}};
     const pace=ms=>{
-      if(document.hidden||ms>1500||travel<1){frames=0;spent=0;return} // a hidden tab or the ride upstairs is not a slow PC
+      if(document.hidden||ms>1500||travel<1||trip){frames=0;spent=0;return} // a hidden tab or the ride upstairs is not a slow PC
       frames++;if(frames<=5)return;spent+=ms;if(spent<1600)return;const mean=spent/(frames-5);frames=0;spent=0;
       if(mean>21.5){calmFor=0;ceiling=Math.min(ceiling,Math.min(budget,native())*.92);if(budget>1.2e6)budget=Math.max(1.1e6,Math.min(budget,native())*.78);else if(level<3)level++;else return;size();keep()}
       else if(mean<17.6&&budget<Math.min(native(),ceiling)&&++calmFor>=2){calmFor=0;budget=Math.min(budget*1.22,native(),ceiling);size();keep()}
     };
-    let travel=1,from=0,height=0;const observer=new ResizeObserver(size);observer.observe(el);size();
-    const ray=new THREE.Raycaster(),point=new THREE.Vector2();let down=null;
-    const here=o=>(o.getWorldPosition(probe).y>RISE-1?1:0)===live.current.floor,probe=new THREE.Vector3(),under=e=>{const r=renderer.domElement.getBoundingClientRect();point.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(point,camera);return ray.intersectObjects(pick,false).find(h=>live.current.wide||here(h.object))};
-    let hover=null,mouse=null,shine=0;const hold=h=>{const id=h?.object.userData;hover=id||null;renderer.domElement.style.cursor=id?'pointer':''};
-    const press=e=>{down={x:e.clientX,y:e.clientY};if(e.pointerType!=='mouse')hold(under(e))};
-    const drift=e=>{if(e.pointerType==='mouse')mouse=e},leave=()=>{mouse=null;hold(null)};
-    const release=e=>{
+    let inside=0,shut=false,trip=null,roomAt=live.current.tower||0,lift2=null,travel=1,from=0,height=0;const observer=new ResizeObserver(size);observer.observe(el);size();
+    const ray=new THREE.Raycaster(),point=new THREE.Vector2();ray.layers.enableAll();let down=null;
+    const here=o=>(o.getWorldPosition(probe).y>RISE-1?1:0)===live.current.floor,probe=new THREE.Vector3(),under=e=>{const r=renderer.domElement.getBoundingClientRect();point.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(point,camera);if(inside)return ray.intersectObjects(tower.picks,false).find(h=>h.object.visible&&h.object.parent.visible);if(live.current.wide){const hit=ray.intersectObjects([door,plaque],false)[0],near=ray.intersectObjects(pick,false)[0];return hit&&(!near||hit.distance<near.distance)?hit:near}return ray.intersectObjects(pick,false).find(h=>here(h.object))};
+    let hover=null,mouse=null,shine=0;const hold=h=>{const id=h?.object.userData;hover=id||null;renderer.domElement.style.cursor=id?'pointer':live.current.wide||inside?'grab':''};
+    // Outside you can take hold of the whole campus: drag to spin and tilt, scroll or pinch to come closer. It carries on a little when you let go.
+const held=()=>live.current.wide||live.current.tower!=null;
+    const spin={turn:0,tilt:0,zoom:1,dt:0,dl:0,goal:1,touches:new Map(),gap:0};
+    const wheel=e=>{if(!held())return;e.preventDefault();spin.goal=THREE.MathUtils.clamp(spin.goal*Math.exp((e.deltaMode?e.deltaY*18:e.deltaY)*.0011),.42,1.35)};
+    const nudge=e=>{if(!held())return;spin.dt+=e.detail.x||0;spin.dl+=e.detail.y||0;if(e.detail.zoom)spin.goal=THREE.MathUtils.clamp(spin.goal*e.detail.zoom,.42,1.35)};
+    const pull=e=>{const was=spin.touches.get(e.pointerId);if(!was||!held())return;const dx=e.clientX-was.x,dy=e.clientY-was.y;was.x=e.clientX;was.y=e.clientY;
+      if(spin.touches.size>1){const[a,b]=[...spin.touches.values()],gap=Math.hypot(a.x-b.x,a.y-b.y);if(spin.gap)spin.goal=THREE.MathUtils.clamp(spin.goal*spin.gap/Math.max(20,gap),.42,1.35);spin.gap=gap;down=null;return}
+      const k=4.2/Math.max(420,el.clientWidth);spin.turn-=dx*k;spin.tilt+=dy*k*.6;spin.dt=spin.dt*.6-dx*k*22;spin.dl=spin.dl*.6+dy*k*13;if(down&&Math.hypot(e.clientX-down.x,e.clientY-down.y)>6){down=null;hold(null);renderer.domElement.style.cursor='grabbing'}};
+    const letGo=e=>{spin.touches.delete(e.pointerId);spin.gap=0;if(!spin.touches.size&&held())renderer.domElement.style.cursor='grab'};
+    const press=e=>{if(held()){spin.touches.set(e.pointerId,{x:e.clientX,y:e.clientY});spin.dt=spin.dl=0;try{renderer.domElement.setPointerCapture(e.pointerId)}catch{}}
+      down={x:e.clientX,y:e.clientY};if(e.pointerType!=='mouse')hold(under(e))};
+    const drift=e=>{pull(e);if(e.pointerType==='mouse')mouse=spin.touches.size&&held()?null:e},leave=()=>{mouse=null;hold(null)};
+    const release=e=>{letGo(e);
       if(!down)return;const dx=e.clientX-down.x,dy=e.clientY-down.y;down=null;
       const touch=e.pointerType!=='mouse';if(touch)setTimeout(()=>hold(null),260);
-      if(Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy)){live.current.onPick({type:'move',by:dx<0?1:-1});return}
-      if(Math.abs(dy)>60&&Math.abs(dy)>Math.abs(dx)*1.4){live.current.onPick({type:'floor',to:dy<0?0:1,soft:true});return}
+      if(held()){if(Math.hypot(dx,dy)>8)return}else if(Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy)){live.current.onPick({type:'move',by:dx<0?1:-1});return}
+      if(!held()&&Math.abs(dy)>60&&Math.abs(dy)>Math.abs(dx)*1.4){live.current.onPick({type:'floor',to:dy<0?0:1,soft:true});return}
       if(Math.hypot(dx,dy)>8)return;
       const hit=under(e)?.object.userData;if(!hit)return;
       const card=hit.type==='episode'&&phones.get(hit.id);if(card&&!still){card.pop=1;setTimeout(()=>live.current.onPick(hit),190)}else live.current.onPick(hit);
     };
-    renderer.domElement.addEventListener('pointerdown',press);renderer.domElement.addEventListener('pointerup',release);renderer.domElement.addEventListener('pointermove',drift);renderer.domElement.addEventListener('pointerleave',leave);
-    const at=new THREE.Vector3(live.current.focus*GAP,1.4,-.4),mix=THREE.MathUtils.lerp,mid=end/2;let goal=live.current.floor;height=goal*RISE;crew.lift(height);let far=0,raf,t=0,beat=0,last=performance.now(),gapMs=16,rides=goal;
-    let seenAt=last,skip=false,chatter=null;const frame=now=>{
+    renderer.domElement.addEventListener('pointerdown',press);renderer.domElement.addEventListener('pointerup',release);renderer.domElement.addEventListener('pointermove',drift);renderer.domElement.addEventListener('pointerleave',leave);renderer.domElement.addEventListener('pointercancel',letGo);renderer.domElement.addEventListener('wheel',wheel,{passive:false});addEventListener('storyline-spin',nudge);
+    const at=new THREE.Vector3(live.current.focus*GAP,1.4,-.4),mix=THREE.MathUtils.lerp,mid=end/2;let goal=live.current.floor;height=goal*RISE;let far=0,raf,t=0,beat=0,last=performance.now(),gapMs=16,rides=goal;
+    // A critically damped spring: starts gently, never overshoots, and lands the same at any frame rate.
+    const slide={v:0},pull2={v:0},glide=(a,b,s,time,dt)=>{const w=2/time,x=w*dt,e=1/(1+x+.48*x*x+.235*x*x*x),c=a-b,m=(s.v+w*c)*dt;s.v=(s.v-w*m)*e;return b+(c+m)*e};
+    let pulse=1/60;const lastSeen={p:new THREE.Vector3(),q:new THREE.Quaternion()};let seenAt=last,skip=false,chatter=null;const frame=now=>{
       raf=requestAnimationFrame(frame);if(live.current.paused){last=now;return}
       // Very fast monitors ask for more frames than anyone can see here; every second one keeps it even and halves the work.
-      gapMs+=(Math.min(40,now-seenAt)-gapMs)*.05;seenAt=now;if(gapMs<9.5&&(skip=!skip))return;pace(now-last);const dt=Math.min(.05,(now-last)/1000);last=now;if(!still)t+=dt;rebuild();
+      gapMs+=(Math.min(40,now-seenAt)-gapMs)*.05;seenAt=now;if(gapMs<9.5&&(skip=!skip))return;pace(now-last);pulse+=(Math.min(.05,(now-last)/1000)-pulse)*.25;const dt=Math.min(.05,(now-last)/1000)>.034?Math.min(.05,(now-last)/1000):pulse;last=now;renderer.info.reset();if(!still)t+=dt;rebuild();
       const narrow=camera.aspect<1,x=live.current.focus*GAP,k=1-Math.exp(-dt*4);
-      const before=at.x;at.x+=(x-at.x)*k;blur.uniforms.smear.value=still?0:THREE.MathUtils.clamp((at.x-before)/Math.max(dt,.001)*.0022,-.035,.035);blur.enabled=Math.abs(blur.uniforms.smear.value)>.0015;far+=((live.current.wide?1:0)-far)*k;
+      const before=at.x;at.x=still?x:glide(at.x,x,slide,.24,dt);blur.uniforms.smear.value=still?0:THREE.MathUtils.clamp((at.x-before)/Math.max(dt,.001)*.0022,-.035,.035);blur.enabled=Math.abs(blur.uniforms.smear.value)>.0015;far=still?(live.current.wide?1:0):THREE.MathUtils.clamp(glide(far,live.current.wide?1:0,pull2,.42,dt),0,1);
       // Going up or down is one crane shot: pull back until the whole building shows, rise, then glide into the room.
       const want=live.current.floor;if(want!==goal){goal=want;from=height;travel=still?1:0}
       if(travel<1)travel=Math.min(1,travel+dt/2.5);const go=travel*travel*travel*(travel*(travel*6-15)+10),sweepOut=Math.sin(Math.PI*Math.min(1,travel*1.06))**1.5*(travel<1?1:0);height=mix(from,goal*RISE,go);
       const crane=sweepOut*(1-far),side=goal>from/RISE?1:-1;
-      camera.position.set(mix(at.x+(narrow?1.1:2.2),narrow?mid-62:mid-44,far)-crane*3.4*side,mix(narrow?4.0:3.6,narrow?34:19,far)+mix(height,RISE*.6,far)+crane*1.6,mix(narrow?8.6:6.4,narrow?92:52,far)+crane*(narrow?15:11));
-      camera.lookAt(mix(at.x,narrow?mid-3:mid-5,far),mix(mix(narrow?1.95:1.4,.8,far)+height,narrow?12:10,far),-.6);camera.rotateZ(crane*.035*side);
-      const open=far>.02||travel<1;ground.visible=open||goal===0;up.visible=!!studio&&(open||goal===1);out.visible=true;
+      // The outside camera sits on a ball round the campus: where you have turned it, how high, how close.
+      if(held()){if(!spin.touches.size){spin.turn+=spin.dt*dt;spin.tilt+=spin.dl*dt;const slow=Math.exp(-dt*3.2);spin.dt*=slow;spin.dl*=slow}spin.zoom+=(spin.goal-spin.zoom)*(1-Math.exp(-dt*7))}
+      else if(far<.01&&live.current.tower==null&&!inside){spin.turn=spin.tilt=spin.dt=spin.dl=0;spin.zoom=spin.goal=1}
+      const core=narrow?mid-9:mid-12,cy=narrow?18:10,ox=narrow?-59:-39,oy=(narrow?34:19)+RISE*.6-cy,oz=(narrow?92:52)+.6,R=Math.hypot(ox,oy,oz)*(narrow?1.06:1.08),low=Math.asin(oy/Math.hypot(ox,oy,oz));
+      if(live.current.wide)spin.tilt=THREE.MathUtils.clamp(spin.tilt,-low-.02,1.12-low);const lon=Math.atan2(ox,oz)+spin.turn,behind=Math.max(0,-Math.cos(lon)),lat=Math.max(low+spin.tilt,.5*behind),Z=R*Math.max(spin.zoom,.46+.24*behind);
+      camera.position.set(mix(at.x+(narrow?1.1:2.2),core+Math.sin(lon)*Math.cos(lat)*Z,far)-crane*3.4*side,mix((narrow?4.0:3.6)+height,cy+Math.sin(lat)*Z,far)+crane*1.6,mix(narrow?8.6:6.4,-.6+Math.cos(lon)*Math.cos(lat)*Z,far)+crane*(narrow?15:11));
+      camera.lookAt(mix(at.x,core,far),mix((narrow?1.95:1.4)+height,cy,far),-.6);camera.rotateZ(crane*.035*side);
+      // Into the tower and out again: fly to its wall, pass through a flash of its light, and settle in the room.
+      const wantRoom=live.current.tower;
+      if(!trip&&(wantRoom!=null)!==!!inside){trip={k:0,into:wantRoom!=null,p:camera.position.clone().copy(lastSeen.p),q:lastSeen.q.clone()};if(trip.into){roomAt=wantRoom;lift2=null;tower.open(g=>clothe(g,3)).catch(()=>{trip=null;live.current.onPick({type:'tower',act:'leave'})})}spin.dt=spin.dl=0}
+      if(trip){const step=still?1:dt/2.7;trip.k=trip.into&&!tower.ready?Math.min(.5,trip.k+step):Math.min(1,trip.k+step);if(trip.k>.5&&inside!==(trip.into?1:0)){inside=trip.into?1:0;spin.turn=spin.tilt=0;spin.zoom=spin.goal=1;fresh()}}
+      if(inside&&wantRoom!=null&&(lift2?lift2.to:roomAt)!==wantRoom)lift2={from:roomAt,to:wantRoom,k:0};
+      if(lift2){lift2.k=Math.min(1,lift2.k+(still?1:dt/(1.1+.35*Math.abs(lift2.to-lift2.from))));const e=lift2.k**3*(lift2.k*(lift2.k*6-15)+10);roomAt=mix(lift2.from,lift2.to,e);if(lift2.k>=1){roomAt=lift2.to;lift2=null}}
+      const flash=trip?Math.max(0,1-Math.abs(trip.k-.5)/.17):0;if(flash!==veil.shade){veil.shade=flash;veil.style.opacity=(flash*flash*(3-2*flash)).toFixed(3);veil.style.setProperty('--c',TOWER[Math.round(roomAt)].color)}
+      if(inside){
+        spin.turn=THREE.MathUtils.clamp(spin.turn,-.8,.8);spin.tilt=THREE.MathUtils.clamp(spin.tilt,-.16,.3);spin.goal=THREE.MathUtils.clamp(spin.goal,.52,1.06);
+        const near=trip?trip.into?1-(1-Math.max(0,trip.k-.5)*2)**3:1-(trip.k*2)**3:1,D=(narrow?14.2:12.6)*spin.zoom+(1-near)*7,A=.14+spin.turn+Math.sin(t*.13)*.012,E=.05+spin.tilt+Math.sin(t*.17)*.006,y=tower.group.position.y+roomAt*STEP;
+        camera.position.set(tower.group.position.x+Math.sin(A)*Math.cos(E)*D,y+2.35+Math.sin(E)*D,-2.4+Math.cos(A)*Math.cos(E)*D);camera.lookAt(tower.group.position.x,y+(narrow?2.6:2.35),-2.4);
+        ground.visible=up.visible=out.visible=mirror.visible=plaque.visible=door.visible=false;tower.group.visible=true;scene.fog.near=50;scene.fog.far=150;shut=true;
+        crew.update({here:false});robots.update({here:false});const list=tally.films;tower.film(list.length?list[((live.current.reel||0)%list.length+list.length)%list.length]:null);
+        tower.update({t,dt:still?0:dt,room:roomAt,data:live.current.data,crew:live.current.crew,kit:live.current.kit,playing:live.current.playing!==false&&!trip,loud:live.current.loud,stations:STATIONS});
+        if(mouse&&beat%5===0)hold(under(mouse));lastSeen.p.copy(camera.position);lastSeen.q.copy(camera.quaternion);
+        if(trip&&trip.k>=1)trip=null;beat++;el.dataset.quality=level;el.dataset.room=roomAt.toFixed(2);blur.enabled=false;bloom.enabled=level<2;composer.render();el.dataset.calls=renderer.info.render.calls;return}
+      if(shut){shut=false;tower.group.visible=false;door.visible=true;tower.video.pause();fresh()}
+      if(trip){const wall=new THREE.Vector3(DOOR.x+1.2,3.2+roomAt*5.6,DOOR.z+9.5),gaze=new THREE.Matrix4().lookAt(wall,new THREE.Vector3(DOOR.x,3.2+roomAt*5.6,DOOR.z),camera.up),there=new THREE.Quaternion().setFromRotationMatrix(gaze),a=trip.into?trip.p:wall,b=trip.into?wall:camera.position.clone(),qa=trip.into?trip.q:there,qb=trip.into?there:camera.quaternion.clone();
+        const raw=trip.into?trip.k*2:trip.k*2-1,e=trip.into?raw*raw*(1.6-.6*raw):1-(1-raw)**3,bow=new THREE.Vector3((a.x+b.x)/2,Math.max(a.y,b.y)+Math.min(9,a.distanceTo(b)*.12),Math.max(a.z,b.z)+a.distanceTo(b)*.22);
+        camera.position.set(0,0,0).addScaledVector(a,(1-e)**2).addScaledVector(bow,2*e*(1-e)).addScaledVector(b,e*e);camera.quaternion.slerpQuaternions(qa,qb,trip.into?Math.min(1,e*1.5):e);if(trip.k>=1&&!trip.into)trip=null}
+      lastSeen.p.copy(camera.position);lastSeen.q.copy(camera.quaternion);plaque.material.opacity+=((far>.6&&!trip?1:0)-plaque.material.opacity)*Math.min(1,dt*5);plaque.visible=plaque.material.opacity>.02;
+      const open=far>.004||travel<1||!!trip;ground.visible=open||goal===0;up.visible=!!studio&&(open||goal===1);out.visible=true;
       scene.fog.near=mix(40,90,Math.max(far,crane));scene.fog.far=mix(100,230,Math.max(far,crane));moving=open||Math.abs(at.x-before)>.002;
-      if((goal?1:0)!==rides&&travel>.5){rides=goal?1:0;crew.lift(rides*RISE);fresh()}
+      if(goal!==rides&&travel>.5){rides=goal;fresh()}
       lift?.update(height);if(studio&&live.current.data)studio.update(live.current.data,live.current.crew);
-      if(mouse&&(beat%3===0)){hold(under(mouse));if(mouse)mouse=mouse}
-      if(live.current.data)signs.update(live.current.data,STATIONS.map(s=>live.current.data.episodes.filter(e=>e.station===s[0]&&e.approval!=='rejected').length),nextPost(live.current.data));
+      if(mouse&&beat%5===0)hold(under(mouse));
+      if(live.current.data)signs.update(live.current.data,tally.counts,tally.next);
       sun.position.set(at.x-4,12+height,9);sun.target.position.set(at.x,height,0);accent.position.set(at.x-2.6,2.6+height,1.6);accent2.position.set(at.x+2.8,2.4+height,-2.6);
-      const d=live.current.data,filming=d?.episodes.some(e=>e.render_job?.status==='running');
+      const filming=tally.filming;
       beltMaterial.uniforms.time.value=t;beltMaterial.uniforms.speed.value=filming?1:.35;
       const reach=open?99:camera.aspect*7+4;
-      const active=STATIONS.map(s=>!!d?.desk?.[s[2]]||!!d?.episodes.some(e=>e.station===s[0]&&e.approval!=='rejected'&&(s[0]!=='render'||e.render_job?.status==='running')));
+      const active=tally.busy;
       if(!chatter||now-chatter.at>2000)chatter={at:now,list:topics(live.current.data)};
-      crew.update({t,dt:still?0:dt,busy:active,glad:bin.glad,sad:bin.sad,x:at.x,reach,topics:travel<1?[]:chatter.list,far:far>.5});
+      const act={t,dt:still?0:dt,busy:active,glad:bin.glad,sad:bin.sad,x:at.x,reach,far:far>.5};
+      crew.update({...act,topics:travel<1?[]:chatter.list,here:open||goal===1});robots.update({...act,here:open||goal===0});
       rings.forEach((r,i)=>{const on=hover?.type==='station'&&hover.index===i;const s=r.scale.x+((on?1.35:1)-r.scale.x)*Math.min(1,dt*10);r.scale.setScalar(s);});
       for(const p of phones.values()){if(p.mark){p.mark.gem.rotation.y=t*1.6;p.mark.gem.position.y=1.2+Math.sin(t*2.6)*.05}p.x+=(p.target-p.x)*(1-Math.exp(-dt*1.6));p.g.visible=Math.abs(p.x-at.x)<reach;if(!p.g.visible){p.film&&!p.film.paused&&p.film.pause();continue}
         // Point at a card and it lifts, turns to you and lights up; press it and it pops.
@@ -461,13 +510,12 @@ function Scene({data,crew,focus,floor,wide,paused,selected,onPick,onReady}){
       fx.update({t,dt:still?0:dt,focusX:at.x,filming:!!filming&&!still,phones:[...phones.values()],busy:active,reach});
       mirror.visible=level<1&&!(far>.02||crane>.05);mirror.position.y=height-.012;
       floors.forEach(f=>{if(f&&f.transparent!==mirror.visible){f.transparent=mirror.visible;f.opacity=mirror.visible?.8:1;f.needsUpdate=true}});
-      // Shadows are refreshed a few times a second; things that cast them barely move.
-      beat++;if(beat<60||(level<3&&beat%(level<2?3:8)===0))renderer.shadowMap.needsUpdate=true;
+      beat++;
       el.dataset.quality=level;el.dataset.pixels=Math.round(renderer.domElement.width*renderer.domElement.height/1e4)/100;el.dataset.floor=goal;el.dataset.travel=travel.toFixed(2);
-      if(level<2)composer.render();else renderer.render(scene,camera);
+      bloom.enabled=level<2;composer.render();el.dataset.calls=renderer.info.render.calls;
     };
     raf=requestAnimationFrame(frame);
-    return()=>{dead=true;cancelAnimationFrame(raf);crew.dispose();studio?.dispose();haloMap.dispose();haloShape.dispose();observer.disconnect();video.pause();video.removeAttribute('src');composer.dispose();bin.dispose();fx.dispose();signs.dispose();mirror.dispose();pmrem.dispose();renderer.dispose();renderer.domElement.remove()};
+    return()=>{dead=true;cancelAnimationFrame(raf);removeEventListener('storyline-spin',nudge);crew.dispose();robots.dispose();tower.dispose();plateMap.dispose();veil.remove();studio?.dispose();haloMap.dispose();haloShape.dispose();observer.disconnect();video.pause();video.removeAttribute('src');composer.dispose();bin.dispose();fx.dispose();signs.dispose();mirror.dispose();pmrem.dispose();renderer.dispose();renderer.domElement.remove()};
   },[]);
   return <div className="factory-canvas" ref={host}/>;
 }
@@ -476,10 +524,13 @@ function Scene({data,crew,focus,floor,wide,paused,selected,onPick,onReady}){
 const asks=(data,id)=>{const e=data?.episodes.find(x=>x.id===id);if(e)return e.scenes?.length?['Make it funnier','Make it shorter','Rewrite the last line']:[];
   const w=data?.episodes.find(x=>x.video&&!x.approval)||data?.episodes.find(x=>x.scenes?.length&&x.approval!=='rejected');return['What’s happening?',...(w?['Make video '+w.id+' funnier','Make video '+w.id+' shorter']:[])]};
 
-function JarvisBar({episodeId,onDone,data}){
-  const [text,setText]=useState(''),[reply,setReply]=useState(''),[busy,setBusy]=useState(false),[near,setNear]=useState(false),[shown,setShown]=useState(false),context=useRef({}),field=useRef(null),root=useRef(null);
-  context.current={episodeId,onDone};
+// Places you can simply ask to be taken to.
+const PLACES=[[/\b(cinema|screening room|films?|big screen)\b/i,1,'the screening room'],[/\b(gallery|cast)\b/i,2,'the cast gallery'],[/\b(sky ?deck|deck|top floor)\b/i,3,'the sky deck'],[/\b(tower|welcome hall|lobby|trophies|trophy)\b/i,0,'the tower']];
+function JarvisBar({episodeId,onDone,data,onPlace}){
+  const [text,setText]=useState(''),[reply,setReply]=useState(''),[busy,setBusy]=useState(false),[near,setNear]=useState(false),[shown,setShown]=useState(false),context=useRef({}),place_=useRef(onPlace),field=useRef(null),root=useRef(null);
+  context.current={episodeId,onDone};place_.current=onPlace;
   const send=async words=>{
+    const place=/^(go|take|show|open|visit|bring|let'?s)\b/i.test(words.trim())&&words.length<60&&PLACES.find(p=>p[0].test(words));if(place){place_.current(place[1]);const say='On our way to '+place[2]+'.';setReply(say);return say}
     setBusy(true);setReply('');
     try{const r=await fetch('/api/jarvis/command',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:words,episode_id:context.current.episodeId})});
       const j=await r.json();const say=j.say||j.error||'Something went wrong.';setReply(say);context.current.onDone(j.episode_id);return say;
@@ -513,23 +564,38 @@ function JarvisBar({episodeId,onDone,data}){
   </div>;
 }
 
-export default function Factory({onDecide,crew,visit:asked}){
+const ROOMS_IN=[Award,Film,VenetianMask,Radar];
+/** One character or set from the gallery, with your yes or no. */
+function KitItem({id,items,onChange}){
+  const [busy,setBusy]=useState(false),i=items?.find(x=>x.id===id);if(!i)return <section className="panel"><p>That one has gone.</p></section>;
+  const decide=async status=>{setBusy(true);await send('/api/kit/'+id,{status}).catch(()=>{});await onChange();setBusy(false)};
+  return <section className="panel kit-one"><h2>{i.name}</h2>{i.has_preview&&<img src={'/api/kit/'+id+'/preview.png'} alt=""/>}<p className="muted">{i.status==='approved'?'You approved this. The agents can use it in any video.':'The agents cannot use this until you approve it.'}</p>
+    <div className="ep-act">{i.status!=='approved'&&<button className="btn primary" disabled={busy} onClick={()=>decide('approved')}>Approve</button>}<button className="btn outline" disabled={busy} onClick={()=>decide('rejected')}>Remove</button></div></section>;
+}
+export default function Factory({onDecide,crew,visit:asked,onGo}){
+  const [tower,setTower]=useState(null),[reel,setReel]=useState(0),[playing,setPlaying]=useState(true),[loud,setLoud]=useState(false),[kit,setKit]=useState(null);
+  const loadKit=()=>fetch('/api/kit',{credentials:'same-origin'}).then(r=>r.json()).then(j=>setKit(j.items)).catch(()=>{});
+  useEffect(()=>{if(tower!==2)return;loadKit();const t=setInterval(loadKit,8000);return()=>clearInterval(t)},[tower]);
+  const enter=n=>{setOpen(null);setList(false);setMore(false);setMode('floor');setTower(Math.max(0,Math.min(3,n)))};
   const [data,setData]=useState(null),[error,setError]=useState(''),[focus,setFocus]=useState(0),[open,setOpen]=useState(null),[editor,setEditor]=useState(null),[mode,setMode]=useState('floor'),[wide,setWide]=useState(false),[list,setList]=useState(false),[more,setMore]=useState(false),[floor,setFloor]=useState(asked?.floor||0),[full,setFull]=useState(false),[ready,setReady]=useState(false);
-  useEffect(()=>{if(!asked)return;setFloor(asked.floor);if(asked.room>=0){setFocus(asked.room);setOpen(asked.floor?{type:'room',index:asked.room}:null)}},[asked?.n]);
+  useEffect(()=>{if(!asked)return;setTower(null);setFloor(asked.floor);if(asked.room>=0){setFocus(asked.room);setOpen(asked.floor?{type:'room',index:asked.room}:null)}},[asked?.n]);
   // Full screen: the real thing where the browser has it, and the whole window everywhere else (iPhones).
   const fill=on=>{setFull(on);try{if(on)document.documentElement.requestFullscreen?.()?.catch?.(()=>{});else if(document.fullscreenElement)document.exitFullscreen()}catch{}};
   useEffect(()=>{document.body.classList.toggle('factory-full',full);return()=>document.body.classList.remove('factory-full')},[full]);
-  useEffect(()=>{const off=()=>{if(!document.fullscreenElement)setFull(false)},key=e=>{if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||editor)return;if(e.key==='ArrowRight')move(1);else if(e.key==='ArrowLeft')move(-1);else if(e.key==='ArrowUp')ride(1);else if(e.key==='ArrowDown')ride(0);else if(e.key==='Escape')open?setOpen(null):setFull(false);else if(e.key==='f'&&!e.ctrlKey&&!e.metaKey)fill(!full);else return;e.preventDefault()};document.addEventListener('fullscreenchange',off);addEventListener('keydown',key);return()=>{document.removeEventListener('fullscreenchange',off);removeEventListener('keydown',key)}});
-  const ride=to=>{if(to===floor&&mode==='floor')return;setOpen(null);setList(false);setMore(false);setMode('floor');setWide(false);setFloor(to)};
+  useEffect(()=>{const off=()=>{if(!document.fullscreenElement)setFull(false)},key=e=>{if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||editor)return;if(tower!=null&&mode==='floor'&&e.key.startsWith('Arrow')){if(e.key==='ArrowUp')enter(tower+1);else if(e.key==='ArrowDown')enter(tower-1);else if(tower===1)setReel(n=>n+(e.key==='ArrowRight'?1:-1));else dispatchEvent(new CustomEvent('storyline-spin',{detail:{x:e.key==='ArrowRight'?-.9:.9}}));e.preventDefault();return}if(tower!=null&&e.key==='Escape'&&!open){setTower(null);return}const turn={ArrowRight:[-.9,0],ArrowLeft:[.9,0],ArrowUp:[0,.6],ArrowDown:[0,-.6]}[e.key];if(turn&&wide&&mode==='floor')dispatchEvent(new CustomEvent('storyline-spin',{detail:{x:turn[0],y:turn[1]}}));else if(e.key==='ArrowRight')move(1);else if(e.key==='ArrowLeft')move(-1);else if(e.key==='ArrowUp')ride(1);else if(e.key==='ArrowDown')ride(0);else if(e.key==='Escape')open?setOpen(null):setFull(false);else if(e.key==='f'&&!e.ctrlKey&&!e.metaKey)fill(!full);else return;e.preventDefault()};document.addEventListener('fullscreenchange',off);addEventListener('keydown',key);return()=>{document.removeEventListener('fullscreenchange',off);removeEventListener('keydown',key)}});
+  const ride=to=>{if(to===floor&&mode==='floor'&&tower==null)return;setTower(null);setOpen(null);setList(false);setMore(false);setMode('floor');setWide(false);setFloor(to)};
   const load=async()=>{try{const r=await fetch('/api/factory',{credentials:'same-origin',cache:'no-store'});if(!r.ok)throw new Error('The studio returned '+r.status);setData(await r.json());setError('')}catch(x){setError(x.message)}};
   useEffect(()=>{load();const t=setInterval(load,5000);return()=>clearInterval(t)},[]);
-  const go=i=>{setWide(false);setMode('floor');setFocus(Math.max(0,Math.min(STATIONS.length-1,i)))};
+  const go=i=>{setTower(null);setWide(false);setMode('floor');setFocus(Math.max(0,Math.min(STATIONS.length-1,i)))};
   const move=by=>{setOpen(null);go(focus+by)};
-  const show=e=>{setFloor(0);const i=STATIONS.findIndex(s=>s[0]===e.station);if(i>=0)setFocus(i);setWide(false);setList(false);setOpen({type:'episode',id:e.id})};
+  const show=e=>{setTower(null);setFloor(0);const i=STATIONS.findIndex(s=>s[0]===e.station);if(i>=0)setFocus(i);setWide(false);setList(false);setOpen({type:'episode',id:e.id})};
   // A finished video that is waiting for you opens straight in the editor.
   const visit=e=>{if(e.video&&!e.approval){setList(false);setEditor(e.id)}else show(e)};
   const pick=p=>{
     setList(false);setMore(false);
+    if(p.type==='tower'){const page={missions:'missions',awards:'upgrades',pc:'admin',next:'schedule',today:'missions',results:'analytics'}[p.act];
+      if(p.act==='enter')return enter(0);if(p.act==='leave')return setTower(null);if(page)return onGo?.(page);if(p.act==='line'){setTower(null);setOpen(null);return setMode('board')}
+      if(p.act==='play'){if(!loud)return setLoud(true);return setPlaying(v=>!v)}if(p.act==='kit')return p.id&&setOpen({type:'kitItem',id:p.id});if(p.act==='jarvis')return (document.querySelector('.jarvis-open')?.offsetParent?document.querySelector('.jarvis-open').click():document.querySelector('.jarvis-bar input')?.focus());return}
     if(p.type==='move')return move(p.by);
     if(p.type==='floor')return ride(p.to);
     if(p.type==='calendar'){setOpen({type:'station',index:6});return go(6)}
@@ -541,39 +607,45 @@ export default function Factory({onDecide,crew,visit:asked}){
   // Everything at this stop first, then whatever is being filmed right now.
   const filmingNow=data?.episodes.filter(e=>e.render_job?.status==='running')||[],strip=[...here.filter(e=>filmingNow.includes(e)),...here.filter(e=>!filmingNow.includes(e)),...filmingNow.filter(e=>!here.includes(e))];
   const episode=open?.type==='episode'?data?.episodes.find(e=>e.id===open.id):null;
-  const decide=async(id,d)=>{const e=data.episodes.find(x=>x.id===id),i=STATIONS.findIndex(s=>s[0]===e?.station);setEditor(null);setMode('floor');setFloor(0);setWide(false);if(i>=0)setFocus(i);setOpen(null);await onDecide(id,d);await load();if(d==='approved')setTimeout(()=>setOpen(o=>o||{type:'episode',id}),3200)};
+  const decide=async(id,d)=>{if(tower!=null){setEditor(null);setOpen(null);await onDecide(id,d);await load();return}const e=data.episodes.find(x=>x.id===id),i=STATIONS.findIndex(s=>s[0]===e?.station);setEditor(null);setMode('floor');setFloor(0);setWide(false);if(i>=0)setFocus(i);setOpen(null);await onDecide(id,d);await load();if(d==='approved')setTimeout(()=>setOpen(o=>o||{type:'episode',id}),3200)};
   const next=m=>{const e=data.episodes.find(x=>x.id===m.id);if(e)m.go==='editor'?(setList(false),setEditor(e.id)):show(e)};
   return <div className={'factory3d'+(full?' full':'')}>
-    <Scene data={data} crew={crew} focus={focus} floor={floor} wide={wide} paused={!!editor||mode==='board'} selected={episode?.id} onPick={pick} onReady={()=>setReady(true)}/>
+    <Scene data={data} crew={crew} focus={focus} floor={floor} wide={wide} paused={!!editor||mode==='board'} selected={episode?.id} tower={tower} reel={reel} playing={playing} loud={loud} kit={kit} onPick={pick} onReady={()=>setReady(true)}/>
     {!ready&&<div className="factory-wait" aria-live="polite"><i/>Opening the factory</div>}
-    <div className="factory-lift" role="group" aria-label="Floors"><button aria-pressed={floor===1&&mode==='floor'} onClick={()=>ride(1)}><b>1</b><span>Studio</span></button><button aria-pressed={floor===0&&mode==='floor'} onClick={()=>ride(0)}><b>G</b><span>Factory</span></button><button className="factory-fill" aria-pressed={full} onClick={()=>fill(!full)} aria-label={full?'Leave full screen':'Full screen'}>{full?<Minimize2 size={20}/>:<Maximize2 size={20}/>}</button></div>
+    {tower!=null?<div className="factory-lift" role="group" aria-label="Rooms in the tower">{TOWER.map((r,i)=>[r,i]).reverse().map(([r,i])=><button key={r.key} aria-pressed={tower===i&&mode==='floor'} onClick={()=>enter(i)} aria-label={r.title}><b>{i+1}</b><span>{['Hall','Films','Cast','Deck'][i]}</span></button>)}<button className="factory-fill" onClick={()=>setTower(null)} aria-label="Leave the tower"><LogOut size={20}/></button></div>:<div className="factory-lift" role="group" aria-label="Floors"><button onClick={()=>enter(0)}><b>T</b><span>Tower</span></button><button aria-pressed={floor===1&&mode==='floor'} onClick={()=>ride(1)}><b>1</b><span>Studio</span></button><button aria-pressed={floor===0&&mode==='floor'} onClick={()=>ride(0)}><b>G</b><span>Factory</span></button><button className="factory-fill" aria-pressed={full} onClick={()=>fill(!full)} aria-label={full?'Leave full screen':'Full screen'}>{full?<Minimize2 size={20}/>:<Maximize2 size={20}/>}</button></div>}
     {mode==='board'&&data&&<Board data={data} onOpen={e=>e.video&&!e.approval?setEditor(e.id):setOpen({type:'episode',id:e.id})}/>}
+    {tower!=null&&mode==='floor'?<div className="hud-deck" style={{'--c':TOWER[tower].color}}><div className="factory-top"><button onClick={()=>enter(tower-1)} disabled={!tower} aria-label="Room below"><ChevronLeft size={24}/></button><div className="factory-title"><b>{TOWER[tower].title}</b><small>{!data?'Loading…':tower===0?(crew?.progression?.achievements||[]).filter(a=>a.unlocked).length+' trophies won so far':tower===1?(films(data).length?films(data).length+' films to watch':'No films yet'):tower===2?(kit?kit.filter(i=>i.status!=='approved'&&i.status!=='rejected').length+' waiting for your yes':'Loading…'):'The whole studio at a glance'}</small></div><button onClick={()=>enter(tower+1)} disabled={tower===3} aria-label="Room above"><ChevronRight size={24}/></button></div>
+      <nav className="factory-line four" aria-label="Rooms">{TOWER.map((r,i)=>{const Icon=ROOMS_IN[i];return <button key={r.key} style={{'--c':r.color}} className={'has'+(tower===i?' on':'')} aria-label={r.title} aria-current={tower===i?'step':undefined} onClick={()=>enter(i)}><i><Icon size={18} strokeWidth={2.2}/></i><span>{['Hall','Films','Cast','Deck'][i]}</span></button>})}</nav></div>:
     <div className="hud-deck" style={{'--c':floor?ROOMS[focus].color:STATIONS[focus][3]}}>
-      <div className="factory-top"><button onClick={()=>move(-1)} disabled={!focus} aria-label="Previous station"><ChevronLeft size={24}/></button><button className="factory-title" onClick={()=>{setMode('floor');setWide(false);setOpen({type:floor?'room':'station',index:focus})}}><b>{mode==='board'?'Board':wide?'The whole building':floor?ROOMS[focus].title:title}</b><small>{error||(data?(floor&&!wide&&mode==='floor'?called(ROOMS[focus])+', '+(data.desk?.[ROOMS[focus].key]?.doing||'tap to visit').toLowerCase():mode==='board'||wide?data.episodes.filter(e=>e.approval!=='rejected').length+' on the line':(key==='research'&&data.bank?.length?data.bank.length+' ideas ready':here.length+' here')+', tap for work'):'Loading…')}</small></button><button onClick={()=>move(1)} disabled={focus===STATIONS.length-1} aria-label="Next station"><ChevronRight size={24}/></button></div>
+      <div className="factory-top"><button onClick={()=>move(-1)} disabled={!focus} aria-label="Previous station"><ChevronLeft size={24}/></button><button className="factory-title" onClick={()=>{setMode('floor');setWide(false);setOpen({type:floor?'room':'station',index:focus})}}><b>{mode==='board'?'Board':wide?'The whole building':floor?ROOMS[focus].title:title}</b><small>{error||(data?(floor&&!wide&&mode==='floor'?called(ROOMS[focus])+', '+(data.desk?.[ROOMS[focus].key]?.doing||'tap to visit').toLowerCase():mode==='board'||wide?data.episodes.filter(e=>e.approval!=='rejected').length+(wide&&mode==='floor'?' on the line. Drag to look around':' on the line'):(key==='research'&&data.bank?.length?data.bank.length+' ideas ready':here.length+' here')+', tap for work'):'Loading…')}</small></button><button onClick={()=>move(1)} disabled={focus===STATIONS.length-1} aria-label="Next station"><ChevronRight size={24}/></button></div>
       <nav className="factory-line" aria-label="Map of the line">{STATIONS.map(([k,t,,c],i)=>{const Icon=ICONS[i],n=floor&&mode==='floor'&&!wide?crew?.agents?.find(a=>a.name===ROOMS[i].key)?.level||1:(data?.episodes.filter(e=>e.station===k&&e.approval!=='rejected').length||0)+(k==='research'?data?.bank?.length||0:0);return <button key={k} style={{'--c':c}} className={(i===focus&&!wide&&mode==='floor'?'on':'')+(n?' has':'')} aria-label={floor&&!wide?ROOMS[i].title+', level '+n:t+', '+n+(k==='research'?(n===1?' idea':' ideas'):n===1?' video':' videos')} aria-current={i===focus?'step':undefined} onClick={()=>{setOpen(null);go(i)}}><i><Icon size={18} strokeWidth={2.2}/></i>{n&&!(floor&&mode==='floor'&&!wide)?<em>{n}</em>:null}</button>})}</nav>
-    </div>
+    </div>}
     {data&&!(data.worker_last_seen_seconds<120&&data.worker_last_seen_seconds!=null)&&<div className="factory-pc">{PC(data.worker_last_seen_seconds)}</div>}
     <div className="factory-tools"><button className={mine.length?'yours':''} aria-expanded={list} onClick={()=>{setMore(false);setList(l=>!l)}}><Sparkles size={17}/>Your move{mine.length?<b>{mine.length}</b>:null}</button>
       <button aria-pressed={mode==='board'} onClick={()=>{setOpen(null);setList(false);setMore(false);setMode(m=>m==='board'?'floor':'board')}}>{mode==='board'?<Plant size={17}/>:<LayoutGrid size={17}/>}{mode==='board'?'Factory':'Board'}</button>
       <button aria-expanded={more} onClick={()=>{setList(false);setMore(m=>!m)}}><SlidersHorizontal size={17}/>Options</button></div>
     {more&&<div className="your-move factory-more">
-      <button className="btn outline wide" onClick={()=>{setOpen(null);setMore(false);setMode('floor');setWide(w=>mode==='board'?true:!w)}}>{wide&&mode==='floor'?'Go back to close up':'See the whole building'}</button>
+      <button className="btn outline wide" onClick={()=>{setOpen(null);setMore(false);setMode('floor');setTower(null);setWide(w=>mode==='board'||tower!=null?true:!w)}}>{wide&&tower==null&&mode==='floor'?'Go back to close up':'See the whole building'}</button>
       <button className="btn outline wide" onClick={()=>{setMore(false);setOpen({type:'idea'})}}>Add an idea</button>
       <button className="btn outline wide" onClick={()=>{setMore(false);setOpen({type:'kit'})}}>Cast and sets</button>
       <p className="muted">{data?PC(data.worker_last_seen_seconds):''}</p></div>}
     {list&&<div className="your-move">{mine.length?<><button className="btn primary wide" onClick={()=>next(mine[0])}>Your next step: {mine[0].say.toLowerCase()}</button>{mine.map(m=>{const e=data.episodes.find(x=>x.id===m.id);return <button key={m.id} className="factory-card" onClick={()=>next(m)}><span className="factory-thumb"><Thumb e={e}/></span><span className="factory-words"><small>{m.say}</small><b>{short(e.title)}</b></span></button>})}</>:<p>Nothing needs you. The agents are getting on with it.</p>}</div>}
-    {!open&&!list&&!more&&mode==='floor'&&!wide&&floor===1&&(()=>{const r=ROOMS[focus],a=crew?.agents?.find(x=>x.name===r.key),live=data?.desk?.[r.key]?.doing,run=r.key==='renderer'&&filmingNow[0],job=run&&run.render_job,part=job?.frames_total?(job.frames_rendered||0)/job.frames_total:null;
+    {!open&&!list&&!more&&mode==='floor'&&tower===1&&data&&(()=>{const l=films(data),e=l.length?l[(reel%l.length+l.length)%l.length]:null;if(!e)return null;const wait=!e.approval&&!e.notes_working;
+      return <div className="factory-card room-card film-card" style={{'--c':'#ff3d9a'}}><button className="round" onClick={()=>setReel(n=>n-1)} aria-label="Film before"><ChevronLeft size={20}/></button><span className="factory-words"><small>{status(e)}</small><b>{short(e.title)}</b></span><button className="round" onClick={()=>setPlaying(v=>!v)} aria-label={playing?'Pause':'Play'}>{playing?<Pause size={19}/>:<Play size={19}/>}</button><button className="round" onClick={()=>setLoud(v=>!v)} aria-label={loud?'Mute':'Sound on'}>{loud?<Volume2 size={19}/>:<VolumeX size={19}/>}</button><button className="round" onClick={()=>setReel(n=>n+1)} aria-label="Next film"><ChevronRight size={20}/></button>
+        <button className={'btn '+(wait?'primary':'outline')} onClick={()=>{setPlaying(false);wait?setEditor(e.id):setOpen({type:'episode',id:e.id})}}>{wait?'Decide':'Open'}</button></div>})()}
+    {!open&&!list&&!more&&mode==='floor'&&tower===2&&kit&&(()=>{const w=kit.filter(i=>i.status!=='approved'&&i.status!=='rejected');return w.length?<button className="factory-card room-card" style={{'--c':'#7cf29a'}} onClick={()=>setOpen({type:'kitItem',id:w[0].id})}><Ring part={1-w.length/kit.length} size={60}>{w.length}</Ring><span className="factory-words"><small>Waiting for your yes</small><b>{w[0].name}</b></span><ChevronRight size={20} className="go"/></button>:null})()}
+    {!open&&!list&&!more&&mode==='floor'&&tower==null&&!wide&&floor===1&&(()=>{const r=ROOMS[focus],a=crew?.agents?.find(x=>x.name===r.key),live=data?.desk?.[r.key]?.doing,run=r.key==='renderer'&&filmingNow[0],job=run&&run.render_job,part=job?.frames_total?(job.frames_rendered||0)/job.frames_total:null;
       return <button key={'room'+focus} className="factory-card room-card" style={{'--c':r.color}} onClick={()=>setOpen({type:'room',index:focus})}>
         {part!=null?<Ring part={part} size={72}>{Math.round(part*100)}<small>%</small></Ring>:<Ring part={(a?.level_xp||0)/100} size={72}>{a?.level||1}</Ring>}
         <span className="factory-words"><small className={live||run?'live':''}>{called(r)}{live||run?', working now':', level '+(a?.level||1)}</small><b>{run?'Filming '+short(run.title):live||(data&&doing(data,key))||ABOUT[key]}</b><small>{run?(job.stage||'Waiting for your PC'):(100-(a?.level_xp||0))+' XP to level '+((a?.level||1)+1)}</small></span><ChevronRight size={20} className="go"/></button>})()}
-    {!open&&!list&&!more&&mode==='floor'&&!wide&&!floor&&strip.length>0&&<div key={focus} className="factory-strip" role="list" aria-label={'Videos at '+title}>{strip.map(e=>{const j=e.render_job,run=j?.status==='running';
+    {!open&&!list&&!more&&mode==='floor'&&tower==null&&!wide&&!floor&&strip.length>0&&<div key={focus} className="factory-strip" role="list" aria-label={'Videos at '+title}>{strip.map(e=>{const j=e.render_job,run=j?.status==='running';
       return <button key={e.id} role="listitem" className={'factory-card'+(run?' on':'')} onClick={()=>visit(e)}>
         <span className="factory-thumb"><Thumb e={e}/></span>
         <span className="factory-words"><small>{status(e)}</small><b>{short(e.title)}</b>{run&&<small>{j.stage||'Waiting for your PC'}</small>}</span>{run&&j.frames_total?<Ring part={(j.frames_rendered||0)/j.frames_total} size={52}>{Math.round((j.frames_rendered||0)/j.frames_total*100)}</Ring>:<ChevronRight size={20} className="go"/>}</button>})}</div>}
     {open&&<div className="factory-drawer"><button className="factory-close" onClick={()=>setOpen(null)} aria-label="Close">✕</button>
-      {open.type==='kit'?<Kit/>:open.type==='idea'?<NewIdea onMade={id=>{load();setOpen({type:'episode',id})}}/>:episode?<Episode key={episode.id+(episode.approval||'')} e={episode} onDecide={decide} onEdit={setEditor} onReopen={async(id,then)=>{if(then==='bin')return decide(id,'rejected');await load();if(then==='edit'){setOpen(null);setEditor(id)}}}/>:open.type==='room'&&data?<Room key={open.index} index={open.index} data={data} crew={crew} onLine={()=>{setOpen(null);ride(0)}}/>:open.type==='station'&&data?<Station key={open.index} index={open.index} data={data} onOpen={visit} onChange={id=>{load();if(id)setOpen({type:'episode',id})}}/>:null}
+      {open.type==='kit'?<Kit/>:open.type==='kitItem'?<KitItem id={open.id} items={kit} onChange={loadKit}/>:open.type==='idea'?<NewIdea onMade={id=>{load();setOpen({type:'episode',id})}}/>:episode?<Episode key={episode.id+(episode.approval||'')} e={episode} onDecide={decide} onEdit={setEditor} onReopen={async(id,then)=>{if(then==='bin')return decide(id,'rejected');await load();if(then==='edit'){setOpen(null);setEditor(id)}}}/>:open.type==='room'&&data?<Room key={open.index} index={open.index} data={data} crew={crew} onLine={()=>{setOpen(null);ride(0)}}/>:open.type==='station'&&data?<Station key={open.index} index={open.index} data={data} onOpen={visit} onChange={id=>{load();if(id)setOpen({type:'episode',id})}}/>:null}
     </div>}
-    <JarvisBar data={data} episodeId={episode?.id} onDone={id=>{load();if(id)setOpen({type:'episode',id})}}/>
+    <JarvisBar data={data} onPlace={enter} episodeId={episode?.id} onDone={id=>{load();if(id)setOpen({type:'episode',id})}}/>
     {editor&&createPortal(<Editor key={editor} id={editor} floor={data} onClose={()=>{setEditor(null);load()}} onDecide={decide} onChanged={load}/>,document.body)}
   </div>;
 }

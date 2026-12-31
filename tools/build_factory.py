@@ -12,7 +12,7 @@ from mathutils import Vector
 
 # FLOOR=studio builds the floor upstairs: the same building, size, light and materials, with a room per agent.
 FLOOR = os.getenv("FLOOR", "factory")
-OUT = Path(__file__).resolve().parents[1] / "game-ui" / "src" / {"studio": "studio-floor.glb", "lift": "lift.glb", "outside": "outside.glb"}.get(FLOOR, "factory-world.glb")
+OUT = Path(__file__).resolve().parents[1] / "game-ui" / "src" / {"studio": "studio-floor.glb", "lift": "lift.glb", "outside": "outside.glb", "tower": "tower.glb"}.get(FLOOR, "factory-world.glb")
 GAP, COUNT = 5.2, 8
 END = GAP * (COUNT - 1)
 rng = random.Random(11)
@@ -759,6 +759,10 @@ if FLOOR == "lift":
     for _n, _c in (("shell", "eef1f5"), ("shell2", "aeb8c8"), ("graphite", "2b313d"), ("orange", "ff7a26")):
         mat(_n, _c, .4)
     CAB = lift()
+elif FLOOR == "tower":
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import tower
+    tower.make(globals()); tower.face_in(scene)
 elif FLOOR == "outside":
     if PREVIEW:  # show both floors inside it
         inside(True); slab()
@@ -783,6 +787,12 @@ def dusk():
     n.links.new(tc.outputs["Generated"], sep.inputs[0]); n.links.new(sep.outputs["Z"], ramp.inputs[0]); n.links.new(ramp.outputs[0], bg.inputs[0]); bg.inputs[1].default_value = .62
     sun = bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN")); scene.collection.objects.link(sun)
     sun.data.energy, sun.data.color, sun.data.angle = 1.9, (1, .66, .42), .04; sun.rotation_euler = Euler((1.08, .1, -.75))
+    if FLOOR == "outside":  # moonlight on the far side, now that you can walk the view right round
+        moon = bpy.data.objects.new("moon", bpy.data.lights.new("moon", "SUN")); scene.collection.objects.link(moon)
+        moon.data.energy, moon.data.color, moon.data.angle = 1.15, (.56, .7, 1), .1; moon.rotation_euler = Euler((-1.0, .15, .5))
+    if FLOOR == "tower":
+        sun.data.energy = 1.2; tower.light(scene, bpy, B, linear, hexrgb)
+        return
     for lvl in (0, 7.4):
         for i in range(COUNT):
             # Every station: a warm soft key from the front, its own colour washing the wall behind, a cool rim.
@@ -801,6 +811,18 @@ def preview_outside():
     scene.render.engine = "CYCLES"; scene.cycles.samples = int(os.getenv("SPP", "20")); scene.cycles.use_denoising = True; scene.cycles.max_bounces = 5
     scene.render.resolution_x, scene.render.resolution_y = int(os.getenv("RX", "960")), int(os.getenv("RY", "560"))
     scene.view_settings.view_transform = "AgX"; scene.view_settings.look = "AgX - Medium High Contrast"; scene.view_settings.exposure = .35 if os.getenv("VIEW", "wide") in ("wide", "low", "right") else -.25
+    scene.render.filepath = PREVIEW
+    bpy.ops.render.render(write_still=True)
+
+
+def preview_tower():
+    dusk()
+    cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam")); scene.collection.objects.link(cam); scene.camera = cam
+    lvl = int(os.getenv("ROOM", "0")) * 8
+    cam.location = B((1.6, lvl + 3.0, 10.6)); cam.rotation_euler = (B((0, lvl + 2.35, -2.5)) - cam.location).to_track_quat("-Z", "Y").to_euler(); cam.data.lens, cam.data.clip_end = 24, 300
+    scene.render.engine = "CYCLES"; scene.cycles.samples, scene.cycles.use_denoising, scene.cycles.max_bounces = int(os.getenv("SPP", "20")), True, 6
+    scene.render.resolution_x, scene.render.resolution_y = 1000, 560
+    scene.view_settings.view_transform, scene.view_settings.look, scene.view_settings.exposure = "AgX", "AgX - Medium High Contrast", .1
     scene.render.filepath = PREVIEW
     bpy.ops.render.render(write_still=True)
 
@@ -849,7 +871,7 @@ def preview():
 
 
 if PREVIEW:
-    preview_outside() if FLOOR == "outside" else preview()
+    preview_tower() if FLOOR == "tower" else preview_outside() if FLOOR == "outside" else preview()
     raise SystemExit(0)
 
 # Join by material to keep draw calls low, then bake ambient occlusion into the vertices
@@ -889,13 +911,13 @@ def bake_world():
     stand = []
     if FLOOR == "outside":  # the two floors, simplified, for light to land on
         stand = [box((END / 2, y, .3), (END + 18, .3, 13), "darksteel", 0) for y in (-.2, 7.2)]
-    else:  # only this floor's own lamps reach it
+    elif FLOOR != "tower":  # only this floor's own lamps reach it
         for o in [o for o in col if o.type == "LIGHT"]:
             if o.data.type == "SUN" or (o.location.z > 7.4) != (FLOOR == "studio"):
                 bpy.data.objects.remove(o)
             elif FLOOR == "studio":
                 o.location.z -= 7.4
-    limits = {"ground": 1.3, "ground2": 1.8, "hill": 9, "hill2": 9, "floor": .3, "graphite": 1.2, "shell": 1.3, "oak": 1.2, "carpet": .5, "darksteel": .6}
+    limits = {"city": 7, "city2": 7, "ground": 1.3, "ground2": 1.8, "hill": 9, "hill2": 9, "floor": .3, "graphite": 1.2, "shell": 1.3, "oak": 1.2, "carpet": .5, "darksteel": .6}
     clean = bpy.data.materials.new("plainfloor"); clean.use_nodes = True
     clean.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (.72, .72, .72, 1); clean.node_tree.nodes["Principled BSDF"].inputs["Roughness"].default_value = .5
     groups, tally = {}, {}
@@ -924,6 +946,9 @@ def bake_world():
             layer.data.foreach_set("color", np.tile((*c, 1), len(layer.data)).astype(np.float32))
         if kind == "floor": o.data.materials[0] = clean
         xs = [v.co.x for v in o.data.vertices]; cell = 0 if kind == "floor" or max(xs) - min(xs) > 24 else int(((max(xs) + min(xs)) / 2 + 40) // (GAP * (3 if FLOOR == "outside" else 2))) + 1
+        if FLOOR == "tower":  # one set of meshes a room, so the page only draws the room you are in
+            low, span = min(v.co.z for v in o.data.vertices), max(math.hypot(v.co.x, v.co.y) for v in o.data.vertices)
+            cell = 9 if span > 15 else max(0, min(3, int((low + .3) // 8))) + 1
         groups.setdefault((kind, cell), []).append(o)
     print("PARTS", sorted(tally.items(), key=lambda t: -t[1])[:14], "total", sum(tally.values()), flush=True)
     made = []

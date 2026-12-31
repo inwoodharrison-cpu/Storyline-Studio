@@ -1,5 +1,6 @@
 // The studio, upstairs in the factory: a live board in every room, and the lift between the floors.
 import * as THREE from 'three';
+import {fuse} from './fuse.js';
 import {VERBS} from './floorSigns.js';
 
 export const RISE=7.4;
@@ -74,7 +75,7 @@ export function createStudio(group,{gap}){
     const g=new THREE.Group(),front=new THREE.Mesh(new THREE.PlaneGeometry(3.1,1.81),new THREE.MeshBasicMaterial({map:t,toneMapped:false})),back=new THREE.Mesh(new THREE.BoxGeometry(3.26,1.97,.1),frame);
     front.position.z=.06;front.userData={type:'station',index:i};g.add(back,front);
     for(const dx of[-1.2,1.2]){const rod=new THREE.Mesh(new THREE.CylinderGeometry(.02,.02,2.6,8),frame);rod.position.set(dx,2.1,0);g.add(rod)}
-    g.position.set(i*gap,3.38,-4.05);g.rotation.x=.07;group.add(g);picks.push(front);return{c,t,room,said:''}});
+    fuse(g,[front]);g.position.set(i*gap,3.38,-4.05);g.rotation.x=.07;group.add(g);picks.push(front);return{c,t,room,said:''}});
   return{picks,
     update(d,crew){for(const b of boards){const a=crew?.agents?.find(x=>x.name===b.room.key),m=crew?.missions?.find(x=>x.agent===b.room.key),said=JSON.stringify([lines[b.room.key](d),HERO[b.room.key](d),d.desk?.[b.room.key]?.doing,a?.level,a?.level_xp,m?.label,m?.progress]);if(said===b.said)continue;b.said=said;drawRoom(b.c.getContext('2d'),b.room,d,crew);b.t.needsUpdate=true}},
     redraw(){boards.forEach(b=>{b.said=''})},

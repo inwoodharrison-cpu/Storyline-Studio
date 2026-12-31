@@ -1,6 +1,7 @@
 // Bolted robot arms, self-spacing carts, moving lights,
 // flames, shattering phones and movement blur for the factory floor.
 import * as THREE from 'three';
+import {fuse} from './fuse.js';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {ShaderPass} from 'three/addons/postprocessing/ShaderPass.js';
 
@@ -34,7 +35,7 @@ function robotArm(scene,x,color){
     shoulder.rotation.y=Math.atan2(v.x,v.z);upper.rotation.x=-lift;lower.rotation.x=bend;
     fingers[0].position.x=-.04-.05*grip;fingers[1].position.x=.04+.05*grip;
   };
-  return{move,root};
+  fuse(root,fingers);return{move,root};
 }
 
 function carts(scene,end){
@@ -47,7 +48,7 @@ function carts(scene,end){
     add(new RoundedBoxGeometry(.42,.24,.34,5,.07),new THREE.MeshStandardMaterial({color,metalness:.1,roughness:.35}),-.14,.53,0);
     add(new RoundedBoxGeometry(.05,.11,.36,3,.02),dark,.44,.27,0);add(new THREE.BoxGeometry(.012,.025,.26),new THREE.MeshBasicMaterial({color:'#9ff0ff'}),.468,.27,0);add(new THREE.BoxGeometry(.012,.02,.3),new THREE.MeshBasicMaterial({color:'#ff5a8c'}),-.462,.25,0);
     for(const x of[-.27,.27])for(const z of[-.25,.25]){const w=add(new THREE.CylinderGeometry(.11,.11,.07,22),dark,x,.11,z);w.rotation.x=Math.PI/2}
-    scene.add(g);list.push({g,x:i*span/5,v:.8+(i%3)*.45});
+    fuse(g);scene.add(g);list.push({g,x:i*span/5,v:.8+(i%3)*.45});
   }
   return(dt,focusX)=>{
     list.forEach(c=>{
@@ -109,8 +110,6 @@ export function createFx(scene,lights,{stations,gap,colors}){
   const end=gap*(stations-1);
   const drive=carts(scene,end),burn=flames(scene,lights,4*gap+1.55),shards=shatterer(scene);
   const arms=colors.map((color,i)=>({...robotArm(scene,i*gap+1.25,color),x:i*gap+1.25}));
-  const beacons=['#ff3b30','#2f7bff'].map(color=>{const l=new THREE.PointLight(color,0,6,1.7);lights.add(l);return l});
-  const sweep=new THREE.SpotLight('#ffffff',26,12,.42,.6,1.4);lights.add(sweep,sweep.target);
   const target=new THREE.Vector3();
   return{
     burst:at=>shards.burst(at),
@@ -124,9 +123,6 @@ export function createFx(scene,lights,{stations,gap,colors}){
         else target.set(arm.x+Math.sin(t*(busy[i]?1.9:.5)+i)*.55,1.35+Math.abs(Math.sin(t*(busy[i]?3.2:.8)+i))*.35,.75);
         arm.move(target,near?.25:.5+.5*Math.sin(t*3+i));
       });
-      beacons.forEach((l,i)=>{const a=t*5+i*Math.PI;l.position.set(4*gap+Math.cos(a)*1.3,2.9,-1.4+Math.sin(a)*1.3);l.intensity=filming?14:0});
-      sweep.position.set(focusX+Math.sin(t*.9)*3,5.2,2.2);sweep.target.position.set(focusX+Math.sin(t*.9+1.4)*2,0,.4);
-      sweep.color.setHSL((t*.05)%1,.75,.62);
     },
     dispose:()=>shards.dispose()
   };

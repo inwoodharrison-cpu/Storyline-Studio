@@ -4,15 +4,14 @@ import {Award,CalendarDays,Check,ChevronLeft,ChevronRight,Link2,Lock,Pencil,Play
 import {Episode,Kit,NewIdea,PostDay,Ring,STATIONS,Thumb,moves,poster,send,short,status,total} from './Factory.jsx';
 import Editor from './Editor.jsx';
 import {ROOMS,called} from './studioFloor.js';
+import {goal} from './goals.js';
 
 const FACES=import.meta.glob('./faces/*.webp',{eager:true,query:'?url',import:'default'});
 export const face=key=>FACES['./faces/'+key+'.webp'];
 export const num=n=>Number(n||0).toLocaleString('en-GB');
 const day=v=>v?new Date(v).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}):'';
 const iso=d=>d.toLocaleDateString('en-CA');
-// Goals and records in everyday words. The studio keeps its own names underneath.
-const GOALS={reference_room:'Collect ten things to learn from',story_room:'Finish your first storyboard',first_cut:'Film your first video',first_review:'Approve your first video',first_schedule:'Schedule a post from a connected account',first_publish:'Post from a connected account',views_10000:'10,000 views on one video',views_50000:'50,000 views on one video'};
-const goal=q=>GOALS[q.id]||q.label;
+// Records in everyday words.
 const DONE={source_recorded:'Studied something new',trend_search:'Looked at what is popular',research:'Finished the research',script:'Wrote a script',script_polish:'Wrote a script',storyboard:'Drew the storyboard',review:'Checked a script',render_handoff:'Sent it to be filmed',render_recorded:'Finished filming',render:'Filming',approval:'Made a decision',schedule:'Planned a post',posted_by_owner:'Posted a video',episode_created:'Started a new video',episode_revised:'Changed a script',idea_received:'Added an idea',change_requested:'Asked for a change',production_queue:'Queued a video'};
 export const deed=a=>DONE[a]||sentence(a);
 const colour=key=>ROOMS.find(r=>r.key===key)?.color||'#aeb9dc';

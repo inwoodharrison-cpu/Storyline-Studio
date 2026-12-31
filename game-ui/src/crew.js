@@ -10,13 +10,15 @@ const SPOTS=i=>i===4?[[.45,-2.55],[-1.35,-2.5]]:i===5?[[.35,-2.55],[-1.5,-2.35]]
 // What each trade does at its desk, and what it gets up to on its feet.
 const WORK=[['type','read','phone_call'],['write','type','think'],['write','count','inspect'],['read','inspect','type'],['film','push_button','type'],['write','phone_call','count'],['phone_call','type','present'],['type','count','inspect']];
 const FEET=['search','reach_up','inspect','think','hands_on_hips','scratch_head','stretch','conduct','explain','wipe','check_watch','pick_up','listen'];
+export const glow=new THREE.MeshBasicMaterial({vertexColors:true,toneMapped:false,color:new THREE.Color(1.5,1.5,1.5)});
 const pick=a=>a[Math.floor(Math.random()*a.length)];
 
-export function createCrew(scene,{gap,keys,colors}){
+// The agents work upstairs and the robots run the factory floor, so nobody is ever in two places.
+export function createCrew(scene,{gap,keys,colors,level=0}){
   // A soft patch of shade under each pair of feet: the floor's own light is painted in, so it cannot catch a real shadow.
   const soft=document.createElement('canvas');soft.width=soft.height=64;{const p=soft.getContext('2d'),d=p.createRadialGradient(32,32,4,32,32,31);d.addColorStop(0,'#000c');d.addColorStop(.55,'#0006');d.addColorStop(1,'#0000');p.fillStyle=d;p.fillRect(0,0,64,64)}
   const shade=new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(soft),transparent:true,depthWrite:false,opacity:.75}),blob=new THREE.PlaneGeometry(1.15,.95);
-  const team=keys.map((_,i)=>{const g=new THREE.Group();g.position.set(i*gap+DESK[0],0,DESK[1]);scene.add(g);const s=new THREE.Mesh(blob,shade);s.rotation.x=-Math.PI/2;s.position.y=.062;g.add(s);return{g,i,x:DESK[0],z:DESK[1],turn:0,doing:'desk',left:1+i*1.3%5,go:null,carry:null,base:0,clip:'',acts:{}}});
+  const team=keys.map((_,i)=>{const g=new THREE.Group();g.position.set(i*gap+DESK[0],0,DESK[1]);scene.add(g);const s=new THREE.Mesh(blob,shade);s.rotation.x=-Math.PI/2;s.position.y=.062;g.add(s);return{g,i,x:DESK[0],z:DESK[1],turn:0,doing:'desk',left:1+i*1.3%5,go:null,carry:null,base:level,clip:'',acts:{}}});
   // Conversations: two neighbours get up, walk to each other, stand face to face and take turns.
   const bubbles=colors.map(c=>createBubble(scene,c)),chats=[],told=new Map();let nextChat=3;
   // Downstairs the belt is in the way, so they talk across the low glass. Upstairs they step out onto the open floor.
@@ -30,14 +32,15 @@ export function createCrew(scene,{gap,keys,colors}){
   const choose=r=>{if(r.doing!=='desk')return head(r,DESK[0],DESK[1],'desk');const p=pick(SPOTS(r.i));head(r,p[0]+(Math.random()-.5)*.2,p[1],'feet')};
   return{
     team,
-    load(gltf){keys.forEach((key,i)=>{const rig=gltf.scene.getObjectByName('rig_'+key),r=team[i];if(!rig)return;rig.position.set(0,0,0);rig.scale.setScalar(1.45);rig.traverse(o=>{if(o.isMesh){o.castShadow=true;o.frustumCulled=false}});r.g.add(rig);
-      r.mixer=new THREE.AnimationMixer(rig);r.clips={};for(const c of gltf.animations)r.clips[c.name]=new THREE.AnimationClip(c.name,c.duration,c.tracks.map(t=>{const k=t.clone();k.name=k.name.replace(/^[a-z]+_/,key+'_');return k}));
-      r.g.updateMatrixWorld(true);const q=new THREE.Quaternion(),s=new THREE.Vector3();r.lids=['lid_L','lid_R'].map(n=>rig.getObjectByName(key+'_'+n)).filter(Boolean).map(o=>{o.parent.getWorldQuaternion(q);o.parent.getWorldScale(s);return{o,home:o.position.clone(),down:new THREE.Vector3(0,-.062/s.y,0).applyQuaternion(q.invert())}});
+    load(gltf,moves=gltf.animations){keys.forEach((key,i)=>{const rig=gltf.scene.getObjectByName('rig_'+key),r=team[i];if(!rig)return;rig.position.set(0,0,0);rig.scale.setScalar(1.45);rig.traverse(o=>{if(o.isMesh)o.frustumCulled=false});r.g.add(rig);r.g.traverse(o=>o.layers.set(1));
+      r.mixer=new THREE.AnimationMixer(rig);r.clips={};for(const c of moves)r.clips[c.name]=new THREE.AnimationClip(c.name,c.duration,c.tracks.map(t=>{const k=t.clone();k.name=k.name.replace(/^[a-z]+_/,key+'_');return k}));
+      r.g.updateMatrixWorld(true);const q=new THREE.Quaternion(),s=new THREE.Vector3();rig.traverse(o=>{if(o.isMesh&&o.material.name==='bot_glow')o.material=glow});r.robot=/^bot/.test(key);const eyes=['lid_L','lid_R'].map(n=>rig.getObjectByName(key+'_'+n)).filter(Boolean);r.eyes=r.robot?eyes:[];r.lids=(r.robot?[]:eyes).map(o=>{o.parent.getWorldQuaternion(q);o.parent.getWorldScale(s);return{o,home:o.position.clone(),down:new THREE.Vector3(0,-.062/s.y,0).applyQuaternion(q.invert())}});
       play(r,WORK[i][0])})},
     // One agent walks over and gives its work to another; they meet between their stations.
     pass(from,to){if(from===to||!team[from]||!team[to]||waiting.length>3||waiting.some(w=>w.from===from&&w.to===to))return;waiting.push({from,to,stage:0,age:0})},
-    lift(y){while(chats.length){const c=chats.pop();for(const r of[c.a,c.b]){r.chat=null;r.x=DESK[0];r.z=DESK[1];r.go=null;r.doing='desk'}}bubbles.forEach(b=>b.show('',0,0,0,1));team.forEach(r=>{r.base=y})},
-    update({t,dt,busy,glad,sad,x:cx,reach,topics=[],far}){
+    update({t,dt,busy,glad,sad,x:cx,reach,topics=[],far,here=true}){
+      // Nobody is watching this floor, so nobody on it needs drawing.
+      if(!here){team.forEach(r=>{r.g.visible=false});bubbles.forEach(b=>b.show('',0,0,0,1));return}
       // Pick a pair near where you are looking who have something real to say, the one that has waited longest first.
       nextChat-=dt;if(dt&&nextChat<=0&&chats.length<(reach>40?3:1)){nextChat=4;
         const free=topics.filter(p=>[p.a,p.b].every(i=>{const r=team[i];return r&&!r.meet&&!r.chat&&!r.carry&&(r.doing==='desk'||r.doing==='feet')})&&Math.abs((p.a+p.b)/2*gap-cx)<Math.min(reach,gap*1.6+99*(reach>40))).sort((p,q)=>(told.get(p.key)||0)-(told.get(q.key)||0)||Math.abs((p.a+p.b)/2*gap-cx)-Math.abs((q.a+q.b)/2*gap-cx))[0];
@@ -65,8 +68,8 @@ export function createCrew(scene,{gap,keys,colors}){
         let turn=face-r.turn;turn=Math.atan2(Math.sin(turn),Math.cos(turn));r.turn+=turn*Math.min(1,dt*8);
         r.g.position.set(r.i*gap+r.x,r.base,r.z);r.g.rotation.y=r.turn;
         if(!r.mixer||!seen)continue;
-        if(!['hand_over','receive'].includes(name))play(r,name);r.mixer.timeScale=rate;r.mixer.update(dt);
-        const blink=(t+r.i*.73)%3.4<.13;r.lids.forEach(l=>{l.o.position.copy(l.home);if(blink)l.o.position.add(l.down)});
+        if(!['hand_over','receive'].includes(name))play(r,name);r.mixer.timeScale=rate;r.owed=(r.owed||0)+dt;if(!far||(r.tick=(r.tick||r.i)+1)%2===0){r.mixer.update(r.owed);r.owed=0}
+        const blink=(t+r.i*.73)%3.4<.13;r.lids.forEach(l=>{l.o.position.copy(l.home);if(blink)l.o.position.add(l.down)});r.eyes.forEach(e=>e.scale.set(1,blink?.12:1,1));
       }},
     dispose(){bubbles.forEach(b=>b.dispose());sheet.dispose();inner.dispose();white.dispose();team.forEach(r=>r.mixer?.stopAllAction())}};
 }
