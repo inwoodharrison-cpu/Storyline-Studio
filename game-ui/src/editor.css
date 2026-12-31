@@ -1,0 +1,77 @@
+.editor{position:fixed;inset:0;z-index:900;display:flex;flex-direction:column;background:#0a0f26;color:#eef2ff;font:400 15px Barlow,system-ui,sans-serif;outline:0;--edge:#2c3a73;--dim:#a8b3dd;--gold:#ffd21f;--good:#7cf29a;--pink:#ff3d9a}
+.editor button,.editor select,.editor textarea{font:600 14px Barlow,sans-serif;color:#eef2ff;background:#1a2350;border:1px solid var(--edge);border-radius:10px;min-height:42px;padding:0 12px}
+.editor button:focus-visible,.editor select:focus-visible,.editor textarea:focus-visible,.ed-track:focus-visible{outline:3px solid #37d6ff;outline-offset:1px}
+.editor button:disabled{opacity:.45}
+.editor p{margin:0}
+.ed-bar{display:flex;gap:8px;align-items:center;padding:calc(8px + env(safe-area-inset-top)) 8px 8px}
+.ed-bar b{flex:1;min-width:0;font:600 16px 'Chakra Petch',sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ed-news{display:flex;align-items:center;gap:10px;justify-content:space-between;padding:6px 12px;background:#1d3a5c;font-size:14px}
+.ed-news button{min-height:34px;flex:none}
+.ed-body{flex:1;min-height:0;display:flex;flex-direction:column}
+.ed-left{flex:none;background:#0a0f26;padding-bottom:8px;border-bottom:1px solid var(--edge)}
+.ed-stage{display:grid;place-items:center;height:33dvh;min-height:180px}
+.ed-frame{position:relative;height:100%;aspect-ratio:9/16}
+.ed-frame video,.ed-frame canvas{position:absolute;inset:0;width:100%;height:100%;border-radius:8px;background:#000}
+.ed-frame canvas{background:none;pointer-events:none}
+.ed-frame canvas.on{pointer-events:auto;touch-action:none;cursor:crosshair;outline:2px solid var(--gold)}
+.ed-row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.ed-transport{justify-content:center;padding:6px 8px}
+.ed-transport{flex-wrap:nowrap}
+.ed-transport button{padding:0 8px;min-width:38px}
+.ed-transport span{font-variant-numeric:tabular-nums;flex:1;text-align:center;font-size:13px;white-space:nowrap}
+.editor .ed-play{background:#eef2ff;color:#0a0f26;min-width:64px}
+.ed-time{padding:0 14px}
+.ed-pins{position:relative;height:28px}
+.editor .ed-pins button{position:absolute;top:1px;transform:translateX(-50%);min-height:24px;width:24px;height:24px;padding:0;border-radius:50%;font-size:12px;background:#0a0f26;border:2px solid var(--gold);color:var(--gold)}
+.editor .ed-pins button::after{content:'';position:absolute;inset:-9px -5px}
+.editor .ed-pins .check{border-color:#37d6ff;color:#37d6ff}.editor .ed-pins .fixed{border-color:var(--good);color:var(--good)}.editor .ed-pins .working{background:var(--gold);color:#0a0f26}
+.ed-track{position:relative;border-radius:8px;overflow:hidden;cursor:ew-resize;touch-action:none;user-select:none;background:#121a3b}
+.ed-scenes{display:flex}
+.ed-scenes span{font-size:11px;line-height:18px;text-align:center;color:var(--dim);border-right:1px solid #0a0f26;overflow:hidden;white-space:nowrap}
+.ed-scenes .on{background:#37d6ff;color:#0a0f26}
+.ed-film,.ed-wave{display:block;width:100%;height:46px;object-fit:fill;pointer-events:none}
+.ed-film{object-fit:cover}
+.ed-wave{height:24px;background:#1a0f2e}
+.ed-head{position:absolute;top:0;bottom:0;width:3px;margin-left:-1px;background:#fff;box-shadow:0 0 4px #000}
+.ed-range{position:absolute;top:18px;bottom:0;background:#ffd21f59;border:solid var(--gold);border-width:0 2px}
+.ed-side{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:10px 12px 20px;display:flex;flex-direction:column;gap:10px}
+.ed-tabs{display:flex;gap:4px;border-bottom:1px solid var(--edge)}
+.editor .ed-tabs button{background:none;border:0;border-radius:0;color:var(--dim)}
+.editor .ed-tabs [aria-selected=true]{color:#fff;box-shadow:inset 0 -3px var(--gold)}
+.ed-new{display:flex;flex-direction:column;gap:8px}
+.ed-new label{font-weight:600;color:var(--gold)}
+.ed-line{color:var(--dim)}
+.editor textarea{width:100%;box-sizing:border-box;padding:10px;font:400 16px Barlow,sans-serif;background:#121a3b;resize:vertical}
+.ed-picks{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.editor .ed-picks select{width:100%;padding:0 8px}
+.editor .ed-picks .on{border-color:var(--gold);color:var(--gold)}
+.editor .ed-main{background:var(--pink);border-color:var(--pink);color:#1a0412;min-height:48px;font-size:16px}
+.editor .good{background:var(--good);border-color:var(--good);color:#06210f}
+.ed-filter{display:flex;gap:6px}
+.editor .ed-filter button{border-radius:20px;min-height:36px}
+.editor .ed-filter [aria-pressed=true]{background:#eef2ff;color:#0a0f26}
+.ed-card{border:1px solid var(--edge);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:6px;background:#121a3b}
+.ed-card.now{border-color:var(--gold)}
+.ed-card small,.editor .muted{color:var(--dim);font-size:13px}
+.ed-card>button{align-self:flex-start;min-height:36px}
+.editor .ed-when{color:var(--gold);background:none;border:0;padding:0;min-height:28px}
+.ed-pick{color:#9fe3ff;font-size:14px}
+.ed-bad{color:#ffb0a3}
+.ed-note{padding:8px 10px;background:#1d3a5c;border-radius:8px}
+.ed-stats{display:flex;gap:8px}
+.ed-stats span{flex:1;padding:8px;border:1px solid var(--edge);border-radius:10px;color:var(--dim);font-size:13px}
+.ed-stats b{display:block;font:600 22px 'Chakra Petch',sans-serif;color:#fff}
+.ed-stills{display:flex;gap:8px}
+.ed-stills figure,.ed-compare figure{margin:0;flex:1;min-width:0}
+.ed-stills video{width:100%;height:120px;object-fit:cover;border-radius:8px;background:#000}
+.editor figcaption{font-size:13px;color:var(--dim);text-align:center}
+.ed-compare{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;padding:0 8px}
+.ed-compare figure{flex:0 1 calc(50% - 4px)}
+.ed-compare video{width:100%;height:42dvh;object-fit:contain;background:#000;border-radius:8px}
+.ed-wait{display:flex;flex-direction:column;gap:10px;padding:24px 18px;color:var(--dim)}
+.ed-wait b{color:#fff;font:600 20px 'Chakra Petch',sans-serif}
+.ed-wait progress{width:100%}
+.ed-wait ul{margin:0;padding-left:18px}
+.ed-foot{display:flex;gap:8px;padding:8px 8px calc(8px + env(safe-area-inset-bottom));border-top:1px solid var(--edge);background:#121a3b}
+.ed-foot .ed-main{flex:1}
+@media (min-width:900px){.ed-body{display:grid;grid-template-columns:1fr 400px;overflow:hidden}.ed-left{border:0;border-right:1px solid var(--edge);overflow:auto}.ed-side{overflow:auto}.ed-stage{height:calc(100dvh - 330px)}.ed-compare video{height:calc(100dvh - 260px)}}

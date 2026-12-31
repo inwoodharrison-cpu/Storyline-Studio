@@ -129,19 +129,35 @@ class Set:
                       (.15 * size, .09 * size, .19 * size), _mat(rng.choice(("2f8f4e", "46a857", "6cbc5a")), .65))
 
 
+def _room(s, wall, ceiling="fff7ea", trim=None):
+    """Side walls and a ceiling, so a room holds up from the left, the right and low down."""
+    for x in (-5.3, 5.3):
+        s.box((x, -.8, 3.0), (.2, 8.2, 6.0), wall, 0)
+        if trim:
+            s.box((x * .978, -.8, .09), (.06, 8.2, .18), trim, .01)
+    s.box((0, -.8, 6.05), (10.8, 8.2, .1), _mat(ceiling, .9), 0)
+
+
+def _pendant(s, x, y, shade, cord):
+    s.tube((x, y, 4.4), .012, 3.0, cord)
+    s.tube((x, y, 2.92), .26, .22, shade, top=.09)
+    s.ball((x, y, 2.82), (.2, .2, .14), _mat("fff2c4", .5, glow=4))
+
+
 def _kitchen(s, rng):
     wall, tile, sage, oak = _mat("f7cf86", .8), _mat("fbf6ea", .2), _mat("4f8f7a", .42), _mat("b97f4b", .45, .22, 9)
     brass, white = _mat("e8b44a", .25), _mat("fdfaf2", .35)
     s.box((0, 3.05, 3.6), (14, .2, 7.2), wall, 0)
-    for i in range(-24, 25):  # offset splash-back tiles
+    _room(s, wall, trim=white)
+    for i in range(-20, 21):  # offset splash-back tiles
         for j in range(5):
             s.box((i * .26 + (j % 2) * .13, 2.93, 1.03 + j * .135), (.248, .045, .122), tile, .012)
-    for x in (-3, -2, -1, 0, 1, 2, 3):
+    for x in range(-6, 7):
         s.box((x * .86, 2.45, .46), (.84, .7, .88), sage)
         s.box((x * .86, 2.085, .46), (.66, .03, .66), _mat("5b9d87", .42))
         s.box((x * .86 + .25, 2.04, .68), (.05, .05, .2), brass)
-    s.box((0, 2.42, .93), (6.4, .82, .09), oak)
-    for x in (-2.05, 2.05):  # wall cupboards either side of the window
+    s.box((0, 2.42, .93), (10.4, .82, .09), oak)
+    for x in (-3.75, -2.05, 2.05, 3.75):  # wall cupboards either side of the window
         s.box((x, 2.78, 2.35), (1.5, .42, 1.0), sage)
         for k in (-.37, .37):
             s.box((x + k, 2.55, 2.35), (.66, .035, .86), _mat("5b9d87", .42))
@@ -167,7 +183,8 @@ def _kitchen(s, rng):
     s.ball((2.15, 2.4, 1.05), (.5, .5, .22), white)
     for k in range(5):
         s.ball((2.15 + rng.uniform(-.13, .13), 2.4 + rng.uniform(-.1, .1), 1.17), (.14, .14, .14), _mat(rng.choice(("f39321", "e2533f", "8fbf3f")), .4))
-    s.tube((-.0, 2.55, 3.55), .02, .7, brass)
+    for x in (-1.7, 1.7):
+        _pendant(s, x, 1.9, _mat("e2533f", .3), brass)
     a, b = _mat("e9dcc0", .35), _mat("c96f52", .35)
     for i in range(-10, 11):
         for j in range(-9, 8):
@@ -177,8 +194,9 @@ def _kitchen(s, rng):
 def _shop(s, rng):
     navy, coral, cream, steel = _mat("243563", .5), _mat("ee5a47", .4), _mat("fbf1da", .5), _mat("b9c6d2", .3)
     s.box((0, 3.3, 3.6), (14, .2, 7.2), _mat("f6c453", .8), 0)
+    _room(s, _mat("f6c453", .8), trim=navy)
     goods = ("e2433a", "f6b21f", "2f8fd1", "35a866", "8a4fc4", "f27b2a", "f4f0e2", "e85a9b")
-    for unit in range(-3, 4):
+    for unit in range(-4, 5):
         x = unit * 1.22
         s.box((x, 2.75, 1.05), (1.18, .4, 2.1), navy)
         s.box((x, 2.3, .09), (1.18, .75, .18), navy)
@@ -203,14 +221,12 @@ def _shop(s, rng):
                     s.tube((px + .065, 2.18, z + .31), .027, .09, colour)
                     s.tube((px + .065, 2.18, z + .37), .033, .04, cream)
                     px += .14
-    s.box((0, 2.42, 2.45), (9, .24, .56), coral, .06)
+    s.box((0, 2.42, 2.45), (10.5, .24, .56), coral, .06)
     s.sign("FRESH & CHEAP", (0, 2.25, 2.45), .3, cream)
     for x in (-1.5, 1.5):  # pendant lamps
-        s.tube((x, 1.9, 3.5), .012, 1.2, navy)
-        s.tube((x, 1.9, 2.92), .26, .22, _mat("1f9c8b", .3), top=.09)
-        s.ball((x, 1.9, 2.82), (.2, .2, .14), _mat("fff2c4", .5, glow=4))
-    for i in range(34):  # bunting
-        x = -4 + i * .25
+        _pendant(s, x, 1.9, _mat("1f9c8b", .3), navy)
+    for i in range(42):  # bunting
+        x = -5.1 + i * .25
         z = 3.05 - .12 * abs(math.sin(i * math.pi / 8))
         s.prism((x, 2.3, z), .15, .012, -.17, _mat(("ee5a47", "2f8fd1", "35a866", "fbf1da")[i % 4], .6))
     a, b = _mat("f3e7cc", .18), _mat("dfcba4", .18)
@@ -276,7 +292,8 @@ def _street(s, rng, dusk=False):
 
 def _station(s, rng):
     teal, yellow, cream, dark = _mat("17707a", .55), _mat("ffc83d", .35), _mat("fbf1da", .45), _mat("223044", .4)
-    s.box((0, 3.1, 2.3), (14, .2, 4.6), teal, 0)
+    s.box((0, 3.1, 3.6), (14, .2, 7.2), teal, 0)
+    _room(s, teal, trim=_mat("10545e", .5))
     s.box((0, 2.98, .55), (14, .06, 1.1), _mat("10545e", .5), 0)
     for i in range(-14, 15):
         s.box((i * .42, 2.94, .55), (.035, .035, 1.02), _mat("1b808a", .45), .006)
@@ -292,7 +309,7 @@ def _station(s, rng):
         s.box((x, 2.95, 2.05), (.86, .07, 1.12), cream)
         s.box((x, 2.9, 2.05), (.76, .03, 1.02), _mat(c, .5))
         s.sign(word, (x, 2.86, 2.1), .17, cream)
-    for x in (-2.3, 0, 2.3):
+    for x in (-4.3, -2.3, 0, 2.3, 4.3):
         for k in range(4):
             s.box((x - .54 + k * .36, 2.45, .5), (.32, .4, .07), yellow)
             s.box((x - .54 + k * .36, 2.66, .76), (.32, .07, .42), yellow)
@@ -301,6 +318,8 @@ def _station(s, rng):
             s.tube((x + dx, 2.5, .2), .035, .42, dark)
     s.plant(-1.15, 2.55, 0, 1.15, rng)
     s.plant(1.15, 2.55, 0, 1.15, rng)
+    for x in (-2.6, 2.6):
+        _pendant(s, x, 1.7, yellow, dark)
     a, b = _mat("e8ddc6", .2), _mat("b9ad97", .2)
     for i in range(-10, 11):
         for j in range(-9, 8):
@@ -327,6 +346,12 @@ def _sky(scene, low, high):
 def _bedroom(s, rng):
     wall, wood, sheet, duvet = _mat("34406f", .85), _mat("7a4e32", .45, .22, 9), _mat("f4f1ea", .8), _mat("3f7fd6", .8, .08, 6)
     s.box((0, 3.1, 3.6), (14, .2, 7.2), wall, 0)
+    _room(s, wall, "5b689c", _mat("f4f1ea", .8))
+    s.box((3.9, 2.7, 1.15), (1.5, .75, 2.3), wood, .05)  # wardrobe
+    for k in (-.36, .36):
+        s.box((3.9 + k, 2.3, 1.2), (.68, .05, 2.05), _mat("8f5f3f", .45), .02)
+        s.ball((3.9 + k * .2, 2.25, 1.2), (.07, .07, .07), _mat("e8b44a", .25))
+    s.plant(-4.3, 2.4, 0, 1.3, rng)
     s.box((-.2, 2.95, 1.0), (3.1, .18, 1.5), wood, .08)
     for x in range(-6, 7):
         s.tube((-.2 + x * .22, 2.84, 1.25), .035, .8, _mat("8f5f3f", .45))
@@ -380,15 +405,16 @@ def _field(s, rng):
 def _laundry(s, rng):
     wall, white, chrome = _mat("7fd1c7", .75), _mat("f6f7f8", .3), _mat("c6d0d8", .18)
     s.box((0, 3.3, 3.6), (14, .2, 7.2), wall, 0)
-    for unit in range(-3, 4):
+    _room(s, wall, trim=white)
+    for unit in range(-5, 6):
         x = unit * .92
         s.box((x, 2.7, .55), (.88, .8, 1.1), white, .06)
         s.tube((x, 2.27, .5), .32, .08, chrome, rot=(math.pi / 2, 0, 0))
         s.tube((x, 2.22, .5), .23, .04, _mat("2b4a6f", .08), rot=(math.pi / 2, 0, 0))
         for k in range(3):
             s.ball((x - .25 + k * .13, 2.29, .98), (.07, .04, .07), _mat(("e2533f", "f6b21f", "35a866")[k], .35))
-    s.tube((0, 2.75, 2.55), .03, 6.4, chrome, rot=(0, math.pi / 2, 0))
-    for i in range(-11, 12):
+    s.tube((0, 2.75, 2.55), .03, 10.4, chrome, rot=(0, math.pi / 2, 0))
+    for i in range(-18, 19):
         colour = _mat(rng.choice(("e2533f", "f6b21f", "2f8fd1", "35a866", "8a4fc4", "f4f0e2", "e85a9b", "243563")), .85)
         s.tube((i * .27, 2.75, 2.45), .012, .18, chrome)
         s.box((i * .27, 2.75, 1.98), (.19, .42, rng.uniform(.6, .85)), colour, .09)

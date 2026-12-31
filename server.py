@@ -8,7 +8,7 @@ import time
 from fastapi import FastAPI, HTTPException, Request, UploadFile, File, Form
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
-from studio import kit
+from studio import kit,notes
 from fastapi.responses import Response
 from studio.engine import Store, WorkflowError
 from studio.reference import analyze_local, ffprobe
@@ -257,14 +257,14 @@ edit_queue=jarvis.Edits(DATA)
 def _own(episode):
     return str(episode.get("idempotency_key","")).startswith("auto-own-")
 
-def _learned():
+def _learned(orders=False):
     """Opening lines the owner approved, and titles they binned, teach the writer."""
     liked,binned=[],[]
     for e in STORE.state()["episodes"]:
         decision=(e.get("approval") or {}).get("decision")
         if decision=="approved":liked+=[s["narration"] for s in (e.get("storyboard") or {}).get("scenes",[])[:2]]
         elif decision=="rejected" and not str(e["approval"].get("notes") or "").startswith("Replaced by episode"):binned.append(f"{e['title']}: {e['premise'][:200]}")
-    return {"liked":liked[-6:],"binned":binned[-6:],"best":kit.best_lines(STORE)}
+    return {"liked":liked[-6:],"binned":binned[-6:],"best":kit.best_lines(STORE),**({"orders":notes.for_prompts(STORE)} if orders else {})}
 
 def _awaiting_writer(episode):
     # An idea without a written script is never filmed from the stand-in template.
@@ -297,13 +297,13 @@ def worker_edit(writer:int=0):
         if ident:
             e=STORE.get_episode(ident)
             spec_out={"id":f"polish-{ident}","episode_id":ident,"request":jarvis.POLISH,"title":e["title"],"scenes":e["storyboard"]["scenes"]}
-            if _own(e):spec_out.update(request="Write this idea",idea=e["premise"][:600],learned=_learned())
+            if _own(e):spec_out.update(request="Write this idea",idea=e["premise"][:600],learned=_learned(writer>1))
             return {"edit":spec_out}
     if not spec:
         state=STORE.state()
         waiting=sum(production._waiting_on_owner(x) and not edit_queue.stuck(x["id"]) for x in state["episodes"])
         if writer and waiting<production.BACKLOG and (production.agents_write() or not STORE.generate_ideas([],1)["ideas"]):
-            return {"edit":{"id":"ideas","used":[x["title"] for x in state["episodes"]][-40:],"learned":_learned()}}
+            return {"edit":{"id":"ideas","used":[x["title"] for x in state["episodes"]][-40:],"learned":_learned(writer>1)}}
         return {"edit":None}
     e=STORE.get_episode(spec["episode_id"])
     return {"edit":{**spec,"title":e["title"],"scenes":e["storyboard"]["scenes"]}}
@@ -333,7 +333,14 @@ def worker_edit_result(ident:str,payload:dict):
         spec=edit_queue.take(ident)
         if payload.get("error"):
             STORE.log("writer","change_requested","blocked",str(payload["error"])[:300],spec["episode_id"])
+            if spec.get("picked"):notes.failed(STORE,spec["picked"],payload["error"])
             return {"status":"failed"}
+        if spec.get("picked"):
+            try:return {"status":"complete","episode_id":notes.revised(STORE,spec,payload.get("scenes"),jarvis.apply_edit)}
+            except (WorkflowError,ValueError) as exc:
+                notes.failed(STORE,spec["picked"],exc)
+                STORE.log("writer","change_requested","blocked",str(exc)[:300],spec["episode_id"])
+                return {"status":"failed"}
         return {"status":"complete","episode_id":jarvis.apply_edit(STORE,spec["episode_id"],payload.get("title"),payload.get("scenes"),spec["request"])}
 
 @app.get("/api/kit")
@@ -365,6 +372,49 @@ def post_done(episode_id:int,payload:dict):return kit.mark_posted(STORE,episode_
 
 @app.post("/api/episodes/{episode_id}/retry")
 def episode_retry(episode_id:int):return kit.retry(STORE,episode_id)
+
+@app.get("/api/episodes/{episode_id}/edit")
+def edit_window(episode_id:int):return notes.view(STORE,episode_id)
+
+@app.post("/api/episodes/{episode_id}/notes")
+def note_add(episode_id:int,payload:dict):
+    with lock:return notes.add(STORE,episode_id,payload)
+
+@app.post("/api/episodes/{episode_id}/send-back")
+def note_send(episode_id:int):
+    with lock:return notes.send_back(STORE,edit_queue,episode_id,jarvis.apply_edit)
+
+@app.post("/api/notes/{note_id}/remove")
+def note_remove(note_id:int):return notes.remove(STORE,note_id)
+
+@app.post("/api/notes/{note_id}/check")
+def note_check(note_id:int,payload:dict):return notes.check(STORE,note_id,payload.get("verdict"))
+
+@app.post("/api/stations/{station}/tell")
+def station_tell(station:str,payload:dict):
+    """The writers' room remembers instructions; every other agent acts on the video in front of it."""
+    if station not in notes.AGENTS:raise HTTPException(404,"No such station.")
+    if notes.AGENTS[station] in notes.WRITERS_ROOM and not payload.get("episode_id"):return notes.give_order(STORE,station,payload.get("text"))
+    with lock:return {**jarvis.handle(STORE,edit_queue,payload.get("text"),payload.get("episode_id"),_worker_online()),"orders":notes.orders(STORE)}
+
+@app.post("/api/episodes/{episode_id}/post-day")
+def post_day(episode_id:int,payload:dict):return notes.plan(STORE,episode_id,payload.get("day"))
+
+@app.get("/api/reference")
+def reference_sheets():
+    from studio.profiles import CHARACTERS,PLACES
+    have=lambda kind,key:(ROOT/"docs"/"reference"/f"{kind}-{key}.jpg").is_file()
+    return {"sheets":[{"file":f"cast-{k}.jpg","kind":"cast","name":v["name"],"about":v["use"]} for k,v in CHARACTERS.items() if have("cast",k)]
+        +[{"file":f"place-{k}.jpg","kind":"place","name":k.capitalize(),"about":v} for k,v in PLACES.items() if have("place",k)]}
+
+@app.get("/api/reference/{name}")
+def reference_sheet(name:str):
+    path=ROOT/"docs"/"reference"/name
+    if not re.fullmatch(r"(cast|place)-[a-z]+[.]jpg",name) or not path.is_file():raise HTTPException(404,"No such sheet.")
+    return FileResponse(path,media_type="image/jpeg",headers={"Cache-Control":"private, max-age=3600"})
+
+@app.post("/api/orders/{ident}/remove")
+def order_remove(ident:int):return notes.drop_order(STORE,ident)
 
 @app.get("/api/factory")
 def factory_floor():
@@ -628,6 +678,17 @@ def poster(episode_id:int):
 def clip(episode_id:int):
     """The whole video, tiny and silent, so thumbnails can play without using much data."""
     return FileResponse(_made_from(episode_id,"clip.mp4","-an","-vf","fps=12,scale=240:-2","-c:v","libx264","-preset","veryfast","-crf","30","-pix_fmt","yuv420p","-movflags","+faststart"),media_type="video/mp4",headers={"Cache-Control":"private, max-age=86400"})
+
+@app.get("/api/episodes/{episode_id}/strip.jpg")
+def filmstrip(episode_id:int):
+    """Twenty evenly spaced pictures in a row, for the edit timeline."""
+    r=STORE.get_episode(episode_id).get("render") or {};length=float((r.get("metadata") or {}).get("duration_seconds") or 30)
+    return FileResponse(_made_from(episode_id,"strip.jpg","-vf",f"fps={20/length:.5f},scale=72:-2,tile=20x1","-frames:v","1","-q:v","5"),media_type="image/jpeg",headers={"Cache-Control":"private, max-age=86400"})
+
+@app.get("/api/episodes/{episode_id}/wave.png")
+def waveform(episode_id:int):
+    """The sound of the whole video, drawn as a strip."""
+    return FileResponse(_made_from(episode_id,"wave.png","-filter_complex","aformat=channel_layouts=mono,showwavespic=s=1440x72:colors=#ff3d9a:scale=sqrt","-frames:v","1"),media_type="image/png",headers={"Cache-Control":"private, max-age=86400"})
 
 @app.post("/api/episodes/{episode_id}/approve")
 def approve(episode_id:int,payload:dict):return STORE.approve(episode_id,payload.get("decision"),payload.get("notes",""))

@@ -94,6 +94,7 @@ def run_job(url, password, job):
                 pass
 
     threading.Thread(target=report, daemon=True).start()
+    os.environ["STORYLINE_SCENE_STORE"] = str(work / "scene-store")
     try:
         video, meta = render_story(job["story"], out, preview=job["preview"], voice_provider=job["voice_provider"],
                                    checkpoint_root=work / "checkpoints" / str(job["attempt_id"]),
@@ -149,7 +150,7 @@ def run_edit(url, password):
     ideas.note = writers_log
     from studio.ollama_edit import model, rewrite
     try:
-        writer = 1 if model() else 0
+        writer = 2 if model() else 0
     except Exception:
         writer = 0
     edit = request(f"{url}/api/worker/edit?writer={writer}", password)["edit"]
@@ -171,6 +172,9 @@ def run_edit(url, password):
         if edit.get("idea"):
             from studio.ollama_edit import write
             title, scenes = write(edit["idea"], edit["scenes"], edit.get("learned"))
+        elif edit.get("notes"):
+            from studio.ollama_edit import revise
+            title, scenes = revise(edit["title"], edit["scenes"], edit["notes"])
         else:
             title, scenes = rewrite(edit["title"], edit["scenes"], edit["request"])
         payload = {"title": title, "scenes": scenes}

@@ -116,8 +116,8 @@ def normalise_storyboard(storyboard,*,style_profile="legacy"):
         if row.get("props")==[] and (style_profile=="low_poly" or location!="station" and action!="idle"):props,prop_warnings=[],[]
         if style_profile=="low_poly":character=validate_poly({"location":location,"action":action,"character":character,"props":props,"scene_type":stage})
         from studio.kit import clean_dressing
-        from studio.gags import STAGINGS
-        scenes.append({**clean_dressing(row),**({"staging":row["staging"]} if row.get("staging") in STAGINGS else {}),"title":scene_title,"visual":visual,"narration":narration,"scene_type":stage,
+        from studio.gags import keep
+        scenes.append({**clean_dressing(row),**keep(row),"title":scene_title,"visual":visual,"narration":narration,"scene_type":stage,
                        "requested_scene_type":name,"seconds":float(seconds),"props":props,"location":location,"action":action,"character":character,
                        "warnings":warnings+prop_warnings})
     if sum(r["seconds"] for r in scenes)>90:raise ValueError("Maximum storyboard duration is 90 seconds")
@@ -390,7 +390,7 @@ def render_episode(storyboard,out_dir,preview=True,*,resolution=None,sample_fps=
         # One big moment at most, and only if a line asks for one; the escalation scene wins a tie.
         climax=max((i for i,r in enumerate(scenes) if r["fx"]),key=lambda i:(scenes[i]["scene_type"]=="escalation",i),default=None)
         for index,r in enumerate(scenes):r["climax"]=index==climax
-        visual_recipe={"width":w,"height":h,"sample_fps":fps,"scenes":[{k:r[k] for k in ("scene_type","props","location","place","action","character","frames","shot","lead","set","climax","last","staging","fx","narration","words") if k in r} for r in scenes],
+        visual_recipe={"width":w,"height":h,"sample_fps":fps,"scenes":[{k:r[k] for k in ("scene_type","props","location","place","action","character","frames","shot","lead","set","climax","last","staging","view","who","fx","narration","words") if k in r} for r in scenes],
                        "source_sha256":hashlib.sha256(script.read_bytes()+script.with_name("filmcraft.py").read_bytes()+script.with_name("render_techniques.py").read_bytes()).hexdigest(),
                        "filmcraft":os.getenv("STORYLINE_FILMCRAFT","0" if preview else "1"),
                        "engine":os.getenv("STORYLINE_RENDER_ENGINE","EEVEE"),"hdri":sorted(p.name for p in (Path(__file__).resolve().parents[1]/"assets"/"polyhaven").glob("*.hdr"))+sorted(p.name for p in (Path(__file__).resolve().parents[1]/"assets"/"polyhaven"/"tex").glob("*.jpg")),"cast":os.getenv("STORYLINE_CAST","crew"),"cast_source":hashlib.sha256(script.with_name("people.py").read_bytes()+script.with_name("poly_graphics.py").read_bytes()+script.with_name("action.py").read_bytes()+script.with_name("type3d.py").read_bytes()+script.with_name("worlds.py").read_bytes()+script.with_name("backdrop.py").read_bytes()+script.with_name("shots.py").read_bytes()+script.with_name("places.py").read_bytes()+script.with_name("things.py").read_bytes()+script.with_name("gags.py").read_bytes()).hexdigest(),"samples":os.getenv("STORYLINE_RENDER_SAMPLES","default")}
@@ -415,6 +415,12 @@ def render_episode(storyboard,out_dir,preview=True,*,resolution=None,sample_fps=
             if graphics=="1":visual_recipe.update(poly_graphics_sha256=hashlib.sha256(script.with_name("poly_graphics.py").read_bytes()+script.with_name("poly_graphics_manifest.py").read_bytes()).hexdigest())
         cache_key=hashlib.sha256(json.dumps(visual_recipe,sort_keys=True,separators=(",",":")).encode()).hexdigest()
         frames=(Path(checkpoint_root).resolve() if checkpoint_root else out/".render-checkpoints")/cache_key;frames.mkdir(parents=True,exist_ok=True)
+        # Scenes that have not changed since an earlier version are reused instead of being filmed again.
+        scene_store=os.getenv("STORYLINE_SCENE_STORE");scene_keys=[]
+        if scene_store and style_profile=="low_poly":
+            from studio import scene_store as saved
+            scene_keys=saved.keys(visual_recipe)
+            saved.reuse(Path(scene_store),scene_keys,[r["frames"] for r in scenes],frames)
         job={"width":w,"height":h,"frames_dir":str(frames),"scenes":scenes,"threads":min(4,max(1,os.cpu_count() or 1)),"resume":True,"filmcraft":visual_recipe["filmcraft"]}
         if style_profile=="low_poly":job.update(style_profile=style_profile,sample_fps=fps,graphics=visual_recipe.get("graphics","0"))
         (work/"render.json").write_text(json.dumps(job,ensure_ascii=False),encoding="utf8")
@@ -528,6 +534,7 @@ def render_episode(storyboard,out_dir,preview=True,*,resolution=None,sample_fps=
             except (OSError,RuntimeError,ValueError,ImportError,KeyError,subprocess.SubprocessError) as exc:
                 meta["motion_qa"]={"status":"unavailable","reason":type(exc).__name__,"creative_review_required":True,"publish_approved":False}
             (out/"metadata.json").write_text(json.dumps(meta,indent=2,ensure_ascii=False),encoding="utf8")
+        if scene_keys:saved.save(Path(scene_store),scene_keys,[r["frames"] for r in scenes],frames)
         shutil.rmtree(frames) # discard only successfully encoded checkpoint frames
     return {"video":str(out/"episode.mp4"),"preview":str(out/"preview.png"),"metadata":str(out/"metadata.json"),
             "video_path":str(out/"episode.mp4"),"preview_path":str(out/"preview.png"),"metadata_path":str(out/"metadata.json"),"info":meta}

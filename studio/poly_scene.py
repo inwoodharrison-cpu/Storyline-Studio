@@ -348,7 +348,7 @@ def pose_frame(shot,i,*,record_keys=False):
     elif shot.get("world") and a:
         import shots
         slam=shot.get("titles") and any(x<=i<y for _,x,y in shot["titles"].slams)
-        location,target,lens,roll,aperture=shots.frame(shot,i/max(1,scene.render.fps),ease,"wide" if slam or s.get("climax") else s.get("camera"))
+        location,target,lens,roll,aperture=shots.frame(shot,i/max(1,scene.render.fps),ease,"wide" if slam or s.get("climax") else {"left":"left","right":"right","above":"top","low":"low","close":"face","wide":"wide"}.get(s.get("view"),s.get("camera")))
         cam.location=location;near=.82
     cam.rotation_euler=((target-cam.location).to_track_quat("-Z","Y")@Quaternion((0,0,1),roll)).to_euler();cam.data.lens=lens
     cam.data.dof.use_dof=scene.render.engine!="BLENDER_WORKBENCH";cam.data.dof.focus_distance=(target-cam.location).length;cam.data.dof.aperture_fstop=aperture

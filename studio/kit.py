@@ -111,6 +111,8 @@ def preview(store, ident):
 def dress(store, story, episode_id):
     """The scene planner: give each scene an approved lead and an approved set."""
     init(store)
+    from studio.notes import family
+    episode_id = family(store, episode_id)[0]  # every version of a video keeps the same look
     with store.connect() as c:
         rows = c.execute("SELECT kind,recipe FROM kit_items WHERE status='approved' ORDER BY id").fetchall()
     leads = [json.loads(r["recipe"])["lead"] for r in rows if r["kind"] == "cast"]

@@ -107,9 +107,9 @@ class Edits:
         self.folder = Path(data) / "edit-requests"
         self.folder.mkdir(parents=True, exist_ok=True)
 
-    def add(self, episode_id, request):
+    def add(self, episode_id, request, **more):
         ident = secrets.token_hex(6)
-        (self.folder / f"{ident}.json").write_text(json.dumps({"id": ident, "episode_id": episode_id, "request": request}))
+        (self.folder / f"{ident}.json").write_text(json.dumps({"id": ident, "episode_id": episode_id, "request": request, **more}))
         return ident
 
     writer_seen_at = 0.0

@@ -29,6 +29,7 @@ class Queue:
         self.folder = Path(data) / "remote-jobs"
         self.folder.mkdir(parents=True, exist_ok=True)
         self.frames = {}  # pictures filmed so far per episode, in memory only: [(frame number, jpeg)]
+        self.pace = {}
 
     def _worker(self):
         try:
@@ -151,9 +152,14 @@ class Queue:
                     else:
                         reel.append((done, picture))
             self.heartbeat(self.providers())
+            # Time left, from how fast this video is really filming.
+            began = self.pace.get(spec["episode_id"])
+            if not began or done < began[1]:
+                began = self.pace[spec["episode_id"]] = (time.time(), done)
+            left = round((time.time() - began[0]) / (done - began[1]) * (total - done)) if done - began[1] >= 12 else None
             with self.lock:
                 self.jobs[spec["episode_id"]] = {**self.jobs.get(spec["episode_id"], {}), "status": "running",
-                                                 "stage": stage, "frames_rendered": done, "frames_total": total,
+                                                 "stage": stage, "frames_rendered": done, "frames_total": total, "seconds_left": left,
                                                  "pictures": len(self.frames.get(spec["episode_id"], []))}
             return {"ok": True}
 

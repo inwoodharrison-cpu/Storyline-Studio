@@ -10,7 +10,8 @@ import random
 import re
 
 from studio import igtools
-from studio.gags import STAGINGS, choose
+from studio.gags import GUESTS, STAGINGS, VIEWS, choose, keep
+from studio.profiles import for_storyboard
 from studio.things import WORDS, mentioned, stage
 
 def note(message):
@@ -186,6 +187,15 @@ The owner reviews every video before anything is posted. Learn from what they ap
 """
 
 
+ORDERS = {}  # the owner's standing instructions, by agent, sent from the site
+
+
+def brief(agent):
+    """The project, plus anything the owner has told this agent to always do."""
+    told = ORDERS.get(agent) or []
+    return BRIEF + ("The owner's standing instructions to you. Always follow them:\n" + "\n".join(f"- {x}" for x in told) + "\n" if told else "")
+
+
 # Worked examples of the shape; they pass the same checks as everything else.
 EXAMPLES = (
     ("What to do if you wake up with a bus parked in your bedroom.",
@@ -202,7 +212,6 @@ EXAMPLES = (
      "Buy more milk, and never ask the fridge who the father is."),
 )
 RULES = (
-    BRIEF +
     "You write very short deadpan comedy videos for a British audience. How they work:\n"
     "1. ONE ordinary thing is doing ONE impossible thing, right now, in the viewer's own life. You can see it at a glance.\n"
     "2. Nobody is surprised. You give calm, practical advice as if this happens to everybody. The impossible part is never explained.\n"
@@ -225,7 +234,7 @@ SHOW = ("We can only film the host and these things, so build the story on them 
 def research(generate, trends=()):
     """The researcher turns what people are watching into fresh impossible situations to film."""
     seen = "\n".join(f"- {t['title']} ({t['views']:,} views)" for t in list(trends)[:12])
-    reply = generate(f"{BRIEF}\nYou are the researcher. "
+    reply = generate(f"{brief('research')}\nYou are the researcher. "
                      + (f"These short videos are getting watched:\n{seen}\nWork out what feelings they tap into. Never copy their jokes or titles.\n" if seen else "")
                      + "List 4 situations where ONE ordinary thing does ONE impossible thing in somebody's normal British day. "
                      "It must be funny as a single photograph, and simple enough to say in one breath. "
@@ -255,13 +264,17 @@ def situations(rng, used, count):
 
 def shots(generate, lines):
     """The storyboard artist chooses what is on screen for each line."""
-    reply = generate(f"{BRIEF}\nYou are the storyboard artist. For each line choose what the viewer sees so the joke reads with the sound off.\n"
+    reply = generate(f"{brief('storyboard')}\nYou are the storyboard artist. For each line choose what the viewer sees so the joke reads with the sound off.\n"
+                     + for_storyboard()
                      + "\n".join(f"{i}. {x}" for i, x in enumerate(lines, 1))
                      + f"\nPlace from {list(LOCATIONS)}, up to 2 props from {list(PROPS)}, action from {list(ACTIONS)}. "
                        "Show the thing each line names. Change place only when the story moves.\n"
                        "Then choose how it is staged. Use a different one for every line, whichever makes that line funniest:\n"
                      + "\n".join(f"- {k}: {v}" for k, v in STAGINGS.items())
-                     + '\nReply with JSON only: {"shots": [{"location": str, "props": [str], "action": str, "staging": str}]}')
+                     + "\nChoose view, where the camera stands, to suit the line; use at least three different ones. " + f"view from {list(VIEWS)}. "
+                     + "Low makes a thing look huge, above shows a crowd or a mess, close is for the host's deadpan face.\n"
+                     + "When the staging is help, crowd or pile, choose who the other person is: " + f"who from {list(GUESTS)}, matching their profile to the line."
+                     + '\nReply with JSON only: {"shots": [{"location": str, "props": [str], "action": str, "staging": str, "view": str, "who": str or null}]}')
     rows = reply.get("shots")
     return rows if isinstance(rows, list) and len(rows) == len(lines) and all(isinstance(r, dict) for r in rows) else []
 
@@ -273,7 +286,7 @@ def propose(generate, used=(), count=6, rng=None, learned="", trends=()):
     fresh = research(generate, trends)
     for moment, place, props in fresh + situations(rng, used, max(2, count - len(fresh) // 2)):
         engine = rng.choice(ENGINES)
-        reply = generate(f"{RULES}\n{HUMAN}{learned}\nThe impossible situation, use exactly this: {moment}\nHow to handle it: {engine}\n{SHOW}\n"
+        reply = generate(f"{brief('writer')}{RULES}\n{HUMAN}{learned}\nThe impossible situation, use exactly this: {moment}\nHow to handle it: {engine}\n{SHOW}\n"
                          'Reply with JSON only: {"idea": "the whole story in 40 to 80 words, starting with What to do if, as calm advice to you: do not do this because, do not do that either, instead do this, what it leads to, flat ending"}')
         idea = " ".join(str(reply.get("idea", "")).split())[:600]
         problems = check_premise(idea, used) if idea else ["nothing written"]
@@ -307,7 +320,7 @@ def _sensible(reply):
 
 def follows(generate, lines):
     """A second, stricter read of the finished script. Returns what is wrong, or ""."""
-    reply = generate(BRIEF + "\nYou are the reviewer. Read this script as someone hearing it once who knows nothing about it.\n"
+    reply = generate(brief("reviewer") + "\nYou are the reviewer. Read this script as someone hearing it once who knows nothing about it.\n"
                      + "\n".join(f"{i}. {x}" for i, x in enumerate(lines, 1))
                      + "\nDoes every line clearly happen because of the one before, about the same problem? "
                        "Could you explain the story to a friend? Be harsh. "
@@ -319,7 +332,7 @@ def follows(generate, lines):
 
 def judge(generate, idea):
     """The local model marks it as a tired viewer would. Lowest score counts most."""
-    reply = generate(BRIEF + "\nYou are the reviewer. You are scrolling your phone, bored and hard to impress. Score this video idea from 1 to 10.\n"
+    reply = generate(brief("reviewer") + "\nYou are the reviewer. You are scrolling your phone, bored and hard to impress. Score this video idea from 1 to 10.\n"
                      f"Idea: {idea}\nReply with JSON only: "
                      '{"makes_sense": n, "relatable": n, "surprising": n, "easy_to_picture": n, "would_send_to_a_friend": n}'
                      "\nMost ideas are a 5. Give 8 or more only when you laughed, and take marks off for repeating, rambling or an ending that goes nowhere.")
@@ -343,7 +356,7 @@ def best_idea(generate, used=(), minimum=7.5, rng=None, learned="", trends=()):
     top = [idea for score, idea in ranked if score >= minimum][:3]
     if len(top) > 1:
         # Marks bunch together, so the best few are compared side by side.
-        reply = generate(BRIEF + "\nYou are the reviewer. Only one of these gets filmed. Which is funniest, easiest to follow and has the best last line?\n"
+        reply = generate(brief("reviewer") + "\nYou are the reviewer. Only one of these gets filmed. Which is funniest, easiest to follow and has the best last line?\n"
                          + "\n".join(f"{i}. {x}" for i, x in enumerate(top, 1)) + '\nReply with JSON only: {"best": number, "why": "one short sentence"}')
         pick = str(reply.get("best", 1))
         chosen = top[int(pick) - 1] if pick.isdigit() and 1 <= int(pick) <= len(top) else top[0]
@@ -385,13 +398,13 @@ def _open_with(premise, lines, rows):
 def write(generate, premise, tries=4, learned=""):
     """A six-beat script for the premise that passes every check, with camera and prop choices."""
     # Think it through as the person first; the script is then written from those thoughts.
-    thoughts = generate(f"{BRIEF}\n{HUMAN}\nThis is happening to you: {premise}\nWhat actually goes through your head, moment by moment? "
+    thoughts = generate(f"{brief('writer')}\n{HUMAN}\nThis is happening to you: {premise}\nWhat actually goes through your head, moment by moment? "
                         'Reply with JSON only: {"thoughts": [str, str, str, str, str, str]}').get("thoughts")
     thoughts = " / ".join(str(t) for t in thoughts[:8])[:900] if isinstance(thoughts, list) else ""
     feedback = ""
     for _ in range(tries):
         reply = generate(
-            f"{RULES}\n{HUMAN}\n{BLUEPRINT}{learned}\n{SHOW}\nTurn this story into the spoken script. Keep its events and its ending, only tighten them: {premise}\n"
+            f"{brief('writer')}{RULES}\n{HUMAN}\n{BLUEPRINT}{learned}\n{SHOW}\nTurn this story into the spoken script. Keep its events and its ending, only tighten them: {premise}\n"
             f"What a calm person would worry about, use it: {thoughts}\n"
             "Six lines in order, 9 to 16 words each: 1 starts 'What to do if' and names the problem (under 14 words), 2 starts 'Don't' and warns against the obvious move, "
             "3 warns against the next move, 4 starts 'Instead,' with one small odd job, 5 it works far too well, 6 flat ending that names the same thing as line 1.\n"
@@ -427,7 +440,7 @@ def write(generate, premise, tries=4, learned=""):
                                "seconds": max(3, min(12, round(len(_words(line)) / 2.6) + 1)),
                                "location": row.get("location") if row.get("location") in LOCATIONS else "station",
                                "action": row.get("action") if row.get("action") in ACTIONS else action,
-                               "props": props, **({"staging": row["staging"]} if row.get("staging") in STAGINGS else {})})
+                               "props": props, **keep(row)})
             scenes = choose(stage(scenes))  # the set and the object on screen follow what is said
             # A script has to last at least twenty seconds to be accepted.
             short = 22 - sum(s["seconds"] for s in scenes)

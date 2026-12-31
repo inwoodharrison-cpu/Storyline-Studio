@@ -17,6 +17,40 @@ STAGINGS = {
     "bed": "the thing is tucked up in bed next to him",
     "pile": "a heap of people with the thing on top",
 }
+# Where the main camera stands, and who the second person is.
+VIEWS = {"front": "From the front", "left": "From the left", "right": "From the right", "above": "From above", "low": "From low down", "close": "Close up", "wide": "Further back"}
+GUESTS = {"grump": ("The grump", "an old man in a flat cap with a big white moustache"), "showman": ("The showman", "a loud man with a silver quiff and a gold bow tie"),
+          "dame": ("The dame", "a woman with a tall ginger beehive, glasses and pearls"), "beanpole": ("The beanpole", "a very tall thin man with curly black hair, glasses and a red bow tie")}
+
+
+def keep(row):
+    """The parts of a storyboard line that only this module understands."""
+    return {k: row[k] for k, options in (("staging", STAGINGS), ("view", VIEWS), ("who", GUESTS)) if isinstance(row.get(k), str) and row[k] in options}
+
+
+def look_from(cams, view):
+    """Move the main camera, or all of them for a size change, to where the owner or storyboard asked."""
+    if view not in VIEWS or view == "front":
+        return cams
+    out = []
+    for n, (eye, aim, lens, roll) in enumerate(cams):
+        x, y, z = (e - a for e, a in zip(eye, aim))
+        if view in ("close", "wide"):
+            k = .68 if view == "close" else 1.3
+            eye = tuple(a + v * k for a, v in zip(aim, (x, y, z)))
+        elif n == 0:
+            flat = math.hypot(x, y)
+            if view in ("left", "right"):
+                a = math.radians(-42 if view == "left" else 42)
+                eye = (aim[0] + flat * math.sin(a), aim[1] - flat * math.cos(a), eye[2])
+            elif view == "above":
+                eye = (aim[0] + x * .6, aim[1] + y * .62, aim[2] + flat * .72)
+            else:
+                eye = (aim[0] + x * .8, aim[1] + y * .85, .22)
+        out.append((eye, aim, lens, roll))
+    return out
+
+
 ORDER = ("hold", "help", "carry", "crowd", "giant", "swarm", "legs", "pile", "bed")
 CUES = (
     ("bed", r"bed|asleep|sleeps?|tuck\w*|pillow|duvet"),
@@ -167,6 +201,9 @@ def apply(shot, kind):
         """A few different people, copied to make a crowd."""
         names = ["grump", "showman", "dame", "beanpole"]
         rng.shuffle(names)
+        if spec.get("who") in names:  # the one asked for stands at the front
+            names.remove(spec["who"])
+            names.insert(0, spec["who"])
         originals = [person(n, (0, 0, 0)) for n in names[:min(count, 4)]]
         made = list(originals)
         while len(made) < count:
@@ -241,7 +278,7 @@ def apply(shot, kind):
         cams = [((.1, -4.8, .95), (0, -.2, .98), 42, 0), ((.5, -3.1, .25), (.05, -.5, .78), 30, 0), ((1.6, -4.0, 1.5), (0, -.3, .95), 42, 4)]
     elif kind == "help":
         k = min(.78 / w, .72 / h) * (1.35 if h > 1.3 * w and h > 1.2 else 1)
-        other = person(rng.choice(["grump", "showman", "dame", "beanpole"]), (.6, 0, 0), math.radians(-62))
+        other = person(spec.get("who") if spec.get("who") in GUESTS else rng.choice(list(GUESTS)), (.6, 0, 0), math.radians(-62))
         host.location, host.rotation_euler.z = (-.6, 0, 0), math.radians(62)
         host["base_location"] = tuple(host.location)
         reach = max(.12, min(.3, w * k / 2 - .02))
@@ -324,6 +361,8 @@ def apply(shot, kind):
     host.rotation_euler = tuple(host.rotation_euler)
     turn_rest = tuple(host.rotation_euler)
     prop["base_location"] = tuple(prop.location)
+
+    cams = look_from(cams, spec.get("view"))
 
     def cut(sec):
         """A new angle about every second and a half, and back to the main one for the ending."""
