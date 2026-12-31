@@ -15,7 +15,7 @@ class Style:
             kept = json.loads(self.path.read_text(encoding="utf8"))
         except (OSError, ValueError):
             kept = {}
-        options = kept.get("options") if isinstance(kept.get("options"), list) else []
+        options = [o for o in kept.get("options") or [] if isinstance(o, dict) and ideas.fits(o.get("text"))]
         level = kept.get("language") if kept.get("language") in ideas.LEVELS else "sweary"
         chosen = kept.get("opener") if isinstance(kept.get("opener"), str) else None
         # Until the owner picks, the agents' best one is used. An empty choice means no opening line at all.
@@ -80,7 +80,7 @@ class Style:
         for r in rows if isinstance(rows, list) else []:
             text = ideas.opener(r.get("text")) if isinstance(r, dict) else None
             mark = r.get("mark") if isinstance(r, dict) else None
-            if text and text.lower() not in have and isinstance(mark, (int, float)) and not isinstance(mark, bool):
+            if text and ideas.fits(text) and text.lower() not in have and isinstance(mark, (int, float)) and not isinstance(mark, bool):
                 now.append({"text": text, "mark": round(max(0., min(10., float(mark))), 1)})
                 have.add(text.lower())
         now.sort(key=lambda r: -r["mark"])

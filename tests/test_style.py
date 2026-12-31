@@ -55,6 +55,14 @@ class StyleTest(unittest.TestCase):
         self.assertNotIn("screen", out[1])
         self.assertIn("Is it the phone again?", out[2]["screen"]["messages"][0]["text"])
 
+    def test_an_opening_line_must_make_sense_before_if_you(self):
+        for good in ("On Pudding Lane,", "Our Kev reckons,", "House rules,", "Down the allotment", "My nan told me"):
+            self.assertTrue(ideas.fits(good), good)
+        for bad in ("If the queue forgets you,", "If the till accuses you", "When the postcode moves out", "The queue", "On your street", ""):
+            self.assertFalse(ideas.fits(bad), bad)
+        self.s.found([{"text": "If the queue forgets you", "mark": 8}])
+        self.assertEqual((self.s.read()["options"], self.s.read()["wanted"]), ([], True))
+
 
 if __name__ == "__main__":
     unittest.main()

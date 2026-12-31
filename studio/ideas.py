@@ -538,6 +538,19 @@ def opener(said):
     return said[0].upper() + said[1:] + ","
 
 
+WHERE = ("round", "on", "in", "at", "down", "up", "back", "over", "where", "by", "near", "outside", "behind", "under", "out", "upstairs", "downstairs")
+TOLD = re.compile(r"\b(?:reckons?|says?|said|swears?|taught (?:me|us)|told (?:me|us)|warned (?:me|us)|rules?|law|advice|orders?)$")
+
+
+def fits(said):
+    """Does '[these words], if you slam the fridge door' make sense? Only a place, a person who said it, or a rule can stand there."""
+    low = str(said or "").lower().strip(" ,")
+    words = low.split()
+    if not words or words[0] in ("if", "when", "whenever", "unless", "once", "while", "because", "until", "so", "but", "and", "then") or {"you", "your", "you're"} & set(words):
+        return False
+    return words[0] in WHERE or bool(TOLD.search(low))
+
+
 def openers(generate, had=()):
     """The researcher and writer look for the few words that start every video, and the reviewer marks them."""
     at("research", "Hunting for our opening line")
@@ -547,13 +560,16 @@ def openers(generate, had=()):
                      f"After our words the video goes straight into the story, for example:\n" + "\n".join(f"- [our words], {x}..." for x in samples) + "\n"
                      "What good ones have in common: 2 to 5 words; they set up a little world or a rule where this sort of thing is normal; they sound like a real British person; "
                      "they fit every story; they make you want the next word; you could shout them at a mate and he would know the videos.\n"
+                     "They go straight in front of 'if you', so they can never be an 'if' or 'when' themselves. Only three shapes work. "
+                     "A place we made up, with a funny ordinary name: On Gravy Lane. A person who told you, by name: Uncle Barry reckons. A rule somebody has: Nan's kitchen rules. "
+                     "Do not use those three, invent your own names.\n"
                      "Do not use or copy: 'in this town', 'in this world', 'welcome to', 'did you know', greetings, or any catchphrase from a real person, show or channel. It has to be ours.\n"
                      + ("Already suggested, so do not repeat: " + "; ".join(list(had)[-30:]) + "\n" if had else "")
-                     + 'Think of twelve very different ones: a place, a time, a rule, a person who told you, a job. Reply with JSON only: {"openers": ["...", "..."]}', think=True)
+                     + 'Think of fifteen: five places, five people, five rules. Reply with JSON only: {"openers": ["...", "..."]}', think=True)
     found = []
     for x in reply.get("openers") if isinstance(reply.get("openers"), list) else []:
         said = opener(x)
-        if said and said.lower() not in {h.lower() for h in [*had, *found]}:
+        if said and fits(said) and said.lower().strip(',') not in ("on gravy lane", "uncle barry reckons", "nan's kitchen rules") and said.lower() not in {h.lower() for h in [*had, *found]}:
             found.append(said)
     if not found:
         return []
