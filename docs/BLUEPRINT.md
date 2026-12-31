@@ -43,3 +43,9 @@ His outline must be recognisable as a thumbnail. He is ours: never copy the refe
 
 ## Before anything is filmed
 The owner reads the script and presses Film this one. A change they ask for on a finished video is already a yes.
+
+## Second-by-second pictures
+Every few words get their own picture (`studio/beats.py`), chosen by the storyboard agent from the actions in `studio/acts.py` and the older stagings. Each has its own sounds. `studio/gags.py` tests every shot (start, middle, end) by looking through the camera and swaps any that lose sight of the action.
+
+## Filming speed
+`poly_scene.quick` holds the fast settings, measured on the PC with `tools/speed_test.py`. `STORYLINE_CREWS` (default 3) sets how many Blenders film at once.

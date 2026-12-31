@@ -468,7 +468,7 @@ def build(col, key, variant=None):
         _sculpt(n("hatbrim"), col, head, (0, -.012, .15), [((-.01, 0, 0), (.01, 0, 0), .205, .205)], hair, .22, squash=(1, 1, .12))
         _sculpt(n("hatrib"), col, head, (0, 0, .325), [((0, -.11, -.02), (0, 0, .004), .022, .028), ((0, 0, .004), (0, .11, -.02), .028, .022)], hair, .22)
     elif style == "toque":
-        _sculpt(n("band"), col, head, (0, .006, .15 * hh), [((0, 0, -.02), (0, 0, .075), .178 * hw, .176 * hw)], hair, .85)
+        _sculpt(n("band"), col, head, (0, .006, .225 * hh), [((0, 0, -.1), (0, 0, .14), .186 * hw, .176 * hw)], hair, .85, squash=(1, 1, .4))  # sits on his head, above the eyebrows
         puffs = [((.115 * math.cos(a), .105 * math.sin(a), .33), (.15 * math.cos(a), .14 * math.sin(a), .4), .075, .085) for a in (k * math.tau / 9 for k in range(9))]
         _sculpt(n("toque"), col, head, (0, .01, 0), puffs + [((0, 0, .3), (0, 0, .43), .15, .13)], hair, .85, voxel=.009)
     elif style == "curls":

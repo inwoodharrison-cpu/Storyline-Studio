@@ -6,8 +6,9 @@ import math
 import re
 
 try:
-    from studio import cutting, devices, moves, steps
+    from studio import acts, cutting, devices, moves, steps
 except ImportError:  # inside Blender the studio folder itself is on the path
+    import acts
     import cutting
     import devices
     import moves
@@ -38,7 +39,9 @@ def keep(row):
     """The parts of a storyboard line that only this module understands."""
     screen = devices.clean(row.get("screen"))
     first = {"opener": row["opener"][:32]} if isinstance(row.get("opener"), str) and str(row.get("narration") or "").startswith(row["opener"][:32]) else {}
-    return {**({"screen": screen} if screen else {}), **first, **{k: row[k] for k, options in (("staging", STAGINGS), ("view", VIEWS), ("who", {*GUESTS, *CREW}), ("sign", steps.SIGNS), ("move", moves.ACTING)) if isinstance(row.get(k), str) and row[k] in options}}
+    from studio import beats
+    shown = beats.clean(row.get("beats"), row.get("narration"))
+    return {**({"screen": screen} if screen else {}), **({"beats": shown} if shown else {}), **first, **{k: row[k] for k, options in (("staging", STAGINGS), ("view", VIEWS), ("who", {*GUESTS, *CREW}), ("sign", steps.SIGNS), ("move", moves.ACTING)) if isinstance(row.get(k), str) and row[k] in options}}
 
 
 def look_from(cams, view):
@@ -65,6 +68,7 @@ def look_from(cams, view):
 
 
 STAGINGS.update(steps.KINDS)
+STAGINGS.update(acts.KINDS)
 ORDER = ("hold", "help", "carry", "crowd", "giant", "swarm", "legs", "pile", "bed")
 CUES = (
     ("bed", r"bed|asleep|sleeps?|tuck\w*|pillow|duvet"),
@@ -177,7 +181,8 @@ def apply(shot, kind):
     from mathutils import Vector
     col, scene, spec = shot["collection"], shot["scene"], shot["spec"]
     host, prop = shot["actor"], shot["props"][0][1]
-    for _, other in shot["props"][1:]:
+    second = shot["props"][1][1] if len(shot["props"]) > 1 and kind in acts.PAIRS else None
+    for _, other in shot["props"][2 if second else 1:]:
         for part in list(_tree(other)):
             col.objects.unlink(part)
     shot["props"] = shot["props"][:1]
@@ -193,6 +198,7 @@ def apply(shot, kind):
     (w, d, h), mid = _size(prop)
     dressed = steps.dress(col, scene, prop, _tree(prop), (w, d, h), mid, spec["sign"]) if spec.get("sign") in steps.SIGNS else None
     parts = {"host": host, "extras": []}
+    beside = (second, *_size(second)) if second else None
     fps = max(1, scene.render.fps)
     seconds = spec["frames"] / fps
 
@@ -229,11 +235,11 @@ def apply(shot, kind):
     host.location, host.rotation_euler = (0, 0, 0), (0, 0, 0)
     cams = []
     if kind in ("hold", "crowd", "bed", "swarm"):
-        k = min(.72 / w, .66 / h, .5 / max(d, .01)) * (1.45 if h > 1.3 * w and h > 1.2 else 1)
+        k = min(.72 / w, .66 / h, .5 / max(d, .01)) * (1.3 if h > 1.3 * w and h > 1.2 else 1)
         half = min(.33, w * k / 2 + .015)
     if kind == "hold":
         def update(i, sec, t):
-            z = .93 + .02 * math.sin(sec * 3.1) + .05 * max(0, math.sin(sec * 1.5)) ** 6
+            z = min(.93, 1.27 - h * k / 2) + .02 * math.sin(sec * 3.1) + .05 * max(0, math.sin(sec * 1.5)) ** 6
             place(prop, (0, -.4, z), k, (0, .05 * math.sin(sec * 2.3), 0))
             return {"L": (-half, -.38, z - .02), "R": (half, -.38, z - .02)}, (math.radians(7), 0)
         cams = [((.12, -3.0, 1.32), (0, -.1, 1.17), 50, 0), ((.8, -2.2, 1.35), (.0, -.25, 1.08), 42, 4), ((-.5, -2.5, .8), (0, -.1, 1.16), 45, -3)]
@@ -360,6 +366,11 @@ def apply(shot, kind):
     elif kind in steps.KINDS:
         update, cams = steps.build(kind, {"col": col, "host": host, "prop": prop, "place": place, "person": person, "box": _box, "parts": parts,
                                           "w": w, "d": d, "h": h, "rng": rng, "seconds": seconds, "spec": spec, "shot": shot})
+    elif kind in acts.ACTS:
+        update, cams = acts.build(kind, {"col": col, "host": host, "prop": prop, "place": place, "person": person, "box": _box, "parts": parts, "copy": lambda o: _copy(col, o), "other": beside,
+                                         "w": w, "d": d, "h": h, "rng": rng, "seconds": seconds, "spec": spec, "shot": shot})
+        if second:
+            parts["movers"].append(second)
     else:  # bed: him and it, tucked up together, seen from above
         lift = .5
         _box(col, "bed base", (0, .1, .2), (1.9, 2.5, .34), "8a5a38", .06)
@@ -376,7 +387,7 @@ def apply(shot, kind):
         def update(i, sec, t):
             place(prop, (.45, 1.12 - h * k / 2, .92 - d * k / 2), k, (math.radians(-90), 0, 0))
             return None, (0, math.radians(-30 if t > .35 else 0))
-        cams = [((0, -1.5, 4.1), (0, .3, .7), 40, 0), ((.1, -2.6, 2.3), (0, .55, .85), 45, 0), ((-.3, -.6, 3.4), (0, .55, .8), 42, 6)]
+        cams = [((.1, -1.5, 4.1), (.1, .35, .7), 38, 0), ((.2, -2.6, 2.3), (.12, .55, .85), 40, 0), ((-.1, -.6, 3.4), (.14, .55, .8), 36, 4)]
     host.rotation_euler = tuple(host.rotation_euler)
     turn_rest = tuple(host.rotation_euler)
     prop["base_location"] = tuple(prop.location)
@@ -418,6 +429,8 @@ def apply(shot, kind):
     order = [("cam", 0), *([("thing", 1)] if close else []), ("face", 0), ("cam", 1), *([("detail", 0)] if close else []), *([("guest", 0)] if guests else []), ("high", 0), ("cam", 2), *([("thing", -1)] if close else [])]
     # Lines do not all open on the same picture.
     order = order if not n0 else order[n0 % 3:] + order[:n0 % 3]
+    if "beat" in spec:  # one picture for a few words: show what happens first, then get closer
+        order = [*([("face", 0)] if spec.get("face") else []), ("cam", n0 % 3 if n0 and kind != "says" else 0), *([("thing", 1)] if close else []), ("cam", (n0 + 1) % 3), *([("guest", 0)] if guests else [])]
 
     def guest():
         head = people.controls(guests[0])["head"].matrix_world
@@ -443,6 +456,9 @@ def apply(shot, kind):
         flat = Vector((eye.x - aim.x, eye.y - aim.y, 0))
         return aim + Vector((flat.x * math.cos(up), flat.y * math.cos(up), max(eye.z - aim.z, flat.length * math.sin(up))))
 
+    def air(o):
+        return o.hide_render or bool(re.search(r"^Type|haze|mote|dust|glow|rain|spark", o.name, re.I))
+
     def look_for_a_way(f):
         """If furniture or a wall is in the way, how to get round it: over the top, or else in front of it. Slow, so asked once a shot."""
         eye, aim, deps = Vector(f[0]), Vector(f[1]), bpy.context.evaluated_depsgraph_get()
@@ -453,7 +469,7 @@ def apply(shot, kind):
                 hit, spot, _, _, o, _ = scene.ray_cast(deps, start, way, distance=left)
                 if not hit:
                     return None
-                if o.name not in own and not re.search(r"^Type|haze|mote|dust|glow|rain|spark", o.name, re.I) and min(o.dimensions) > .004:
+                if o.name not in own and not air(o) and min(o.dimensions) > .004:
                     return (spot - aim).length
                 left -= (spot - start).length + .01
                 start = spot + way * .01
@@ -480,9 +496,88 @@ def apply(shot, kind):
         far = (eye - aim).length
         return tuple(aim + (eye - aim).normalized() * min(far, much)), f[1], lens * min(1, max(.5, much / far)), roll
 
-    def framing(what, k):
+    def framing(what, k, back=1.):
         bpy.context.view_layer.update()
-        return clear({"face": face, "guest": guest, "detail": detail, "high": high}[what]() if what in ("face", "guest", "detail", "high") else thing(k) if what == "thing" else cams[k % len(cams)], (what, k))
+        f = {"face": face, "guest": guest, "detail": detail, "high": high}[what]() if what in ("face", "guest", "detail", "high") else thing(k) if what == "thing" else cams[k % len(cams)]
+        if back != 1:
+            f = (tuple(m + (e - m) * back for e, m in zip(f[0], f[1])), *f[1:])
+        return clear(f, (what, k, back))
+
+    whose = {**{o.name: "prop" for o in _tree(prop)}, **{o.name: "host" for o in _tree(host)}, **{o.name: "guest" for p in parts["extras"] for o in _tree(p)}}
+    for p in parts.get("movers", []):
+        for o in _tree(p):
+            whose.setdefault(o.name, "more")
+
+    def sight(f):
+        """What is really on screen from here: how much of the picture is the thing, the host or somebody else, and how much is something right up against the lens."""
+        eye, aim, tall = Vector(f[0]), Vector(f[1]), 16 / f[2]
+        deps, turn = bpy.context.evaluated_depsgraph_get(), (aim - eye).to_track_quat("-Z", "Y")
+        far, got = (aim - eye).length, {"prop": 0, "host": 0, "guest": 0, "more": 0, "near": 0, "cut": 0}
+        for row in range(11):
+            for column in range(7):
+                way = turn @ Vector(((column / 3 - 1) * tall * .5625 * .93, (row / 5 - 1) * tall * .93, -1)).normalized()
+                start = eye
+                for _ in range(6):  # straight through haze, sparks and captions
+                    hit, spot, _, _, o, _ = scene.ray_cast(deps, start, way, distance=30)
+                    if not hit or not air(o):
+                        break
+                    start = spot + way * .01
+                if hit:
+                    name = whose.get(o.name)
+                    got["near"] += name not in ("host", "guest") and (spot - eye).length < far * .4
+                    if name:
+                        got[name] += 1
+                        got["cut"] += name == "prop" and column in (0, 6)
+        return {k: v / 77 for k, v in got.items()}
+
+    def worth(what, f):
+        """0 to 1: does this picture show what it is meant to? A blank wall of colour or a hidden face is worth nothing."""
+        got = sight(f)
+        if got["near"] > .3 or got["prop"] > .78:
+            return 0.
+        if what in ("face", "guest"):
+            other = got["prop"] + got["host" if what == "guest" else "guest"]
+            return min(1, got["guest" if what == "guest" else "host"] / .4) * max(0, 1 - other * 3)
+        people_in = got["host"] + got["guest"]
+        if what in ("thing", "detail"):
+            return min(1, got["prop"] / .15)
+        shown = got["prop"] + got["more"] / 2
+        whole = .72 if got["cut"] > got["prop"] * .22 else 1  # the star is half out of the picture
+        return whole * min(1, shown / .05) * (.6 + .4 * min(1, people_in / .04)) * (1 if shown + people_in > .1 else .5)
+
+    def tested(shots):
+        """Watch every shot at its start, middle and end before it is filmed. One that loses sight of things steps back, or is swapped."""
+        frames, was = max(1, spec["frames"] - 1), parts.get("hands")
+        rest = [(o, o.location.copy(), o.rotation_euler.copy(), o.scale.copy()) for o in scene.objects]
+        out = []
+
+        def mark(what, a, b):
+            low = 1.
+            for sec in (a + .04, (a + b) / 2, b - .04):
+                update(min(frames, max(0, round(sec * fps))), sec, min(1, sec * fps / frames))
+                low = min(low, worth(what[0], framing(*what)))
+                if not low:
+                    break
+            return low
+        for a, b, what in shots:
+            again = out and out[-1][2][:2] == what[:2]  # the shot before was swapped for this one
+            best = (0 if again else mark(what, a, b), what)
+            others = [(*what, back) for back in (1.3, 1.7)] if what[0] not in ("face", "guest") else []
+            others = [] if again else others
+            others += [o for o in [("cam", 0), ("cam", 1), ("cam", 2), ("cam", 0, 1.35), ("cam", 1, 1.35), ("cam", 0, 1.8), ("high", 0)] if o != what and not (out and out[-1][2][:2] == o[:2])]
+            for other in others:
+                if best[0] >= .75:
+                    break
+                got = mark(other, a, b)
+                if got > best[0] + .05:
+                    best = (got, other)
+            out.append((a, b, best[1]))
+            edit.setdefault("worth", []).append(round(best[0], 2))
+        for o, at, turn, size_ in rest:
+            o.location, o.rotation_euler, o.scale = at, turn, size_
+        parts["hands"] = was
+        bpy.context.view_layer.update()
+        return out
 
     def plan_edit():
         """Decided once the words are known: where the joins fall, what each picture is, and how one becomes the next."""
@@ -499,6 +594,7 @@ def apply(shot, kind):
                 fresh = next((o for o in left if cutting.joins([before, framing(*o)]) == ["cut"]), left[0])
                 what = left.pop(left.index(fresh))
             shots.append((a, b, what))
+        shots = tested(shots)
         edit["shots"], edit["joins"] = shots, cutting.joins([framing(*w) for _, _, w in shots])
         if not n0:  # how far back the opening flight can start without a wall in the way
             near = framing(*shots[0][2])
@@ -544,7 +640,7 @@ def apply(shot, kind):
         for n, p in enumerate(parts["extras"]):
             if p in parts.get("still", ()):
                 continue
-            people.pose(p, .5, sec + n * 1.7, "react" if kind == "help" else "idle", move=None if parts["hands"].get(p) or kind == "help" else CROWD[(n + int(spec.get("shot", 0))) % len(CROWD)], jaw=0, gesture=.2, nod=0, record=record, hands=parts["hands"].get(p))
+            people.pose(p, .5, sec + n * 1.7, "react" if kind == "help" else "idle", move=None if parts["hands"].get(p) or kind == "help" or p in parts.get("walkers", ()) else CROWD[(n + int(spec.get("shot", 0))) % len(CROWD)], jaw=0, gesture=.2, nod=0, walking=1. if p in parts.get("walkers", ()) else 0., record=record, hands=parts["hands"].get(p))
     run(0)
-    shot["gag"] = {"movers": parts.get("movers", []), "run": run, "extras": extras, "cut": cut, "cuts": cuts, "kind": kind, "people": parts["extras"][:3]}
+    shot["gag"] = {"movers": parts.get("movers", []), "run": run, "extras": extras, "cut": cut, "cuts": cuts, "edit": edit, "kind": kind, "people": parts["extras"][:3]}
     shot["studio"] = True

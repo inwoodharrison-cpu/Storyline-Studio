@@ -19,7 +19,12 @@ WRITERS_ROOM = ("research", "writer", "storyboard", "reviewer")  # these read th
 STAGED = {"hold": "He holds it up", "carry": "He carries it", "giant": "As big as a house", "legs": "It grows legs",
           "help": "Argue over it", "crowd": "A crowd stares", "swarm": "Dozens of them", "bed": "Tucked up in bed", "pile": "A heap of people",
           "line": "On the washing line", "bath": "In the bath", "pram": "In a pram", "lead": "On a lead", "counter": "Over a counter", "dinner": "Sat down to dinner",
-          "desk": "Behind a desk", "pot": "In a flowerpot", "parked": "Getting a ticket", "sick": "Ill in bed"}
+          "desk": "Behind a desk", "pot": "In a flowerpot", "parked": "Getting a ticket", "sick": "Ill in bed",
+          "feed": "He feeds it", "follow": "It follows him home", "chase": "It chases someone", "bark": "It shouts at something", "flood": "It floods the place crying", "sneeze": "A massive sneeze",
+          "grow": "It grows huge", "shrink": "It shrinks to nothing", "multiply": "One turns into loads", "slam": "He whacks it", "throw": "He throws it", "shout": "He shouts at it", "hide": "He hides from it",
+          "run": "He grabs it and runs", "call": "He is on the phone", "queue": "A queue of people with theirs", "knock": "It turns up at the door", "rain": "It gets rained on", "pay": "His money flies off",
+          "boom": "It blows up", "sit": "It sits in his chair", "push": "He shoves it along", "drop": "It falls from the sky", "says": "Someone says it, in a bubble", "day": "A page off the calendar",
+          "hug": "He hugs it", "fly": "It floats away with him", "floor": "It has his bed, he is on the floor"}
 
 
 def init(store):
@@ -148,6 +153,14 @@ def covers(note, cuts):
     return [i for i, c in enumerate(cuts) if i == note["scene"] or (c["start"] < end - .05 and c["start"] + c["seconds"] > note["at"] + .05)]
 
 
+def _part(note, cuts):
+    """How far through its line a note on one moment is, from 0 to 1."""
+    if note["until"] is not None or note["scene"] >= len(cuts):
+        return None
+    cut = cuts[note["scene"]]
+    return min(.999, max(0., (note["at"] - cut["start"]) / max(.1, cut["seconds"])))
+
+
 def _change(raw):
     """Only choices the studio can film."""
     raw = raw if isinstance(raw, dict) else {}
@@ -238,8 +251,28 @@ def apply_changes(scenes, notes):
             change["staging"] = "help"  # someone else can only be seen when a second person is in the shot
         scene.update(change)
         if note["change"].get("line"):
+            scene.pop("beats", None)  # new words need new pictures
+        elif {"staging", "location", "who"} & set(change):
+            _repicture(scene, change, note.get("part"))
+        if note["change"].get("line"):
             scene["seconds"] = max(3, min(12, round(len(scene["narration"].split()) / 2.6) + 1))
     return out
+
+
+def _repicture(scene, change, part):
+    """A change to what is seen goes to the picture that was on screen at that moment (part is how far through the line), or to every one."""
+    from studio import beats
+    rows = beats.clean(scene.get("beats"), scene["narration"]) or beats.plan(scene)
+    if not rows:
+        return
+    word = part * len(scene["narration"].split()) if part is not None else None
+    hit = [rows[max((i for i, b in enumerate(rows) if b["from"] <= word), default=0)]] if word is not None else rows
+    for b in hit:
+        b.update({k: change[k] for k in ("staging", "location", "who") if k in change})
+        if "staging" in change:
+            b.pop("face", None)
+            b.pop("with", None)
+    scene["beats"] = rows
 
 
 def send_back(store, edits, episode_id, apply_edit):
@@ -255,6 +288,7 @@ def send_back(store, edits, episode_id, apply_edit):
     cuts = timings(episode)
     for n in notes:
         n["scenes"] = covers(n, cuts)
+        n["part"] = _part(n, cuts)
     if pending(store, episode_id):
         raise WorkflowError("The agents are already working on this one.")
     said = "; ".join(n["text"] or ", ".join(v if isinstance(v, str) else "new messages on the screen" for v in n["change"].values()) for n in notes)[:280]
@@ -302,6 +336,7 @@ def revised(store, spec, scenes, apply_edit):
     notes = [n for n in rows(store, family(store, spec["episode_id"])[0]) if n["id"] in ids]
     for n in notes:
         n["scenes"] = covers(n, timings(episode))
+        n["part"] = _part(n, timings(episode))
     base = apply_changes(before, notes)
     touched = {n["scene"] for n in spec["notes"]}
     if not isinstance(scenes, list) or len(scenes) != len(base):
@@ -313,7 +348,7 @@ def revised(store, spec, scenes, apply_edit):
         wanted = _change({**new, "line": new.get("narration"), "thing": next(iter(new.get("props") or []), None)})
         now["view"] = now["view"] or "front"  # the ordinary camera, so choosing it is not a change
         change = {k: v for k, v in wanted.items() if v != now[k]}
-        out += apply_changes([scene], [{"scene": 0, "change": change}])
+        out += apply_changes([scene], [{"scene": 0, "change": change, "part": next((n["part"] for n in notes if i in n["scenes"]), None)}])
     if out == before:
         raise WorkflowError("The agents could not turn that into a change. Try saying it another way, or pick an option.")
     new_id = apply_edit(store, spec["episode_id"], episode["title"], out, spec["request"])

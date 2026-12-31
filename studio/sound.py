@@ -127,6 +127,9 @@ def effect(name, rate):
         return _join(r, (0, _noise(r, .16, 11000, 22, .9)), *[(.02 + rng.random() * .4, _tone(r, .18, [(rng.uniform(1800, 5200), 1900)], 24)) for _ in range(12)])
     if name == "fire":
         return _noise(r, 1.0, 8000, 2.4, .1, lambda t: .6 + .4 * math.sin(t * 60) * math.sin(t * 23))
+    if name == "crunch":
+        bite = _noise(r, .09, 9000, 26, .85, lambda t: 1 if int(t * 90) % 2 else .3)
+        return _join(r, (0, bite), (.1, [v * .7 for v in bite]), (.19, [v * .5 for v in bite]))
     if name == "swarm":
         return _join(r, *[(k * .085, [v * .6 for v in pop(r)]) for k in range(12)])
     if name == "slam":

@@ -72,14 +72,19 @@ def stage(scenes):
         line, own = scene.get("narration") or "", scene.get("location")
         named = mentioned(line)
         subject = out[0]["props"][0] if out and out[0]["props"] else None
-        if named:  # the star of the story stays on screen whenever it is mentioned
+        planned = next(iter(scene.get("props") or []), None) if scene.get("sign") else None
+        if planned:  # the story plan has already said what this is about; "share your crisps" must not make crisps the star
+            thing = planned
+        elif named:  # the star of the story stays on screen whenever it is mentioned
             thing = subject if subject in named else named[0]
         elif subject:
             thing = subject
         elif thing is None:
             thing = next(iter(scene.get("props") or []), None)
-        said = place_of(line)
-        if said:
+        said = None if planned else place_of(line)
+        if planned:
+            place = own if own in NEAR else place or "kitchen"
+        elif said:
             place = said
         elif place is None:
             place = own if own in NEAR else "kitchen"

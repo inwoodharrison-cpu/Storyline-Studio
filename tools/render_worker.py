@@ -82,20 +82,15 @@ def run_job(url, password, job):
                 if len(frames) >= total:
                     send("Adding sound and captions, then checking the video", total, total)
                     continue
-                scene, seen = 1, 0
-                for s in task["scenes"]:
-                    seen += int(s["frames"])
-                    if seen > len(frames):
-                        break
-                    scene += 1
                 # The second newest frame is certainly finished being written.
-                send(f"Filming scene {scene} of {len(task['scenes'])}", len(frames), total,
-                     thumbnail(frames[-2]) if len(frames) > 1 else None)
+                newest = sorted(frames[-400:], key=lambda f: f.stat().st_mtime)
+                send(f"Filming {len(task['scenes'])} pictures" if len(task["scenes"]) > 7 else "Filming", len(frames), total, thumbnail(newest[-2]) if len(frames) > 1 else None)
             except Exception:
                 pass
 
     threading.Thread(target=report, daemon=True).start()
     os.environ["STORYLINE_SCENE_STORE"] = str(work / "scene-store")
+    os.environ.setdefault("STORYLINE_CREWS", "3")  # three cameras at once; one alone leaves most of the graphics card waiting
     try:
         video, meta = render_story(job["story"], out, preview=job["preview"], voice_provider=job["voice_provider"],
                                    checkpoint_root=work / "checkpoints" / str(job["attempt_id"]),

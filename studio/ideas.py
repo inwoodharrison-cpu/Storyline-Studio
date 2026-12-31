@@ -547,6 +547,46 @@ def screens(generate, lines, scenes, thing):
     return out
 
 
+def pictures(generate, lines, scenes, thing):
+    """The storyboard artist gives every few words their own picture, showing exactly what is being said as it is said."""
+    from studio import beats
+    from studio.things import NEAR, WORDS
+    at("storyboard", "Drawing every few words")
+    name, out = chains.THINGS.get(thing, thing.replace("_", " ")), [dict(s) for s in scenes]
+    names = [k for k in STAGINGS if k not in ("day", "says")]
+    for start in range(0, len(lines), 2):
+        spans = {n: beats.pieces(lines[n]) for n in range(start, min(start + 2, len(lines)))}
+        ask = "\n".join(f"{n + 1}{chr(97 + k)}. {' '.join(lines[n].split()[a:b])}" for n, rows in spans.items() for k, (a, b) in enumerate(rows))
+        reply = generate(f"{brief('storyboard')}\nYou are the storyboard artist. The story is about a {name}:\n" + "\n".join(f"{i}. {x}" for i, x in enumerate(lines, 1))
+                         + "\n\nThe film shows exactly what is being said, second by second, as big and over the top as possible. Here are the next pieces of the voice. "
+                           f"Give every piece its own picture. The {name} is 'the thing' and he is our host.\n{ask}\n\n"
+                           "Pictures you can film:\n" + "\n".join(f"- {k}: {STAGINGS[k]}" for k in names)
+                         + "\n- says: somebody leans in and says it, with the words in a bubble (only for words in quotation marks)\n- day: a page is torn off a giant calendar (only when a day is all the piece is about)\n"
+                           "- face: close on his deadpan face (only for a remark with nothing to show, once a line at most)\n"
+                           "Take the words literally: if it says follows you home, show follow; if it says barks at the kettle, show bark with a mug. Never the same picture twice in a row.\n"
+                           f"with is a second object in the picture, only for {', '.join(beats.acts.PAIRS)}, one of {sorted(WORDS)}, or null.\nplace is one of {sorted(NEAR)}, wherever it would really happen.\n"
+                           'Reply with JSON only: {"pictures": [{"piece": "1a", "picture": str, "with": str or null, "place": str}]}')
+        rows = {str(r.get("piece")).strip(". ").lower(): r for r in reply.get("pictures") if isinstance(r, dict)} if isinstance(reply.get("pictures"), list) else {}
+        for n, pairs in spans.items():
+            own = {b["from"]: b for b in beats.plan({**out[n], "first": n == 0})}
+            shown = []
+            for k, (a, b) in enumerate(pairs):
+                r, base = rows.get(f"{n + 1}{chr(97 + k)}", {}), own.get(a, {"from": a, "staging": "hold", "face": True})
+                pick = r.get("picture")
+                if base["staging"] in ("says",) or pick not in {*names, "day", "face"} or (pick == "day" and not base.get("quote")):
+                    shown.append(base)  # a quote is always seen being said; anything unusable falls back to the words themselves
+                    continue
+                beat = {"from": a, "staging": "hold" if pick == "face" else pick, **({"face": True} if pick == "face" else {}), **{key: base[key] for key in ("plain", "quote") if key in base}}
+                if isinstance(r.get("with"), str) and r["with"] != thing and pick in beats.acts.PAIRS:
+                    beat["with"] = r["with"]
+                if isinstance(r.get("place"), str):
+                    beat["location"] = r["place"]
+                shown.append(beat)
+            out[n]["beats"] = beats.clean(shown, lines[n])
+            note(f"Line {n + 1} shows: " + ", ".join(f"{b['staging']}{' with ' + b['with'] if b.get('with') else ''}" for b in out[n]["beats"]))
+    return out
+
+
 TAKEN = ("in this town", "in this world", "in this hood", "in my town", "in this village", "in this city", "in this house", "what to do", "did you know", "imagine", "welcome", "hello", "hey", "hi ", "once upon",
          "nobody talks", "pov", "story time", "storytime", "listen up", "breaking")
 
@@ -649,4 +689,9 @@ def write(generate, premise, tries=5, learned=""):
         raise RuntimeError(f"The best script only got {mark:.1f} out of 10.")
     title = f"What to do if {opening}"[:140]
     note(f"Script passed: {title} | " + " / ".join(lines))
-    return title, screens(generate, lines, cameras(generate, lines, chains.scenes(world, thing, lines, opening)), thing)
+    scenes = screens(generate, lines, cameras(generate, lines, chains.scenes(world, thing, lines, opening)), thing)
+    try:
+        scenes = pictures(generate, lines, scenes, thing)
+    except Exception as exc:  # the words themselves choose the pictures if the artist cannot
+        note(f"Pictures left to the words: {exc}")
+    return title, scenes

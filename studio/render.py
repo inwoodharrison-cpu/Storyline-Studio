@@ -372,6 +372,11 @@ def render_episode(storyboard,out_dir,preview=True,*,resolution=None,sample_fps=
         offset=0.0
         for r in scenes:r["start_seconds"]=offset;offset+=r["actual_seconds"]
         _wav_write(work/"episode.wav",full)
+        lines=scenes  # what the script calls a line; from here on a scene is one picture
+        if style_profile=="low_poly" and any(r.get("staging") for r in scenes) and os.getenv("STORYLINE_3D_CAPTIONS","1")=="1":
+            from studio import beats
+            for r in scenes:r["words"]=_word_frames(r,fps)
+            scenes=beats.expand(scenes,fps)
         if style_profile=="low_poly":
             from studio.poly_timing import derive_scene_performance
             for r in scenes:
@@ -381,28 +386,29 @@ def render_episode(storyboard,out_dir,preview=True,*,resolution=None,sample_fps=
                 if cues:
                     from studio.lipsync import jaw_track
                     r["performance"].update(jaw=jaw_track(cues,r["performance"]["frames"],fps),mouth_animation_mode="rhubarb_phoneme_jaw",phoneme_lip_sync=True)
-        caption_count=_captions(work/"captions.ass",scenes,w,h)
+        caption_count=_captions(work/"captions.ass",lines,w,h)
         type3d=style_profile=="low_poly" and os.getenv("STORYLINE_3D_CAPTIONS","1")=="1"
         if type3d:
-            for r in scenes:r["words"]=_word_frames(r,fps)
+            for r in scenes:
+                if "line" not in r:r["words"]=_word_frames(r,fps)
         music=os.getenv("STORYLINE_MUSIC","1")=="1"
         if music:
             from studio.sound import mix
             from studio.things import cues
             seed=int(hashlib.sha256(" ".join(r["narration"] for r in scenes).encode()).hexdigest()[:8],16)
-            _wav_write(work/"mixed.wav",mix(full,[r["start_seconds"] for r in scenes],RATE,seed,cues(scenes),[]))
+            _wav_write(work/"mixed.wav",mix(full,[r["start_seconds"] for r in lines],RATE,seed,sorted(x for r in scenes for x in r["sounds"]) if scenes is not lines else cues(scenes),[]))
         # Preserve the actual committed frames if a render is interrupted.
         # Quantities, scene direction, renderer source and quality options all
         # participate in the cache identity, preventing mismatched footage.
         from studio.things import effects
-        for index,r in enumerate(scenes):r["shot"]=index;r["last"]=index==len(scenes)-1;r["fx"]=effects(r["narration"])
+        for index,r in enumerate(scenes):r["shot"]=index;r["last"]=index==len(scenes)-1;r["fx"]=[] if "line" in r else effects(r["narration"])
         # One big moment at most, and only if a line asks for one; the escalation scene wins a tie.
         climax=max((i for i,r in enumerate(scenes) if r["fx"]),key=lambda i:(scenes[i]["scene_type"]=="escalation",i),default=None)
         for index,r in enumerate(scenes):r["climax"]=index==climax
-        visual_recipe={"width":w,"height":h,"sample_fps":fps,"scenes":[{k:r[k] for k in ("scene_type","props","location","place","action","character","frames","shot","lead","crew","set","climax","last","staging","view","who","sign","move","fx","narration","words","screen") if k in r} for r in scenes],
+        visual_recipe={"width":w,"height":h,"sample_fps":fps,"scenes":[{k:r[k] for k in ("scene_type","props","location","place","action","character","frames","shot","lead","crew","set","climax","last","staging","view","who","sign","move","fx","narration","words","screen","quote","beat","face") if k in r} for r in scenes],
                        "source_sha256":hashlib.sha256(script.read_bytes()+script.with_name("filmcraft.py").read_bytes()+script.with_name("render_techniques.py").read_bytes()).hexdigest(),
                        "filmcraft":os.getenv("STORYLINE_FILMCRAFT","0" if preview else "1"),
-                       "engine":os.getenv("STORYLINE_RENDER_ENGINE","EEVEE"),"hdri":sorted(p.name for p in (Path(__file__).resolve().parents[1]/"assets"/"polyhaven").glob("*.hdr"))+sorted(p.name for p in (Path(__file__).resolve().parents[1]/"assets"/"polyhaven"/"tex").glob("*.jpg")),"cast":os.getenv("STORYLINE_CAST","crew"),"cast_source":hashlib.sha256(script.with_name("people.py").read_bytes()+script.with_name("poly_graphics.py").read_bytes()+script.with_name("action.py").read_bytes()+script.with_name("type3d.py").read_bytes()+script.with_name("worlds.py").read_bytes()+script.with_name("backdrop.py").read_bytes()+script.with_name("shots.py").read_bytes()+script.with_name("places.py").read_bytes()+script.with_name("things.py").read_bytes()+script.with_name("gags.py").read_bytes()+script.with_name("cutting.py").read_bytes()+script.with_name("devices.py").read_bytes()+script.with_name("steps.py").read_bytes()).hexdigest(),"samples":os.getenv("STORYLINE_RENDER_SAMPLES","default")}
+                       "engine":os.getenv("STORYLINE_RENDER_ENGINE","EEVEE"),"hdri":sorted(p.name for p in (Path(__file__).resolve().parents[1]/"assets"/"polyhaven").glob("*.hdr"))+sorted(p.name for p in (Path(__file__).resolve().parents[1]/"assets"/"polyhaven"/"tex").glob("*.jpg")),"cast":os.getenv("STORYLINE_CAST","crew"),"cast_source":hashlib.sha256(script.with_name("people.py").read_bytes()+script.with_name("poly_graphics.py").read_bytes()+script.with_name("action.py").read_bytes()+script.with_name("type3d.py").read_bytes()+script.with_name("worlds.py").read_bytes()+script.with_name("backdrop.py").read_bytes()+script.with_name("shots.py").read_bytes()+script.with_name("places.py").read_bytes()+script.with_name("things.py").read_bytes()+script.with_name("gags.py").read_bytes()+script.with_name("cutting.py").read_bytes()+script.with_name("devices.py").read_bytes()+script.with_name("steps.py").read_bytes()+script.with_name("acts.py").read_bytes()).hexdigest(),"samples":os.getenv("STORYLINE_RENDER_SAMPLES","default")}
         if any(r["character"]=="dex" for r in scenes):
             native=Path(__file__).resolve().parents[1]/"assets"/"new-cast"/"Dex_character.blend"
             if not native.is_file():
@@ -436,8 +442,21 @@ def render_episode(storyboard,out_dir,preview=True,*,resolution=None,sample_fps=
         # One Blender process per episode; files and data are local.
         render_timeout=int(os.getenv("STORYLINE_RENDER_TIMEOUT","7200" if not preview else "3600"))
         if not 60<=render_timeout<=14400:raise RenderError("STORYLINE_RENDER_TIMEOUT must be 60–14400 seconds.")
-        logs=_run([blender,"-b","--disable-autoexec","--factory-startup","-t",str(job["threads"]),"--python",str(script),
-                   "--",str(work/"render.json")],cwd=work,timeout=render_timeout)
+        def film(plan):
+            return _run([blender,"-b","--disable-autoexec","--factory-startup","-t",str(job["threads"]),"--python",str(script),"--",str(plan)],cwd=work,timeout=render_timeout)
+        crews=max(1,min(4,int(os.getenv("STORYLINE_CREWS","1")),len(scenes))) if style_profile=="low_poly" else 1
+        if crews>1:
+            # Several cameras at once, each with its own scenes, because one film leaves most of the graphics card waiting.
+            from concurrent.futures import ThreadPoolExecutor
+            shares=[[] for _ in range(crews)];load=[0]*crews
+            for i in sorted(range(len(scenes)),key=lambda i:-scenes[i]["frames"]):
+                k=load.index(min(load));shares[k].append(i);load[k]+=scenes[i]["frames"]+40  # building a set costs about as much as forty frames
+            plans=[]
+            for k,mine in enumerate(shares):
+                plans.append(work/f"render-{k}.json");plans[-1].write_text(json.dumps({**job,"only":sorted(mine)},ensure_ascii=False),encoding="utf8")
+            with ThreadPoolExecutor(crews) as pool:logs="\n".join(pool.map(film,plans))
+            if logs.count("STORYLINE_RENDERED")==crews:logs+=f"\nSTORYLINE_RENDERED {sum(r['frames'] for r in scenes)} NEW {sum(int(x) for x in re.findall(r'STORYLINE_RENDERED \d+ NEW (\d+)',logs))}"
+        else:logs=film(work/"render.json")
         expected=sum(r["frames"] for r in scenes)
         actual=len(list(frames.glob("frame_*.png")))
         if actual!=expected or f"STORYLINE_RENDERED {expected}" not in logs:
@@ -460,7 +479,7 @@ def render_episode(storyboard,out_dir,preview=True,*,resolution=None,sample_fps=
             if "STORYLINE_RENDERED "+str(expected)+" NEW 0" not in logs:raise RenderError("Render backend not confirmed.")
             chosen=visual_recipe["engine"].upper()
             if chosen not in ("EEVEE","CYCLES","WORKBENCH"):raise RenderError("Unknown cached renderer")
-            backend=[({"EEVEE":"BLENDER_EEVEE_NEXT","CYCLES":"CYCLES","WORKBENCH":"BLENDER_WORKBENCH"}[chosen],str(int(16 if w<=540 else 48) if visual_recipe["samples"]=="default" else int(visual_recipe["samples"])))]
+            backend=[({"EEVEE":"BLENDER_EEVEE_NEXT","CYCLES":"CYCLES","WORKBENCH":"BLENDER_WORKBENCH"}[chosen],str(int(16 if w<=540 else 14) if visual_recipe["samples"]=="default" else int(visual_recipe["samples"])))]
         if len(set(backend))!=1:raise RenderError("Mixed render backends.")
         caption_modes={r.get("caption_timing","estimated") for r in scenes if r["narration"]}
         if caption_modes=={"provider_word_timestamps"}: caption_timing="ElevenLabs provider character timestamps grouped into words"
@@ -485,7 +504,7 @@ def render_episode(storyboard,out_dir,preview=True,*,resolution=None,sample_fps=
              "original_character":"Scene-specific cast; Dex is an adapted licensed native Blender Studio Snow rig, legacy cast uses original procedural designs", "character_ids":sorted(set(r["character"] for r in scenes)),
              "narration":mode,"music":"original, generated in code" if music else False,"caption_timing":caption_timing,
              "caption_events":caption_count,"native_rig_attribution":"Snow Rig (CC) Blender Foundation | studio.blender.org" if any(r["character"]=="dex" for r in scenes) else None,"scene_visual_scope":"Typed procedural templates; not literal arbitrary text-to-video generation.",
-             "scenes":scenes,**info}
+             "scenes":lines,**info}
         if style_profile=="low_poly":
             meta.update(version="storyline-low-poly-v1-reconstructed",style_profile=style_profile,original_character=", ".join(sorted({r["character"] for r in scenes if r["character"]!="none"})),character_performance={"mode":"Rhubarb phoneme jaw where available, otherwise PCM amplitude jaw; authored poses","phoneme_lip_sync_verified":False,"rhubarb_scenes":sum(r["performance"]["phoneme_lip_sync"] for r in scenes),"creative_review_required":True})
             if visual_recipe.get("graphics")=="1":
@@ -501,6 +520,9 @@ def render_episode(storyboard,out_dir,preview=True,*,resolution=None,sample_fps=
                     normalized=[{"technique":name,"status":status[item["status"]],"reason":item["detail"],
                                  "verification":"native_scene_configuration_not_visual_approval"} for name,item in report["effects"].items()]
                     graphics_receipts.append({"scene":len(reports),"title":r["title"],"techniques":normalized,"visual_review":"required"})
+                if scenes is not lines:
+                    from studio import beats
+                    where=beats.where(scenes,where)
                 meta["where"]=where  # what is on screen, twice a second, so the owner can tap a thing and say what to change
                 meta["graphics"]={"version":"poly-graphics-v1","scenes":reports,"scope":"Authored scene configuration; not pixel-level quality approval"}
             else:
