@@ -151,7 +151,19 @@ def check_script(lines, premise=""):
     return problems
 
 
+# What every model-driven agent is told before it works.
+BRIEF = """THE PROJECT
+You work for Storyline, a small studio where a team of agents makes short vertical videos for TikTok, Instagram and YouTube.
+The goal: 5 to 10 good videos a day that real people in Britain watch to the end and send to a friend. Quality beats quantity.
+Each video is 30 to 40 seconds of deadpan 'What to do if' comedy, filmed as a 3D clay-toy world with the same host every time.
+Your words are all the viewer gets: they are spoken aloud, shown as big 3D captions and acted out on screen.
+So every line must be clear, make sense heard once, and be something that can be shown.
+The owner reviews every video before anything is posted. Learn from what they approve and what they bin.
+"""
+
+
 RULES = (
+    BRIEF +
     "You write very short deadpan comedy videos for a British audience. Rules:\n"
     "1. Every video is 'What to do if' plus a moment the viewer has personally lived.\n"
     "2. Add ONE daft rule and follow it with total seriousness. No second rule, no magic, no dreams.\n"

@@ -19,8 +19,8 @@ def model():
 
 
 def rewrite(title, scenes, request):
-    from studio.ideas import HUMAN
-    prompt = (HUMAN + "You edit a storyboard for a short vertical comedy video. Apply the owner's change and keep everything else.\n"
+    from studio.ideas import BRIEF, HUMAN
+    prompt = (BRIEF + HUMAN + "You edit a storyboard for a short vertical comedy video. Apply the owner's change and keep everything else.\n"
               'Reply with JSON only: {"title": str, "scenes": [scene, ...]} using the same keys for each scene.\n'
               f"Owner's change: {request}\nTitle: {title}\nScenes: {json.dumps(scenes)}")
     reply = _call("/api/generate", {"model": model(), "prompt": prompt, "stream": False, "format": "json"})
