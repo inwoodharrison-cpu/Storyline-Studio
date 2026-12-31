@@ -16,12 +16,13 @@ import {createFx,motionBlurPass} from './factoryFx.js';
 import{createBin}from'./binFx.js';
 import{createSigns}from'./floorSigns.js';
 import Editor from'./Editor.jsx';
-import{Maximize2,Minimize2}from'lucide-react';
+import{ArrowUp,ChartColumn,ChevronLeft,ChevronRight,Clapperboard,Factory as Plant,LayoutGrid,Maximize2,Mic,Minimize2,PanelsTopLeft,PenLine,Send,ShieldCheck,SlidersHorizontal,Sparkles,Telescope,ThumbsUp,X}from'lucide-react';
 import{createCrew}from'./crew.js';
 import{RISE,ROOMS,called,createStudio,createLift}from'./studioFloor.js';
 import{MeshoptDecoder}from'three/addons/libs/meshopt_decoder.module.js';
 import './studioJarvis.js';
 import './factory.css';
+import './hud.css';
 import {topics} from './talk.js';
 
 const PC=seen=>seen==null?'Your PC has not connected yet, so nothing can be filmed.':seen<120?'Your PC is connected.':'Your PC was last seen '+Math.round(seen/60)+' min ago.';
@@ -31,6 +32,8 @@ function Step({title,done,busy,children}){
   return <details className="assignment" open={busy}><summary><b>{done?'✓ ':busy?'▶ ':'○ '}{title}</b></summary><div>{children}</div></details>;
 }
 
+const ICONS=[Telescope,PenLine,PanelsTopLeft,ShieldCheck,Clapperboard,ThumbsUp,Send,ChartColumn];
+const Ring=({part,size=58,children})=><span className="hud-ring" style={{'--p':Math.max(0,Math.min(1,part||0)),width:size,height:size}}><b>{children}</b></span>;
 const send=async(url,body)=>{const r=await fetch(url,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||j.detail||'That did not work.');return j};
 const APPS={tiktok:'TikTok',instagram_reels:'Instagram',youtube_shorts:'YouTube'};
 
@@ -472,14 +475,18 @@ function Scene({data,crew,focus,floor,wide,paused,selected,onPick,onReady}){
   return <div className="factory-canvas" ref={host}/>;
 }
 
-function JarvisBar({episodeId,onDone}){
-  const [text,setText]=useState(''),[reply,setReply]=useState(''),[shown,setShown]=useState(false),context=useRef({}),field=useRef(null);
+// Every suggestion is something Jarvis can really do with what is on the line right now.
+const asks=(data,id)=>{const e=data?.episodes.find(x=>x.id===id);if(e)return e.scenes?.length?['Make it funnier','Make it shorter','Rewrite the last line']:[];
+  const w=data?.episodes.find(x=>x.video&&!x.approval)||data?.episodes.find(x=>x.scenes?.length&&x.approval!=='rejected');return['What’s happening?',...(w?['Make video '+w.id+' funnier','Make video '+w.id+' shorter']:[])]};
+
+function JarvisBar({episodeId,onDone,data}){
+  const [text,setText]=useState(''),[reply,setReply]=useState(''),[busy,setBusy]=useState(false),[near,setNear]=useState(false),[shown,setShown]=useState(false),context=useRef({}),field=useRef(null),root=useRef(null);
   context.current={episodeId,onDone};
   const send=async words=>{
-    setReply('Working on it…');
+    setBusy(true);setReply('');
     try{const r=await fetch('/api/jarvis/command',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:words,episode_id:context.current.episodeId})});
       const j=await r.json();const say=j.say||j.error||'Something went wrong.';setReply(say);context.current.onDone(j.episode_id);return say;
-    }catch{setReply('I could not reach the studio.');return 'I could not reach the studio.'}
+    }catch{setReply('I could not reach the studio.');return 'I could not reach the studio.'}finally{setBusy(false)}
   };
   const jarvis=useRef(null);
   useEffect(()=>{
@@ -491,16 +498,20 @@ function JarvisBar({episodeId,onDone}){
     window.studioSay=async say=>{try{const r=await fetch('/api/jarvis/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:say})});if(!r.ok)throw 0;const a=new Audio(URL.createObjectURL(await r.blob()));await a.play()}catch{try{speechSynthesis.speak(new SpeechSynthesisUtterance(say))}catch{}}};
     return()=>{jarvis.current?.disarm();delete window.studioSay};
   },[]);
-  return <div className={'jarvis-bar'+(shown?' shown':'')}>
-    <button type="button" className="jarvis-open btn primary" aria-expanded={shown} onClick={()=>{setShown(true);setTimeout(()=>field.current?.focus(),50)}}>Ask Jarvis</button>
+  const ask=words=>{setText('');send(words).then(x=>window.studioSay?.(x))},chips=asks(data,episodeId);
+  return <div ref={root} className={'jarvis-bar'+(shown?' shown':'')} data-state={busy?'busy':'idle'} onFocus={e=>{if(e.target===field.current)setNear(true)}} onBlur={e=>{if(!root.current?.contains(e.relatedTarget))setNear(false)}}>
+    <button type="button" className="jarvis-open" aria-expanded={shown} onClick={()=>{setShown(true);setTimeout(()=>field.current?.focus(),50)}}><i className="orb"/>Jarvis</button>
     <div id="talk" hidden><span id="tkS"/> · <span id="tkQ"/><br/><span id="tkA"/>
       <span hidden><button id="tkToggle"/><span id="tkDetails"/><button id="tkTap"/></span>
       <button id="tkMute" className="btn outline">Sound on</button><button id="tkEnd" className="btn outline">End call</button></div>
-    {reply&&<p role="status">{reply} <button type="button" className="jarvis-clear" onClick={()=>setReply('')} aria-label="Dismiss">✕</button></p>}
-    <form onSubmit={e=>{e.preventDefault();if(text.trim()){send(text.trim()).then(s=>window.studioSay?.(s));setText('')}}}>
-      <button type="button" id="hTalk" className="btn primary"><span>Call Jarvis</span></button>
-      <input ref={field} value={text} onChange={e=>setText(e.target.value)} placeholder={episodeId?'Change video '+episodeId+'…':'Tell Jarvis what to change…'} aria-label="Tell Jarvis what to change"/>
-      <button className="btn outline">Send</button><button type="button" className="jarvis-hide btn outline" onClick={()=>setShown(false)} aria-label="Hide Jarvis">✕</button>
+    {reply&&<p role="status" className="jarvis-reply"><span>{reply}</span><button type="button" className="jarvis-clear" onClick={()=>setReply('')} aria-label="Dismiss"><X size={17}/></button></p>}
+    {(near||shown)&&!busy&&!text&&<div className="jarvis-asks" role="group" aria-label="Things you can ask">{chips.map(c=><button type="button" key={c} onMouseDown={e=>e.preventDefault()} onClick={()=>ask(c)}>{c}</button>)}</div>}
+    <form onSubmit={e=>{e.preventDefault();if(text.trim())ask(text.trim())}}>
+      <i className="orb" aria-hidden="true"/>
+      <input ref={field} value={text} onChange={e=>setText(e.target.value)} placeholder={busy?'Working on it…':episodeId?'What should change in video '+episodeId+'?':'Ask Jarvis, or tell him what to change'} aria-label="Tell Jarvis what to change"/>
+      <button type="button" id="hTalk" className="jarvis-call" aria-label="Call Jarvis" title="Call Jarvis"><Mic size={20}/><span/></button>
+      <button className="jarvis-send" disabled={!text.trim()||busy} aria-label="Send" title="Send"><ArrowUp size={21}/></button>
+      <button type="button" className="jarvis-hide" onClick={()=>setShown(false)} aria-label="Hide Jarvis"><X size={20}/></button>
     </form>
   </div>;
 }
@@ -540,27 +551,32 @@ export default function Factory({onDecide,crew,visit:asked}){
     {!ready&&<div className="factory-wait" aria-live="polite"><i/>Opening the factory</div>}
     <div className="factory-lift" role="group" aria-label="Floors"><button aria-pressed={floor===1&&mode==='floor'} onClick={()=>ride(1)}><b>1</b><span>Studio</span></button><button aria-pressed={floor===0&&mode==='floor'} onClick={()=>ride(0)}><b>G</b><span>Factory</span></button><button className="factory-fill" aria-pressed={full} onClick={()=>fill(!full)} aria-label={full?'Leave full screen':'Full screen'}>{full?<Minimize2 size={20}/>:<Maximize2 size={20}/>}</button></div>
     {mode==='board'&&data&&<Board data={data} onOpen={e=>e.video&&!e.approval?setEditor(e.id):setOpen({type:'episode',id:e.id})}/>}
-    <div className="factory-top"><button onClick={()=>move(-1)} disabled={!focus} aria-label="Previous station">‹</button><button className="factory-title" onClick={()=>{setMode('floor');setWide(false);setOpen({type:floor?'room':'station',index:focus})}}><b>{mode==='board'?'Board':wide?'The whole building':floor?ROOMS[focus].title:title}</b><small>{error||(data?(floor&&!wide&&mode==='floor'?called(ROOMS[focus])+', '+(data.desk?.[ROOMS[focus].key]?.doing||'tap to visit').toLowerCase():mode==='board'||wide?data.episodes.filter(e=>e.approval!=='rejected').length+' on the line':(key==='research'&&data.bank?.length?data.bank.length+' ideas ready':here.length+' here')+', tap for work'):'Loading…')}</small></button><button onClick={()=>move(1)} disabled={focus===STATIONS.length-1} aria-label="Next station">›</button></div>
-    <nav className="factory-line" aria-label="Map of the line">{STATIONS.map(([k,t,,c],i)=>{const n=floor&&mode==='floor'&&!wide?crew?.agents?.find(a=>a.name===ROOMS[i].key)?.level||1:(data?.episodes.filter(e=>e.station===k&&e.approval!=='rejected').length||0)+(k==='research'?data?.bank?.length||0:0);return <button key={k} style={{'--c':c}} className={(i===focus&&!wide&&mode==='floor'?'on':'')+(n?' has':'')} aria-label={floor&&!wide?ROOMS[i].title+', level '+n:t+', '+n+(k==='research'?(n===1?' idea':' ideas'):n===1?' video':' videos')} aria-current={i===focus?'step':undefined} onClick={()=>{setOpen(null);go(i)}}><i>{n||''}</i></button>})}</nav>
+    <div className="hud-deck" style={{'--c':floor?ROOMS[focus].color:STATIONS[focus][3]}}>
+      <div className="factory-top"><button onClick={()=>move(-1)} disabled={!focus} aria-label="Previous station"><ChevronLeft size={24}/></button><button className="factory-title" onClick={()=>{setMode('floor');setWide(false);setOpen({type:floor?'room':'station',index:focus})}}><b>{mode==='board'?'Board':wide?'The whole building':floor?ROOMS[focus].title:title}</b><small>{error||(data?(floor&&!wide&&mode==='floor'?called(ROOMS[focus])+', '+(data.desk?.[ROOMS[focus].key]?.doing||'tap to visit').toLowerCase():mode==='board'||wide?data.episodes.filter(e=>e.approval!=='rejected').length+' on the line':(key==='research'&&data.bank?.length?data.bank.length+' ideas ready':here.length+' here')+', tap for work'):'Loading…')}</small></button><button onClick={()=>move(1)} disabled={focus===STATIONS.length-1} aria-label="Next station"><ChevronRight size={24}/></button></div>
+      <nav className="factory-line" aria-label="Map of the line">{STATIONS.map(([k,t,,c],i)=>{const Icon=ICONS[i],n=floor&&mode==='floor'&&!wide?crew?.agents?.find(a=>a.name===ROOMS[i].key)?.level||1:(data?.episodes.filter(e=>e.station===k&&e.approval!=='rejected').length||0)+(k==='research'?data?.bank?.length||0:0);return <button key={k} style={{'--c':c}} className={(i===focus&&!wide&&mode==='floor'?'on':'')+(n?' has':'')} aria-label={floor&&!wide?ROOMS[i].title+', level '+n:t+', '+n+(k==='research'?(n===1?' idea':' ideas'):n===1?' video':' videos')} aria-current={i===focus?'step':undefined} onClick={()=>{setOpen(null);go(i)}}><i><Icon size={18} strokeWidth={2.2}/></i>{n&&!(floor&&mode==='floor'&&!wide)?<em>{n}</em>:null}</button>})}</nav>
+    </div>
     {data&&!(data.worker_last_seen_seconds<120&&data.worker_last_seen_seconds!=null)&&<div className="factory-pc">{PC(data.worker_last_seen_seconds)}</div>}
-    <div className="factory-tools"><button className={mine.length?'yours':''} aria-expanded={list} onClick={()=>{setMore(false);setList(l=>!l)}}>Your move <b>{mine.length}</b></button>
-      <button aria-pressed={mode==='board'} onClick={()=>{setOpen(null);setList(false);setMore(false);setMode(m=>m==='board'?'floor':'board')}}>{mode==='board'?'Factory':'Board'}</button>
-      <button aria-expanded={more} onClick={()=>{setList(false);setMore(m=>!m)}}>Options</button></div>
+    <div className="factory-tools"><button className={mine.length?'yours':''} aria-expanded={list} onClick={()=>{setMore(false);setList(l=>!l)}}><Sparkles size={17}/>Your move{mine.length?<b>{mine.length}</b>:null}</button>
+      <button aria-pressed={mode==='board'} onClick={()=>{setOpen(null);setList(false);setMore(false);setMode(m=>m==='board'?'floor':'board')}}>{mode==='board'?<Plant size={17}/>:<LayoutGrid size={17}/>}{mode==='board'?'Factory':'Board'}</button>
+      <button aria-expanded={more} onClick={()=>{setList(false);setMore(m=>!m)}}><SlidersHorizontal size={17}/>Options</button></div>
     {more&&<div className="your-move factory-more">
       <button className="btn outline wide" onClick={()=>{setOpen(null);setMore(false);setMode('floor');setWide(w=>mode==='board'?true:!w)}}>{wide&&mode==='floor'?'Go back to close up':'See the whole building'}</button>
       <button className="btn outline wide" onClick={()=>{setMore(false);setOpen({type:'idea'})}}>Add an idea</button>
       <button className="btn outline wide" onClick={()=>{setMore(false);setOpen({type:'kit'})}}>Cast and sets</button>
       <p className="muted">{data?PC(data.worker_last_seen_seconds):''}</p></div>}
     {list&&<div className="your-move">{mine.length?<><button className="btn primary wide" onClick={()=>next(mine[0])}>Your next step: {mine[0].say.toLowerCase()}</button>{mine.map(m=>{const e=data.episodes.find(x=>x.id===m.id);return <button key={m.id} className="factory-card" onClick={()=>next(m)}><span className="factory-thumb"><Thumb e={e}/></span><span className="factory-words"><small>{m.say}</small><b>{short(e.title)}</b></span></button>})}</>:<p>Nothing needs you. The agents are getting on with it.</p>}</div>}
-    {!open&&!list&&!more&&mode==='floor'&&!wide&&floor===1&&<button key={'room'+focus} className="factory-card room-card" style={{'--c':ROOMS[focus].color}} onClick={()=>setOpen({type:'room',index:focus})}><span className="room-level"><small>Level</small><b>{crew?.agents?.find(a=>a.name===ROOMS[focus].key)?.level||1}</b></span><span className="factory-words"><small>{called(ROOMS[focus])}</small><b>{data?.desk?.[ROOMS[focus].key]?.doing||(data&&doing(data,key))||ABOUT[key]}</b><progress value={crew?.agents?.find(a=>a.name===ROOMS[focus].key)?.level_xp||0} max="100"/></span></button>}
+    {!open&&!list&&!more&&mode==='floor'&&!wide&&floor===1&&(()=>{const r=ROOMS[focus],a=crew?.agents?.find(x=>x.name===r.key),live=data?.desk?.[r.key]?.doing,run=r.key==='renderer'&&filmingNow[0],job=run&&run.render_job,part=job?.frames_total?(job.frames_rendered||0)/job.frames_total:null;
+      return <button key={'room'+focus} className="factory-card room-card" style={{'--c':r.color}} onClick={()=>setOpen({type:'room',index:focus})}>
+        {part!=null?<Ring part={part} size={72}>{Math.round(part*100)}<small>%</small></Ring>:<Ring part={(a?.level_xp||0)/100} size={72}>{a?.level||1}</Ring>}
+        <span className="factory-words"><small className={live||run?'live':''}>{called(r)}{live||run?', working now':', level '+(a?.level||1)}</small><b>{run?'Filming '+short(run.title):live||(data&&doing(data,key))||ABOUT[key]}</b><small>{run?(job.stage||'Waiting for your PC'):(100-(a?.level_xp||0))+' XP to level '+((a?.level||1)+1)}</small></span><ChevronRight size={20} className="go"/></button>})()}
     {!open&&!list&&!more&&mode==='floor'&&!wide&&!floor&&strip.length>0&&<div key={focus} className="factory-strip" role="list" aria-label={'Videos at '+title}>{strip.map(e=>{const j=e.render_job,run=j?.status==='running';
       return <button key={e.id} role="listitem" className={'factory-card'+(run?' on':'')} onClick={()=>visit(e)}>
         <span className="factory-thumb"><Thumb e={e}/></span>
-        <span className="factory-words"><small>{status(e)}</small><b>{short(e.title)}</b>{run&&<><small>{j.stage||'Waiting for your PC'}</small>{j.frames_total?<progress value={j.frames_rendered||0} max={j.frames_total}/>:null}</>}</span></button>})}</div>}
+        <span className="factory-words"><small>{status(e)}</small><b>{short(e.title)}</b>{run&&<small>{j.stage||'Waiting for your PC'}</small>}</span>{run&&j.frames_total?<Ring part={(j.frames_rendered||0)/j.frames_total} size={52}>{Math.round((j.frames_rendered||0)/j.frames_total*100)}</Ring>:<ChevronRight size={20} className="go"/>}</button>})}</div>}
     {open&&<div className="factory-drawer"><button className="factory-close" onClick={()=>setOpen(null)} aria-label="Close">✕</button>
       {open.type==='kit'?<Kit/>:open.type==='idea'?<NewIdea onMade={id=>{load();setOpen({type:'episode',id})}}/>:episode?<Episode key={episode.id+(episode.approval||'')} e={episode} onDecide={decide} onEdit={setEditor} onReopen={async(id,then)=>{if(then==='bin')return decide(id,'rejected');await load();if(then==='edit'){setOpen(null);setEditor(id)}}}/>:open.type==='room'&&data?<Room key={open.index} index={open.index} data={data} crew={crew} onLine={()=>{setOpen(null);ride(0)}}/>:open.type==='station'&&data?<Station key={open.index} index={open.index} data={data} onOpen={visit} onChange={id=>{load();if(id)setOpen({type:'episode',id})}}/>:null}
     </div>}
-    <JarvisBar episodeId={episode?.id} onDone={id=>{load();if(id)setOpen({type:'episode',id})}}/>
+    <JarvisBar data={data} episodeId={episode?.id} onDone={id=>{load();if(id)setOpen({type:'episode',id})}}/>
     {editor&&createPortal(<Editor key={editor} id={editor} floor={data} onClose={()=>{setEditor(null);load()}} onDecide={decide} onChanged={load}/>,document.body)}
   </div>;
 }

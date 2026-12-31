@@ -9,14 +9,20 @@ const fit=(g,s,w)=>{s=String(s||'');if(g.measureText(s).width<=w)return s;while(
 export const VERBS={idea_approved:'approved',idea_binned:'binned',script_polish:'script written',render_recorded:'filmed',posted_by_owner:'posted',change_requested:'sent back',owner_instruction:'new instruction',idea_received:'new idea',trend_search:'looked at trends',idea_check:'checked ideas',approval:'decided',retry_requested:'trying again',daily_bonus:'daily bonus',storyboard:'storyboarded',review:'checked',research:'researched'};
 
 function drawBoard(g,W,H,d,stations,count,next){
-  g.fillStyle='#0a0f26';g.fillRect(0,0,W,H);const now=new Date();
-  g.fillStyle='#fff';g.font='600 104px '+HEAD;g.textAlign='left';g.fillText(now.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}),36,116);
-  g.font='600 34px '+BODY;g.fillStyle='#a8b3dd';g.fillText(now.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'}),340,72);
-  g.fillStyle=next?'#ffd21f':'#a8b3dd';g.fillText(fit(g,next||'Nothing planned to post yet',W-380),340,116);
-  const w=(W-72)/stations.length;stations.forEach(([,name,,color],i)=>{const x=36+i*w,n=count[i];g.fillStyle=n?color:'#1a2350';g.fillRect(x+3,150,w-6,112);g.fillStyle=n?'#0a0f26':'#6b78ad';g.textAlign='center';g.font='600 62px '+HEAD;g.fillText(n,x+w/2,214);g.font='600 19px '+BODY;g.fillText(fit(g,name.replace('Your approval','You').replace('Quality check','Checks'),w-10),x+w/2,248)});
-  g.textAlign='left';(d.latest||[]).slice(0,5).forEach((v,i)=>{const y=316+i*50;g.font='400 28px '+BODY;g.fillStyle='#a8b3dd';g.fillText(new Date(v.created_at).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}),36,y);
-    g.fillStyle='#7cf29a';g.font='600 28px '+BODY;const verb=(v.episode_id?'Video '+v.episode_id+' ':'')+(VERBS[v.action]||v.action.replaceAll('_',' '));g.fillText(verb,130,y);const at=142+g.measureText(verb).width+14;
-    g.fillStyle='#eef2ff';g.font='400 28px '+BODY;const e=d.episodes.find(x=>x.id===v.episode_id);g.fillText(fit(g,e?e.title.replace(/^what to do if\s+/i,''):v.message,W-at-30),at,y)});
+  const back=g.createLinearGradient(0,0,W,H);back.addColorStop(0,'#111a40');back.addColorStop(1,'#070b1d');g.fillStyle=back;g.fillRect(0,0,W,H);
+  const now=new Date(),L=52,split=430;g.textAlign='left';
+  g.fillStyle='#fff';g.font='600 132px '+HEAD;g.fillText(now.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}),L-6,150);
+  g.font='400 34px '+BODY;g.fillStyle='#aeb9dc';g.fillText(now.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'}),L,204);
+  // the line itself: eight stops joined up, lit where there is work
+  const x0=split+70,step=(W-L-x0-20)/7,y=112;g.fillStyle='#ffffff22';g.fillRect(x0,y-2,step*7,4);
+  stations.forEach(([,name,,color],i)=>{const x=x0+i*step,n=count[i];g.fillStyle=n?color:'#1c2650';g.beginPath();g.arc(x,y,n?41:28,0,7);g.fill();g.textAlign='center';
+    if(n){g.fillStyle='#0a0f26';g.font='600 46px '+HEAD;g.fillText(n,x,y+16)}g.fillStyle=n?'#fff':'#8f9bc8';g.font='600 22px '+BODY;g.fillText(fit(g,name.replace('Your approval','You').replace('Quality check','Checks'),step-4),x,y+84)});
+  g.textAlign='left';g.fillStyle='#ffffff1c';g.fillRect(L,244,W-L*2,2);
+  g.fillStyle='#aeb9dc';g.font='400 30px '+BODY;g.fillText('Next post',L,302);g.fillStyle=next?'#ffd21f':'#fff';g.font='600 38px '+BODY;
+  const words=String(next||'Nothing planned yet').replace(/^Next post:\s*/i,'').split(' ');let row='',rows=[];for(const w of words){const t=row?row+' '+w:w;if(g.measureText(t).width>split-L-20&&row){rows.push(row);row=w}else row=t}rows.push(row);rows.slice(0,3).forEach((t,i)=>g.fillText(t.replace(/^./,c=>c.toUpperCase()),L,350+i*46));
+  (d.latest||[]).slice(0,4).forEach((v,i)=>{const yy=304+i*66,x=split+30;const e=d.episodes.find(q=>q.id===v.episode_id),verb=(v.episode_id?'Video '+v.episode_id+' ':'')+(VERBS[v.action]||v.action.replaceAll('_',' '));
+    g.font='400 30px '+BODY;g.fillStyle='#8f9bc8';g.fillText(new Date(v.created_at).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}),x,yy);g.fillStyle='#fff';g.font='600 30px '+BODY;g.fillText(verb.replace(/^./,c=>c.toUpperCase()),x+104,yy);const at=x+104+g.measureText(verb).width+20;
+    g.fillStyle='#aeb9dc';g.font='400 30px '+BODY;if(W-L-at>90)g.fillText(fit(g,e?e.title.replace(/^what to do if\s+/i,''):v.message,W-L-at),at,yy);if(i<3){g.fillStyle='#ffffff14';g.fillRect(x,yy+23,W-L-x,2)}});
 }
 
 function drawCalendar(g,W,H,d){

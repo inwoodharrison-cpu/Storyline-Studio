@@ -1,0 +1,139 @@
+/* The control deck. One sheet of glass per job, one accent at a time: the colour of the place you are in.
+   Blur alone does not keep words readable over a moving picture, so every pane carries its own dark tint. */
+.factory3d{--panel:rgb(11 16 34/.8);--edge:rgb(255 255 255/.13);--line:rgb(255 255 255/.09);--ink:#f3f6ff;--dim:#aeb9dc;--r:20px;--c:#37d6ff}
+.factory3d button{cursor:pointer}
+.hud-deck,.factory-tools,.factory-lift,.factory-card,.your-move,.jarvis-bar form,.jarvis-reply,.jarvis-bar #talk{background:var(--panel);border:1px solid var(--edge);backdrop-filter:blur(18px) saturate(1.35);-webkit-backdrop-filter:blur(18px) saturate(1.35);box-shadow:0 14px 40px rgb(3 6 20/.45),inset 0 1px 0 rgb(255 255 255/.09)}
+/* A soft shade behind the deck and the dock, so bright rooms never wash them out. */
+.factory3d:before,.factory3d:after{content:'';position:absolute;left:0;right:0;z-index:1;pointer-events:none}
+.factory3d:before{top:0;height:190px;background:linear-gradient(rgb(6 9 24/.55),transparent)}
+.factory3d:after{bottom:0;height:200px;background:linear-gradient(transparent,rgb(6 9 24/.6))}
+
+.hud-deck{position:absolute;top:14px;left:14px;z-index:3;width:min(520px,calc(100% - 28px));border-radius:24px;padding:10px 12px 12px;box-sizing:border-box}
+.hud-deck .factory-top{position:static;width:auto;gap:4px;align-items:center}
+.factory-top button{background:none;border:0;border-radius:14px;min-width:44px;min-height:48px;display:grid;place-items:center;color:var(--dim);transition:background .16s,color .16s}
+.factory-top button:not(:disabled):hover{background:rgb(255 255 255/.08);color:#fff}
+.factory-top .factory-title{align-items:flex-start;text-align:left;display:flex;padding:2px 10px;min-width:0}
+.factory-title b{font-size:25px;line-height:1.1;letter-spacing:-.01em;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.factory-title small{font-size:14.5px;line-height:1.35;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.hud-deck .factory-line{position:relative;inset:auto;width:auto;margin-top:8px;gap:0;justify-content:space-between}
+.hud-deck .factory-line:before{content:'';position:absolute;left:24px;right:24px;top:50%;height:2px;background:var(--line)}
+.factory-line button{flex:0 0 auto;width:44px;height:44px;border-radius:14px}
+.factory-line i,.factory-line .has i{width:36px;height:36px;border:0;border-radius:12px;background:#1a2246;color:#93a0cc;transition:transform .18s,background .18s,color .18s}
+.factory-line .has i{color:var(--c)}
+.factory-line .on i{background:var(--c);color:#0a0f26;outline:0;transform:scale(1.13);box-shadow:0 0 0 4px color-mix(in srgb,var(--c) 26%,transparent)}
+.factory-line button:hover i{transform:scale(1.13)}
+.factory-line em{position:absolute;right:-3px;top:-3px;min-width:18px;height:18px;padding:0 4px;box-sizing:border-box;display:grid;place-items:center;border-radius:9px;background:#0b1022;color:#fff;border:1.5px solid var(--c);font:600 11.5px/1 Barlow,sans-serif;font-style:normal}
+
+.factory-tools{top:14px;left:auto;right:14px;padding:5px;gap:2px;border-radius:18px;z-index:3;overflow:visible}
+.factory-tools button{display:inline-flex;align-items:center;gap:8px;background:none;border:0;border-radius:13px;min-height:44px;padding:0 14px;font-size:15px;color:var(--ink);transition:background .16s}
+.factory-tools button:hover{background:rgb(255 255 255/.09)}
+.factory-tools [aria-pressed=true],.factory-tools [aria-expanded=true]:not(.yours){background:rgb(255 255 255/.16);color:#fff}
+.factory-tools .yours{background:#7cf29a;color:#06210f}
+.factory-tools .yours:hover{background:#97f8b0}
+.factory-tools .yours b{display:grid;place-items:center;min-width:22px;height:22px;padding:0 5px;box-sizing:border-box;border-radius:11px;background:#06210f;color:#7cf29a;font-size:13px}
+.your-move{top:78px;left:auto;right:14px;width:min(420px,calc(100% - 28px));border-radius:22px;padding:12px;background:rgb(11 16 34/.93)}
+.factory-pc{top:auto;bottom:80px;left:14px;right:auto;font-size:13.5px}
+
+.factory-lift{right:14px;padding:5px;gap:3px;border-radius:20px}
+.factory-lift button{width:60px;height:56px;border-radius:15px;background:none;color:var(--dim)}
+.factory-lift button:hover{background:rgb(255 255 255/.09);color:#fff}
+.factory-lift [aria-pressed=true]{background:#fff;color:#0a0f26}
+.factory-lift .factory-fill{border-top:1px solid var(--line);border-radius:0 0 15px 15px;height:48px}
+
+/* Cards along the bottom. */
+.factory-strip{bottom:92px;left:6px;gap:12px}
+.factory-card{min-height:96px;padding:10px 14px 10px 10px;gap:14px;border-radius:var(--r)}
+.factory-card .go{flex:none;color:var(--dim);transition:transform .16s,color .16s}
+.factory-words{gap:4px}
+.factory-words b{font-size:16.5px;line-height:1.25;color:#fff}
+.factory-words small{font-size:13.5px;line-height:1.3}
+.factory-thumb{flex-basis:50px;height:76px;border-radius:12px}
+.factory-card.on{border-color:color-mix(in srgb,#ff7a45 60%,transparent)}
+.factory-card.on .hud-ring{--c:#ff7a45}
+.room-card{left:14px;bottom:92px;width:min(430px,calc(100% - 110px));max-width:none;border-color:var(--edge)!important;padding:14px}
+.room-card .factory-words b{font-size:18px}
+.live{color:#7cf29a!important}
+.live:before{content:'';display:inline-block;width:8px;height:8px;margin-right:7px;border-radius:50%;background:#7cf29a;animation:beat 1.8s ease-out infinite}
+@keyframes beat{0%{box-shadow:0 0 0 0 #7cf29a90}70%,100%{box-shadow:0 0 0 9px #7cf29a00}}
+@media (hover:hover){.factory-card:hover{transform:translateY(-3px);border-color:color-mix(in srgb,var(--c) 70%,transparent)!important;box-shadow:0 18px 44px rgb(3 6 20/.6),0 0 0 1px color-mix(in srgb,var(--c) 40%,transparent)}.factory-card:hover .go{transform:translateX(3px);color:#fff}}
+.hud-ring{flex:none;position:relative;display:grid;place-items:center;border-radius:50%;background:conic-gradient(var(--c) calc(var(--p)*1turn),rgb(255 255 255/.13) 0)}
+.hud-ring:before{content:'';position:absolute;inset:5px;border-radius:50%;background:#0d1330}
+.hud-ring b{position:relative;font:600 1.45em/1 'Chakra Petch',sans-serif;color:#fff}
+.hud-ring b small{font:inherit;font-size:.62em;color:var(--dim)}
+.factory-card .hud-ring{font-size:14px}.room-card .hud-ring{font-size:18px}
+
+/* Jarvis: an orb that shows what he is doing, one field, two buttons. */
+.jarvis-bar{left:14px;right:96px;bottom:14px;max-width:660px;z-index:4;font-size:16px}
+.jarvis-bar form{align-items:center;gap:8px;height:62px;padding:0 9px 0 12px;box-sizing:border-box;border-radius:31px;transition:border-color .2s,box-shadow .2s}
+.jarvis-bar form:focus-within{border-color:color-mix(in srgb,#b085ff 75%,transparent);box-shadow:0 14px 40px rgb(3 6 20/.5),0 0 0 4px #b085ff2e}
+.jarvis-bar input{height:100%;background:none;border:0;padding:0 6px;font-size:17px;color:#fff}
+.jarvis-bar input::placeholder{color:#aeb9dc}
+.jarvis-bar input:focus{outline:0}
+.orb{flex:none;width:38px;height:38px;border-radius:50%;background:radial-gradient(circle at 34% 28%,#fff 0 6%,transparent 32%),conic-gradient(from 0deg,#37d6ff,#b085ff,#ff3d9a,#ffc24b,#37d6ff);box-shadow:0 0 20px #b085ff70,inset 0 0 10px #ffffff40;animation:spin 9s linear infinite}
+[data-state=busy] .orb{animation-duration:1.1s;box-shadow:0 0 30px #ff3d9ab0}
+.onCall .orb{animation:spin 3s linear infinite,swell 1.1s ease-in-out infinite alternate;box-shadow:0 0 34px #37d6ffc0}
+@keyframes spin{to{rotate:1turn}}@keyframes swell{to{scale:1.13}}
+.jarvis-call,.jarvis-send,.jarvis-hide{flex:none;display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:50%;background:none;color:var(--ink);transition:background .16s,transform .12s}
+.jarvis-call:hover,.jarvis-hide:hover{background:rgb(255 255 255/.12)}
+.onCall .jarvis-call{background:#ff3d9a;color:#fff}
+.jarvis-call span{display:none}
+.jarvis-bar .jarvis-send{background:#fff;color:#0a0f26;border:0;border-radius:50%;min-height:0;padding:0}
+.jarvis-bar .jarvis-send:disabled{opacity:1;background:rgb(255 255 255/.1);color:#8791b8;cursor:default}
+.jarvis-send:not(:disabled):active{transform:scale(.92)}
+.jarvis-bar .jarvis-reply{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;width:fit-content;max-width:100%;box-sizing:border-box;margin:0 0 10px;padding:13px 10px 13px 18px;border-radius:20px 20px 20px 6px;line-height:1.4;animation:rise .22s ease-out}
+.jarvis-clear{display:grid;place-items:center;margin:-5px 0;min-width:34px;min-height:34px;border-radius:50%}
+.jarvis-asks{display:flex;gap:8px;margin:0 0 10px;overflow-x:auto;scrollbar-width:none;animation:rise .2s ease-out}
+.jarvis-asks button{flex:none;min-height:42px;padding:0 16px;border-radius:21px;background:rgb(24 31 64/.95);border:1px solid var(--edge);color:#fff;font:600 15px Barlow,sans-serif;transition:background .16s}
+.jarvis-asks button:hover{background:#2f3a78}
+.jarvis-bar .jarvis-open{align-items:center;gap:9px;background:var(--panel);border:1px solid var(--edge);color:#fff;font:600 16px Barlow,sans-serif}
+.jarvis-open .orb{width:28px;height:28px}
+
+/* While you talk to Jarvis the cards step back, so nothing sits on top of anything. */
+.factory-strip,.room-card{transition:opacity .18s,transform .18s}
+.factory3d:has(.jarvis-asks,.jarvis-reply) :is(.factory-strip,.room-card){opacity:0;pointer-events:none;transform:translateY(8px)}
+
+/* The panel you open. */
+.factory-drawer{background:rgb(11 16 34/.95);border-color:var(--edge)}
+.factory-close{background:rgb(255 255 255/.12);border-radius:50%;width:44px;height:44px}
+.factory-close:hover{background:rgb(255 255 255/.22)}
+.factory-drawer .btn.outline{background:rgb(255 255 255/.07);border-color:var(--edge)}
+.factory-drawer .btn.outline:hover{background:rgb(255 255 255/.15)}
+.ep-tabs,.post-it textarea,.post-it input,.post-it select,.tell textarea{background:rgb(255 255 255/.06)}
+.ep-tabs [aria-selected=true]{background:#fff;color:#0a0f26}
+.factory3d :focus-visible{outline:3px solid #fff;outline-offset:2px}
+.jarvis-bar input:focus-visible{outline:0}
+.board{top:138px;inset:138px 0 90px;background:none;padding:0 14px 10px;gap:12px}
+.board:before{content:'';position:fixed;inset:0;z-index:-1;background:rgb(6 9 24/.9)}
+.board h3{background:#121833;border-radius:14px;border-top-width:3px}
+.board-card{background:#121833;border-color:var(--edge);border-radius:18px}
+
+@media (min-width:900px){
+ .hud-deck .factory-top,.hud-deck .factory-line{width:auto}
+ .factory-drawer{top:12px;right:12px;bottom:12px;border:1px solid var(--edge);border-radius:26px}
+ .factory-drawer~.jarvis-bar{right:calc(min(520px,44vw) + 28px)}
+}
+@media (max-width:899px) and (min-width:641px){.factory-tools{top:138px;left:14px;right:auto}.your-move{top:200px;left:14px;right:auto}}
+@media (max-width:640px){
+ .hud-deck{top:8px;left:8px;width:calc(100% - 16px);padding:6px 8px 9px;border-radius:20px}
+ .hud-deck .factory-line{margin-top:3px}
+ .factory-line button{width:40px;height:42px}
+ .factory-title b{font-size:21px}.factory-title small{font-size:13.5px}
+ .factory-tools{top:124px;left:8px;right:8px;padding:4px}
+ .factory-tools button{justify-content:center;padding:0 8px;gap:7px;font-size:14.5px;white-space:nowrap}.factory-tools .yours svg{display:none}
+ .your-move{top:184px;left:8px;right:8px;width:auto;max-height:calc(100% - 200px)}
+ .board{inset:184px 0 0}
+ .factory-strip{bottom:12px;left:0}
+ .factory-card{min-height:88px}
+ .room-card{left:8px;right:8px;bottom:12px;width:auto}
+ .room-card .factory-words b{font-size:16px}
+ .factory-lift{right:8px;bottom:190px}
+ .jarvis-bar{right:8px;bottom:128px}
+ .jarvis-bar .jarvis-open{display:inline-flex;min-height:46px;padding:0 16px 0 9px;border-radius:23px}
+ .jarvis-bar.shown form{padding:0 6px 0 9px;border-radius:31px}
+ .jarvis-bar.shown input{font-size:16px;padding:0 2px}
+ .jarvis-bar.shown form .orb{width:30px;height:30px}
+ .jarvis-bar .jarvis-hide{display:none}.jarvis-bar.shown .jarvis-hide{display:grid;width:38px}
+ .factory-pc{top:178px;bottom:auto;left:8px;right:80px;text-align:left}
+}
+@media (prefers-reduced-motion:reduce){.orb,.onCall .orb,.live:before,.jarvis-reply,.jarvis-asks{animation:none!important}.factory-card,.factory-line i{transition:none}}
+@media (prefers-reduced-transparency:reduce){.factory3d{--panel:#0b1022}.hud-deck,.factory-tools,.factory-lift,.factory-card,.your-move,.jarvis-bar form,.jarvis-reply{backdrop-filter:none;-webkit-backdrop-filter:none}}

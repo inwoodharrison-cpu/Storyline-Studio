@@ -33,17 +33,39 @@ const lines={
   analytics:d=>d.episodes.filter(e=>e.posted?.some(p=>p.views!=null)).map(e=>[e.posted.reduce((n,p)=>n+(p.views||0),0),e]).sort((a,b)=>b[0]-a[0]).slice(0,4).map(([n,e])=>n.toLocaleString('en-GB')+' views: '+short(e.title))};
 const EMPTY={research:'No research logged yet',writer:'No finished script yet',storyboard:'No shots planned yet',reviewer:'Nothing checked yet',renderer:'Nothing filmed yet',scheduler:'No posting days picked yet',publisher:'Nothing waiting to post',analytics:'No views added yet'};
 
+// One big fact per screen, readable from across the room. All of it comes from the studio's records.
+const HERO={
+  research:d=>[(d.bank||[]).length,'ideas in the bank'],
+  writer:d=>[d.episodes.filter(x=>!x.writing&&x.scenes.length&&x.approval!=='rejected').length,'scripts written'],
+  storyboard:d=>{const e=d.episodes.find(x=>!x.writing&&x.scenes.length&&x.approval!=='rejected');return[e?e.scenes.length:0,e?'shots planned for video '+e.id:'shots planned']},
+  reviewer:d=>{const e=d.episodes.find(x=>!x.writing&&x.checks.length),n=e?.checks.filter(c=>c.passed).length||0;return[e?n+'/'+e.checks.length:0,e?'checks passed on video '+e.id:'scripts checked',e?n/e.checks.length:null]},
+  renderer:d=>{const e=d.episodes.find(x=>x.render_job?.status==='running'),j=e?.render_job;if(e&&j.frames_total){const p=(j.frames_rendered||0)/j.frames_total;return[Math.round(p*100)+'%','of video '+e.id+' filmed',p]}return[d.episodes.filter(x=>x.video&&x.approval!=='rejected').length,'videos filmed']},
+  scheduler:d=>[d.episodes.filter(e=>e.post_day&&!e.posted?.length).length,'posts planned'],
+  publisher:d=>[d.episodes.filter(e=>e.station==='publish'&&e.approval!=='rejected').length,'ready to post'],
+  analytics:d=>[d.episodes.reduce((n,e)=>n+(e.posted||[]).reduce((m,p)=>m+(p.views||0),0),0).toLocaleString('en-GB'),'views so far']};
+export function screen(g,W,H,color){
+  const back=g.createLinearGradient(0,0,W,H);back.addColorStop(0,'#101739');back.addColorStop(1,'#070b1d');g.fillStyle=back;g.fillRect(0,0,W,H);
+  const glow=g.createRadialGradient(0,0,0,0,0,W*.75);glow.addColorStop(0,color+'3a');glow.addColorStop(1,color+'00');g.fillStyle=glow;g.fillRect(0,0,W,H);
+}
 function drawRoom(g,room,d,crew){
-  const a=crew?.agents?.find(x=>x.name===room.key),m=crew?.missions?.find(x=>x.agent===room.key);
-  g.fillStyle='#0a0f26';g.fillRect(0,0,W,H);g.fillStyle=room.color;g.fillRect(0,0,W,14);g.textAlign='left';
-  g.fillStyle='#fff';g.font='600 62px '+HEAD;g.fillText(cut(g,room.title,W-230),36,88);
-  g.fillStyle='#a8b3dd';g.font='600 32px '+BODY;g.fillText(called(room),36,134);
-  g.fillStyle=room.color;g.beginPath();g.roundRect(W-186,40,150,96,22);g.fill();g.fillStyle='#0a0f26';g.textAlign='center';g.font='600 24px '+BODY;g.fillText('Level',W-111,72);g.font='600 50px '+HEAD;g.fillText(String(a?.level||1),W-111,120);g.textAlign='left';
-  bar(g,36,160,W-72,14,(a?.level_xp||0)/100,room.color);
-  const list=lines[room.key](d);g.font='400 33px '+BODY;
-  if(!list.length){g.fillStyle='#8a96c8';g.fillText(EMPTY[room.key],36,250)}
-  list.forEach((t,i)=>{g.fillStyle=room.color;g.fillRect(36,214+i*54,8,32);g.fillStyle='#eef2ff';g.fillText(cut(g,t,W-104),60,241+i*54)});
-  if(m){g.fillStyle='#141d44';g.fillRect(0,H-98,W,98);g.fillStyle='#fff';g.font='600 29px '+BODY;g.fillText(cut(g,m.label,W-230),36,H-54);g.textAlign='right';g.fillStyle=room.color;g.fillText(m.progress+' / '+m.target,W-36,H-54);g.textAlign='left';bar(g,36,H-34,W-72,10,m.progress/Math.max(1,m.target),room.color)}
+  const a=crew?.agents?.find(x=>x.name===room.key),m=crew?.missions?.find(x=>x.agent===room.key),[big,what,part]=HERO[room.key](d),live=d.desk?.[room.key]?.doing,L=48,mid=392;
+  screen(g,W,H,room.color);g.textAlign='left';
+  g.fillStyle='#fff';g.font='600 42px '+HEAD;g.fillText(cut(g,room.title,W-330),L,78);
+  g.textAlign='right';g.fillStyle='#aeb9dc';g.font='400 29px '+BODY;g.fillText(called(room)+', level '+(a?.level||1),W-L,76);g.textAlign='left';
+  g.fillStyle='#ffffff1c';g.fillRect(L,108,W-L*2,2);
+  // left: the number
+  if(part!=null){g.lineWidth=20;g.lineCap='round';g.strokeStyle='#ffffff1f';g.beginPath();g.arc(L+118,256,104,0,7);g.stroke();g.strokeStyle=room.color;g.beginPath();g.arc(L+118,256,104,-Math.PI/2,-Math.PI/2+Math.max(.02,part)*Math.PI*2);g.stroke();
+    g.fillStyle='#fff';g.textAlign='center';g.font='600 '+(String(big).length>3?58:66)+'px '+HEAD;g.fillText(String(big),L+118,277);g.textAlign='left'}
+  else{let size=190;g.fillStyle=room.color;do{g.font='600 '+size+'px '+HEAD;size-=10}while(g.measureText(String(big)).width>mid-L-30&&size>60);g.fillText(String(big),L-6,300)}
+  g.fillStyle='#fff';g.font='400 31px '+BODY;wrap(g,what,mid-L-24,2).forEach((t,i)=>g.fillText(t,L,(part!=null?414:356)+i*36));
+  // right: what is behind it
+  const list=lines[room.key](d).slice(0,4),x=mid+28,w=W-L-x;
+  if(!list.length){g.fillStyle='#aeb9dc';g.font='400 32px '+BODY;wrap(g,EMPTY[room.key],w,3).forEach((t,i)=>g.fillText(t,x,176+i*42))}
+  list.forEach((t,i)=>{const y=176+i*68;g.fillStyle=i?'#c9d2ee':'#fff';g.font=(i?'400':'600')+' 31px '+BODY;g.fillText(cut(g,t,w),x,y);if(i<list.length-1){g.fillStyle='#ffffff17';g.fillRect(x,y+24,w,2)}});
+  // foot: doing now, or the mission
+  g.fillStyle='#ffffff0d';g.fillRect(0,H-92,W,92);
+  if(live){g.fillStyle='#7cf29a';g.beginPath();g.arc(L+9,H-46,9,0,7);g.fill();g.fillStyle='#fff';g.font='600 31px '+BODY;g.fillText(cut(g,live,W-L*2-40),L+36,H-35)}
+  else if(m){g.fillStyle='#fff';g.font='400 29px '+BODY;g.fillText(cut(g,m.label,W-L*2-300),L,H-36);bar(g,W-L-250,H-54,170,14,m.progress/Math.max(1,m.target),room.color);g.textAlign='right';g.fillStyle='#fff';g.font='600 29px '+BODY;g.fillText(m.progress+'/'+m.target,W-L,H-36);g.textAlign='left'}
 }
 
 export function createStudio(group,{gap}){
@@ -54,7 +76,7 @@ export function createStudio(group,{gap}){
     for(const dx of[-1.2,1.2]){const rod=new THREE.Mesh(new THREE.CylinderGeometry(.02,.02,2.6,8),frame);rod.position.set(dx,2.1,0);g.add(rod)}
     g.position.set(i*gap,3.38,-4.05);g.rotation.x=.07;group.add(g);picks.push(front);return{c,t,room,said:''}});
   return{picks,
-    update(d,crew){for(const b of boards){const a=crew?.agents?.find(x=>x.name===b.room.key),m=crew?.missions?.find(x=>x.agent===b.room.key),said=JSON.stringify([lines[b.room.key](d),a?.level,a?.level_xp,m?.label,m?.progress]);if(said===b.said)continue;b.said=said;drawRoom(b.c.getContext('2d'),b.room,d,crew);b.t.needsUpdate=true}},
+    update(d,crew){for(const b of boards){const a=crew?.agents?.find(x=>x.name===b.room.key),m=crew?.missions?.find(x=>x.agent===b.room.key),said=JSON.stringify([lines[b.room.key](d),HERO[b.room.key](d),d.desk?.[b.room.key]?.doing,a?.level,a?.level_xp,m?.label,m?.progress]);if(said===b.said)continue;b.said=said;drawRoom(b.c.getContext('2d'),b.room,d,crew);b.t.needsUpdate=true}},
     redraw(){boards.forEach(b=>{b.said=''})},
     dispose(){boards.forEach(b=>b.t.dispose());frame.dispose()}};
 }
