@@ -1,3 +1,4 @@
+import {answered} from './ask.js';
 import React,{useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import * as THREE from 'three';
@@ -104,7 +105,7 @@ function Station({index,data,onOpen,onChange}){
   const [key,title]=STATIONS[index],here=data.episodes.filter(e=>e.station===key&&e.approval!=='rejected'),who=WRITERS_ROOM[key],agent={research:'research',script:'writer',storyboard:'storyboard',review:'reviewer'}[key];
   const [text,setText]=useState(''),[reply,setReply]=useState(''),[busy,setBusy]=useState(false),[video,setVideo]=useState('');
   const orders=(data.orders||[]).filter(o=>o.agent===agent),target=video||here[0]?.id;
-  const tell=async x=>{x.preventDefault();setBusy(true);setReply('');try{const j=await send('/api/stations/'+key+'/tell',{text,episode_id:who?undefined:+target});setReply(j.say);setText('');onChange(j.episode_id)}catch(v){setReply(v.message)}finally{setBusy(false)}};
+  const tell=async x=>{x.preventDefault();setBusy(true);setReply('');try{const j=await send('/api/stations/'+key+'/tell',{text,episode_id:who?undefined:+target}).then(j=>answered(j,setReply));setReply(j.say);setText('');onChange(j.episode_id)}catch(v){setReply(v.message)}finally{setBusy(false)}};
   return <section className="panel station"><h2>{title}</h2><p>{ABOUT[key]}</p>
     {key==='research'&&data.bank?.length>0&&<ol className="ep-lines">{data.bank.slice(0,8).map(b=><li key={b.idea}><p>{b.idea.split('. ')[0]}</p><small>{b.mark==null?'Waiting for Quinn to mark it':'Quinn gave it '+Math.round(b.mark)+' out of 10'}</small></li>)}</ol>}
     {here.length?here.map(e=><div key={e.id} className="station-row"><button className="factory-card" onClick={()=>onOpen(e)}><span className="factory-thumb"><Thumb e={e}/></span><span className="factory-words"><small>{status(e)}{key==='done'?', '+total(e).toLocaleString('en-GB')+' views':''}</small><b>{short(e.title)}</b></span></button>{key==='publish'&&<PostDay e={e} onChange={onChange}/>}</div>):!(key==='research'&&data.bank?.length)&&<p className="muted">Nothing waiting here.</p>}
@@ -171,7 +172,7 @@ function Episode({e,onDecide,onEdit,onReopen}){
 function Room({index,data,crew,onLine}){
   const room=ROOMS[index],a=crew?.agents?.find(x=>x.name===room.key),m=crew?.missions?.find(x=>x.agent===room.key),desk=data?.desk?.[room.key],rank=crew?.progression?.workers?.find(x=>x.name===room.key);
   const [text,setText]=useState(''),[reply,setReply]=useState(''),[busy,setBusy]=useState(false),stop=STATIONS[index][0],recent=(crew?.events||[]).filter(e=>e.agent===room.key).slice(0,5);
-  const tell=async x=>{x.preventDefault();setBusy(true);setReply('');try{const j=await send('/api/stations/'+stop+'/tell',{text});setReply(j.say);setText('')}catch(v){setReply(v.message)}finally{setBusy(false)}};
+  const tell=async x=>{x.preventDefault();setBusy(true);setReply('');try{const j=await send('/api/stations/'+stop+'/tell',{text}).then(j=>answered(j,setReply));setReply(j.say);setText('')}catch(v){setReply(v.message)}finally{setBusy(false)}};
   return <section className="ep room" style={{'--c':room.color}}>
     <header className="room-hero"><div className="room-level"><small>Level</small><b>{a?.level||1}</b></div><div className="ep-title"><span className="ep-chip">{desk?'Working now':'On shift'}</span><h2>{called(room)}</h2><small>{room.title}{rank?', number '+rank.rank+' in the team':''}</small></div></header>
     <div className="ep-now"><b>{(a?.xp||0).toLocaleString('en-GB')} XP</b><progress value={a?.level_xp||0} max="100"/><small>{100-(a?.level_xp||0)} XP to level {(a?.level||1)+1}</small></div>
@@ -549,7 +550,7 @@ function JarvisBar({episodeId,onDone,data,onPlace}){
     const place=/^(go|take|show|open|visit|bring|let'?s)\b/i.test(words.trim())&&words.length<60&&PLACES.find(p=>p[0].test(words));if(place){place_.current(place[1]);const say='On our way to '+place[2]+'.';setReply(say);return say}
     setBusy(true);setReply('');
     try{const r=await fetch('/api/jarvis/command',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:words,episode_id:context.current.episodeId})});
-      const j=await r.json();const say=j.say||j.error||'Something went wrong.';setReply(say);context.current.onDone(j.episode_id);return say;
+      const j=await answered(await r.json(),setReply);const say=j.say||j.error||'Something went wrong.';setReply(say);context.current.onDone(j.episode_id);return say;
     }catch{setReply('I could not reach the studio.');return 'I could not reach the studio.'}finally{setBusy(false)}
   };
   const jarvis=useRef(null);

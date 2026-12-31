@@ -316,7 +316,7 @@ def _worker_online():
 
 @app.post("/api/jarvis/command")
 def jarvis_command(payload:dict):
-    with lock:return jarvis.handle(STORE,edit_queue,payload.get("text"),payload.get("episode_id"),_worker_online(),_facts())
+    with lock:return jarvis.handle(STORE,edit_queue,payload.get("text"),payload.get("episode_id"),_worker_online(),_facts(),only_answer=payload.get("only_answer") is True)
 
 def _facts():
     from studio import knowledge

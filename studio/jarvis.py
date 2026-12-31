@@ -208,7 +208,7 @@ CHANGE = re.compile(r"\b(change|make|remove|delete|cut|drop|rename|set|add|swap|
 ASKING = re.compile(r"^(?:so |and |ok |okay |right |hey )?(?:what|whats|what's|who|whos|who's|why|when|where|how|which|is|are|am|do|does|did|has|have|any|explain|tell me|catch me|update me|fill me)\b")
 
 
-def handle(store, edits, text, selected, worker_online, facts=None):
+def handle(store, edits, text, selected, worker_online, facts=None, only_answer=False):
     """Answer one spoken or typed request. Returns {say, episode_id?, asked?}."""
     from studio import knowledge
     request = " ".join(str(text or "").split())[:600]
@@ -216,6 +216,8 @@ def handle(store, edits, text, selected, worker_online, facts=None):
     if not request:
         return {"say": "I didn't catch that."}
     wants_change = bool(CHANGE.search(low)) and not ASKING.search(low) or bool(re.match(r"(?:can|could|will|would) you\b", low) and CHANGE.search(low) and not re.search(r"\btell me|explain\b", low))
+    if wants_change and only_answer:
+        return {"say": "To change a video, open it and tap what you do not like, or ask me on the Factory page."}
     if not wants_change:
         said = knowledge.answer(facts, low) if facts else None
         if said:

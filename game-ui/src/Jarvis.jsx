@@ -1,6 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {Mic,MicOff,X,Send,Volume2,VolumeX,Square,Check} from 'lucide-react';
 import {answerStatus,helpText,parseCommands,normaliseCommand,resolveEpisode} from './jarvisCommands.js';
+import {question} from './ask.js';
 import './jarvis.css';
 
 /**
@@ -24,10 +25,10 @@ export default function Jarvis(props){
   const v=voice.current;v.speaking=false;clearTimeout(v.speakTimer);
   if(window.speechSynthesis){try{window.speechSynthesis.cancel()}catch{}}
  }
- function endSession(message){
+ function endSession(message,quiet=false){
   const v=voice.current;v.armed=false;v.generation++;v.processing=false;
   clearTimeout(v.restart);stopRecognizer();stopSpeech();setMode('idle');
-  if(message)setReply(message);
+  if(message)setReply(old=>quiet&&old&&!old.startsWith('Listening.')?old:message);
  }
  function queueListen(delay=180){
   const v=voice.current;clearTimeout(v.restart);
@@ -49,7 +50,7 @@ export default function Jarvis(props){
   };
   r.onerror=e=>{
    if(v.generation!==generation)return;
-   if(['not-allowed','service-not-allowed','audio-capture','network'].includes(e.error)){endSession('Microphone recognition unavailable. The typed controls still work.');}
+   if(['not-allowed','service-not-allowed','audio-capture','network'].includes(e.error)){endSession('The microphone is not available. You can still type.',true);}
   };
   r.onend=()=>{if(v.rec===r)v.rec=null;if(v.generation===generation&&v.armed)queueListen(180)};
   try{r.start();setMode('listening')}catch{v.rec=null;queueListen(350)}
@@ -124,6 +125,7 @@ export default function Jarvis(props){
   v.processing=true;stopRecognizer();stopSpeech();setMode('processing');
   const messages=[];let selectedEpisode;
   if(!intents.some(i=>i.kind==='confirm'))clearPending();
+  if(intents.length&&intents.every(i=>i.kind==='unknown'||i.kind==='status')){let said;try{said=await question(text,setReply)}catch{said='I could not reach the studio.'}say(said,spoken);if(!v.armed)v.processing=false;return}
   for(const intent of intents){
    const h={...host.current,episode:selectedEpisode||host.current.episode};
    if(intent.kind==='stop'){clearPending();endSession('Standing by.');return}
