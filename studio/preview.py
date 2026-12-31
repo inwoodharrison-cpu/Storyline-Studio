@@ -22,7 +22,7 @@ if cast:
     people.build(col, "lead", variant=recipe["lead"])
     poly_scene.box("floor", col, None, (0, 0, -.1), (12, 12, .2), "teal_dark", 0)
     poly_scene.box("wall", col, None, (0, 2, 2), (12, .2, 6), "teal", 0)
-    at, eye = Vector((0, 0, .78)), Vector((.5, -3.6, 1.25))
+    at, eye = Vector((0, 0, .92)), Vector((.5, -4.3, 1.35))
 else:
     poly_scene.set_room(scene, col, recipe["location"])
     sets.dress(scene, col, recipe)

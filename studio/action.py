@@ -347,6 +347,8 @@ def apply(shot, api):
     # One big moment per video: the escalation scene, or the second scene if there is none.
     hero = shot["props"][0][1] if shot.get("props") else None
     wants = set(spec.get("fx") or []) if spec.get("climax") else set()
+    if shot.get("gag"):  # the staging already does the crowding
+        wants.discard("swarm")
     climax = bool(wants)
     lights = moving_lights(api, col, outdoor, cars, climax or spec.get("action") == "react")
     done["dynamic_lights"] = "Moving lights"

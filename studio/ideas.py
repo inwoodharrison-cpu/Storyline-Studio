@@ -10,36 +10,37 @@ import random
 import re
 
 from studio import igtools
+from studio.gags import STAGINGS, choose
 from studio.things import WORDS, mentioned, stage
 
 def note(message):
     """Say what the writers' room is doing. The PC worker replaces this to keep a log."""
 
 
-# Moments people recognise at once, each with a place and props the renderer can build.
-MOMENTS = (
-    ("a parcel is marked delivered and it is nowhere", "street", ("parcel", "door")),
-    ("the delivery card arrives while you are at home", "street", ("door", "receipt")),
-    ("you are asked to tap your card and add a tip", "shop", ("receipt", "checkout")),
-    ("the parking ticket machine is broken", "parking", ("warning_cone", "receipt")),
-    ("someone holds a door for you from too far away", "street", ("door",)),
-    ("you say 'you too' when the waiter says enjoy your meal", "station", ("receipt", "bell")),
-    ("the printer refuses to print in black because cyan is low", "station", ("clipboard",)),
-    ("the vending machine keeps your crisps hanging", "station", ("vending_machine",)),
-    ("you open the fridge again hoping for new food", "kitchen", ("lemon", "onion")),
-    ("the alarm is snoozed for the fifth time", "kitchen", ("clock",)),
-    ("a free trial asks for your card", "station", ("receipt", "clipboard")),
-    ("you cut one onion and cannot stop crying", "kitchen", ("onion",)),
-    ("it rains only on the walk to your car", "parking", ("storm_cloud", "umbrella")),
-    ("the group chat decides who pays the bill", "station", ("receipt", "bell")),
+# One ordinary thing doing one impossible thing. That single picture is the whole idea.
+STARS = ("fridge", "bus", "alarm clock", "toaster", "sandwich", "parcel", "vending machine", "phone", "umbrella", "wheelie bin", "mug of tea",
+         "front door", "shopping trolley", "self-checkout", "loaf of bread", "onion", "banana", "warning cone", "storm cloud", "car", "milk carton", "house keys")
+TWISTS = (
+    ("is asleep in your bed", "bedroom"),
+    ("has grown legs and left the house", "street"),
+    ("has grown to the size of your house overnight", "street"),
+    ("has turned into two hundred of them while you slept", "bedroom"),
+    ("follows you to work and will not go home", "station"),
+    ("has been made your new manager", "station"),
+    ("has moved in and wants to pay rent", "kitchen"),
+    ("insists on being carried everywhere", "street"),
+    ("is being claimed by somebody who says it is theirs", "shop"),
+    ("has a queue of people outside waiting to meet it", "street"),
+    ("is on your doorstep again after you threw it away", "street"),
+    ("has eaten your dinner and is asking about pudding", "kitchen"),
 )
-# One rule each, applied without blinking.
+# How the calm voice deals with it.
 ENGINES = (
-    "you take what it says completely literally",
-    "you are too polite to stop, however long it takes",
-    "your obvious fix makes the same problem bigger",
-    "you try to win the argument and go far too far",
-    "you treat it as seriously as a police matter",
+    "give advice as if the council printed a leaflet about it",
+    "worry about manners and what the neighbours think, never about the impossible part",
+    "treat it like a tricky house guest",
+    "treat it like a problem at work with forms and shifts",
+    "treat it like a pet everybody else already knows how to look after",
 )
 LOCATIONS = ("shop", "street", "parking", "kitchen", "portrait", "station", "bedroom", "field", "laundry")
 ACTIONS = ("point", "react", "sulk", "scan", "weigh", "label", "conveyor")
@@ -151,6 +152,8 @@ def check_script(lines, premise=""):
     # The series format: the viewer knows the shape before the first joke lands.
     if not lines[0].lower().startswith("what to do if"):
         problems.append("line 1 must start with 'What to do if'")
+    if not lines[1].lower().startswith(("don't", "don’t", "do not", "never")):
+        problems.append("line 2 must start with 'Don't' and warn against the obvious move")
     if not lines[3].lower().startswith("instead"):
         problems.append("line 4 must start with 'Instead,'")
     for flag in igtools.hook_score(lines[0])[1]:
@@ -185,54 +188,68 @@ The owner reviews every video before anything is posted. Learn from what they ap
 
 # Worked examples of the shape; they pass the same checks as everything else.
 EXAMPLES = (
-    ("What to do if the self-checkout says there's an unexpected item.",
-     "You take the banana off, put it back, and smile at the camera.",
-     "Now it wants to know what you've done with the banana.",
-     "Instead, climb onto the scales yourself, so the weight finally makes sense.",
-     "There's a queue behind you now, and they're all watching you get weighed.",
-     "You come up as eighty nine pence a kilo. Nothing unexpected about that item."),
-    ("What to do if you wave back at someone who wasn't waving at you.",
-     "You turn the wave into fixing your hair, like that was always the plan.",
-     "They saw your hair. They saw the wave. Now they feel sorry for you.",
-     "Instead, keep waving until somebody, anybody, finally waves back at you.",
-     "It's Thursday now. You've missed eleven buses and your arm's gone numb.",
-     "A bus driver waves. You were right all along, someone was waving."),
+    ("What to do if you wake up with a bus parked in your bedroom.",
+     "Don't get on it. That's exactly how they get you to work.",
+     "And don't ring the bell, or everyone on board gets off in your bed.",
+     "Instead, stand by the wardrobe and ask them all for the right change.",
+     "Within a week you'll have forty regulars and a complaint about the toilet.",
+     "By Thursday the bus is on time. The only one running late is you."),
+    ("What to do if your fridge has grown legs and left the house.",
+     "Don't chase it. A fridge can smell panic, and it's got all your cheese.",
+     "Don't put up posters either. Strangers will bring you three different fridges.",
+     "Instead, leave the back door open and put one magnet on the step.",
+     "It'll be home by midnight, with two smaller fridges it won't discuss.",
+     "Buy more milk. You're not missing a fridge now, you're raising a family."),
 )
 RULES = (
     BRIEF +
-    "You write very short deadpan comedy videos for a British audience. Rules:\n"
-    "1. Every video is 'What to do if' plus a moment the viewer has personally lived.\n"
-    "2. Add ONE daft rule and follow it with total seriousness. No second rule, no magic, no dreams.\n"
-    "3. Every turn is caused by the previous one and costs the person something concrete.\n"
-    "4. Specific beats general: real numbers, times, prices and objects.\n"
-    "5. The last line is short, flat and calls back to the first line. Never explain the joke.\n"
-    "Weak (never write like this): 'Meet Bob, whose toaster comes alive and chaos ensues!'\n"
-    "6. It must make sense heard once: the same person, the same problem, start to end. Each line happens BECAUSE of the last.\n"
-    "7. Every line is a full spoken sentence or two, 9 to 16 words.\n"
-    "A good one:\n" + " / ".join(EXAMPLES[0]) + "\nAnother good one:\n" + " / ".join(EXAMPLES[1])
-    + "\nThese show the shape. Never reuse their subject or their lines.\n")
+    "You write very short deadpan comedy videos for a British audience. How they work:\n"
+    "1. ONE ordinary thing is doing ONE impossible thing, right now, in the viewer's own life. You can see it at a glance.\n"
+    "2. Nobody is surprised. You give calm, practical advice as if this happens to everybody. The impossible part is never explained.\n"
+    "3. Line 2 starts with 'Don't' and warns against the obvious move, for a reason that is daft but follows perfectly.\n"
+    "4. Line 3 warns against the next obvious move, or says what that would cost you. Same thing, same problem.\n"
+    "5. Line 4 starts with 'Instead,' and gives one small, specific, sensible-sounding job to do.\n"
+    "6. Line 5 is what that leads to: it works far too well, with an exact number or a day of the week.\n"
+    "7. Line 6 is a flat last instruction or fact about the same thing. It turns the start on its head. Never explain the joke.\n"
+    "Every line follows from the last and is something you could photograph. Full spoken sentences, 9 to 16 words.\n"
+    "Weak (never write like this): 'The till beeps. You pay. It beeps again. You are still paying.' Nothing impossible, nothing to look at.\n"
+    "Strong:\n" + " / ".join(EXAMPLES[0]) + "\nStrong:\n" + " / ".join(EXAMPLES[1])
+    + "\nLearn the shape and the voice. Never reuse their subject, their lines or their jokes.\n")
 
 
 # The writer may only lean on things the studio can actually put on screen.
 SHOW = ("We can only film the host and these things, so build the story on them and name them: "
-        + ", ".join(sorted(k.replace("_", " ") for k in WORDS)) + ". No animals or other people doing things on screen; they can only be spoken about.")
+        + ", ".join(sorted(k.replace("_", " ") for k in WORDS)) + ". Other people can appear as a crowd, a queue or one person arguing over the thing. No animals.")
 
 
 def research(generate, trends=()):
-    """The researcher turns what people are watching into fresh everyday moments to film."""
+    """The researcher turns what people are watching into fresh impossible situations to film."""
     seen = "\n".join(f"- {t['title']} ({t['views']:,} views)" for t in list(trends)[:12])
     reply = generate(f"{BRIEF}\nYou are the researcher. "
-                     + (f"These short videos are getting watched:\n{seen}\nWork out what everyday feelings they tap into. Never copy their jokes or titles.\n" if seen else "")
-                     + "List 4 new everyday moments British people have really lived, each a plain small problem.\n"
-                     f"For each pick a place from {list(LOCATIONS)} and 1 or 2 props from {list(PROPS)}.\n"
-                     'Reply with JSON only: {"moments": [{"moment": str, "location": str, "props": [str]}]}')
+                     + (f"These short videos are getting watched:\n{seen}\nWork out what feelings they tap into. Never copy their jokes or titles.\n" if seen else "")
+                     + "List 4 situations where ONE ordinary thing does ONE impossible thing in somebody's normal British day. "
+                     "It must be funny as a single photograph, and simple enough to say in one breath. "
+                     "For example: a fridge has grown legs and left, a bus is parked in your bedroom. Think of new ones.\n"
+                     f"The thing must be one of {list(STARS)}. For each pick a place from {list(LOCATIONS)}.\n"
+                     'Reply with JSON only: {"moments": [{"moment": "your ... has ...", "location": str}]}')
     out = []
     rows = reply.get("moments") if isinstance(reply.get("moments"), list) else []
     for r in rows[:4]:
-        if isinstance(r, dict) and 4 <= len(_words(r.get("moment", ""))) <= 30 and r.get("location") in LOCATIONS:
-            props = tuple(p for p in r.get("props") or [] if p in PROPS)[:2]
-            if props:
-                out.append((" ".join(str(r["moment"]).split()), r["location"], props))
+        if isinstance(r, dict) and 4 <= len(_words(r.get("moment", ""))) <= 24 and r.get("location") in LOCATIONS and mentioned(r["moment"]):
+            out.append((" ".join(str(r["moment"]).split()), r["location"], (mentioned(r["moment"])[0],)))
+    return out
+
+
+def situations(rng, used, count):
+    """Things and twists put together, skipping anything already filmed."""
+    out, stars, twists = [], list(STARS), list(TWISTS)
+    rng.shuffle(stars)
+    rng.shuffle(twists)
+    for i, star in enumerate(stars):
+        twist, place = twists[i % len(twists)]
+        moment = f"your {star} {twist}"
+        if len(out) < count and not any(_same_subject(moment, old) for old in used):
+            out.append((moment, place, tuple(mentioned(star)[:1])))
     return out
 
 
@@ -242,7 +259,9 @@ def shots(generate, lines):
                      + "\n".join(f"{i}. {x}" for i, x in enumerate(lines, 1))
                      + f"\nPlace from {list(LOCATIONS)}, up to 2 props from {list(PROPS)}, action from {list(ACTIONS)}. "
                        "Show the thing each line names. Change place only when the story moves.\n"
-                       'Reply with JSON only: {"shots": [{"location": str, "props": [str], "action": str}]}')
+                       "Then choose how it is staged. Use a different one for every line, whichever makes that line funniest:\n"
+                     + "\n".join(f"- {k}: {v}" for k, v in STAGINGS.items())
+                     + '\nReply with JSON only: {"shots": [{"location": str, "props": [str], "action": str, "staging": str}]}')
     rows = reply.get("shots")
     return rows if isinstance(rows, list) and len(rows) == len(lines) and all(isinstance(r, dict) for r in rows) else []
 
@@ -252,11 +271,10 @@ def propose(generate, used=(), count=6, rng=None, learned="", trends=()):
     rng = rng or random.Random()
     out = []
     fresh = research(generate, trends)
-    unused = [m for m in MOMENTS if not any(_same_subject(m[0], old) for old in used)]
-    for moment, place, props in fresh + rng.sample(unused, min(count - len(fresh) // 2, len(unused))):
+    for moment, place, props in fresh + situations(rng, used, max(2, count - len(fresh) // 2)):
         engine = rng.choice(ENGINES)
-        reply = generate(f"{RULES}\n{HUMAN}{learned}\nEveryday moment: {moment}\nComic rule: {engine}\n{SHOW}\n"
-                         'Reply with JSON only: {"idea": "the whole story in 40 to 80 words, told as what happens to you, each thing caused by the last, with a proper ending"}')
+        reply = generate(f"{RULES}\n{HUMAN}{learned}\nThe impossible situation, use exactly this: {moment}\nHow to handle it: {engine}\n{SHOW}\n"
+                         'Reply with JSON only: {"idea": "the whole story in 40 to 80 words, starting with What to do if, as calm advice to you: do not do this because, do not do that either, instead do this, what it leads to, flat ending"}')
         idea = " ".join(str(reply.get("idea", "")).split())[:600]
         problems = check_premise(idea, used) if idea else ["nothing written"]
         note(f"Idea: {idea}" + (f" [dropped: {'; '.join(problems)}]" if problems else ""))
@@ -266,17 +284,17 @@ def propose(generate, used=(), count=6, rng=None, learned="", trends=()):
 
 
 # How a video is built, taken from the owner's reference. Format only: every joke must be our own.
-BLUEPRINT = """BLUEPRINT
-- Open mid-problem, to 'you', with a picture nobody has seen. No greeting, no setup.
-- Every line is one thing you could photograph. Move somewhere new only when the story takes you there, and say why.
-- Treat the impossible as normal admin: the calm, practical tone never changes.
-- Line 2 is what most people would do, with an everyday object used completely wrongly.
-- Use exact, odd numbers and named British things (a traffic warden, a boiled egg, Thursday).
-- Each line makes the last one worse, about the SAME problem. A person in the story may answer back once.
-- Finish on a flat instruction that sounds sensible and is not. Never explain the joke.
-- The same host stars in every video and reacts with a straight face.
-- Each line gives the host one clear thing to hold or deal with; only use size jokes if the story causes them.
-- 30 to 40 seconds spoken."""
+BLUEPRINT = """BLUEPRINT, from the profile and video the owner chose as the reference
+- The first frame already shows the impossible thing. No greeting, no setup.
+- The thing is big, physical and in the way. The host grabs it, hugs it, carries it, argues over it. He never just stands beside it.
+- Every line is a completely new picture: a different size, a different number of them, different people, a different angle.
+- Sizes go wrong on purpose: as big as a house, two hundred of them, a crowd, a heap of people.
+- The host's face stays deadpan. Only his eyebrows react.
+- The voice is a calm expert. The dafter it gets, the more reasonable it sounds.
+- Exact, odd details and ordinary British things: a traffic warden, the right change, Thursday, a complaint form.
+- It is always the SAME thing and the SAME problem, getting further out of hand.
+- The last line is a flat instruction or fact that sounds sensible and is not.
+- 25 to 40 seconds spoken."""
 
 
 def _sensible(reply):
@@ -371,9 +389,9 @@ def write(generate, premise, tries=4, learned=""):
     for _ in range(tries):
         reply = generate(
             f"{RULES}\n{HUMAN}\n{BLUEPRINT}{learned}\n{SHOW}\nTurn this story into the spoken script. Keep its events and its ending, only tighten them: {premise}\n"
-            f"Your honest thoughts while it happens, use them: {thoughts}\n"
-            "Six lines in order, 9 to 16 words each: 1 starts 'What to do if' and names the problem (under 14 words), 2 the obvious move everyone tries, "
-            "3 why that backfires, 4 starts 'Instead,' with the daft solution, 5 it goes much too far, 6 flat payoff calling back to line 1.\n"
+            f"What a calm person would worry about, use it: {thoughts}\n"
+            "Six lines in order, 9 to 16 words each: 1 starts 'What to do if' and names the problem (under 14 words), 2 starts 'Don't' and warns against the obvious move, "
+            "3 warns against the next move, 4 starts 'Instead,' with one small odd job, 5 it works far too well, 6 flat ending that names the same thing as line 1.\n"
             f"For each line also pick a place from {list(LOCATIONS)}, up to 2 props from {list(PROPS)}, "
             f"and an action from {list(ACTIONS)}.\n"
             "Also give two other ways of saying line 1.\n"
@@ -406,8 +424,8 @@ def write(generate, premise, tries=4, learned=""):
                                "seconds": max(3, min(12, round(len(_words(line)) / 2.6) + 1)),
                                "location": row.get("location") if row.get("location") in LOCATIONS else "station",
                                "action": row.get("action") if row.get("action") in ACTIONS else action,
-                               "props": props})
-            scenes = stage(scenes)  # the set and the object on screen follow what is said
+                               "props": props, **({"staging": row["staging"]} if row.get("staging") in STAGINGS else {})})
+            scenes = choose(stage(scenes))  # the set and the object on screen follow what is said
             # A script has to last at least twenty seconds to be accepted.
             short = 22 - sum(s["seconds"] for s in scenes)
             for s in scenes:

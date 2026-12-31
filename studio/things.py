@@ -4,16 +4,16 @@ import re
 
 # What a line has to mention for each object to appear.
 WORDS = {
-    "alarm_clock": r"alarms?|snooz\w*", "fridge": r"fridge|freezer", "milk": r"milk|carton", "sandwich": r"sandwich(?:es)?|tuna",
-    "crisps": r"crisps|chips|snacks?", "glue_stick": r"glue", "mug": r"mug|tea|coffee|cuppa|kettle", "toaster": r"toaster|toast",
+    "alarm_clock": r"alarms?|snooz\w*", "fridge": r"fridges?|freezer", "milk": r"milk|carton", "sandwich": r"sandwich(?:es)?|tuna",
+    "crisps": r"crisps|chips|snacks?", "glue_stick": r"glue", "mug": r"mugs?|tea|coffee|cuppa|kettle", "toaster": r"toasters?|toast",
     "bread": r"bread|loaf", "bank_card": r"bank card|credit card|debit card|your card|free trial|subscriptions?|refund",
-    "phone": r"phones?|apps?|text|texts|message|messages|group chat|photo|online|email|999|landline|call|calls|ring|rang",
+    "phone": r"phones?|apps?|text|texts|message|messages|group chat|photo|online|email|999|landline|call|calls",
     "cash": r"cash|money|quid|pounds?|£\d*|pence|tips?|fined?|pay|pays|paid|paying", "keys": r"keys?", "shopping_bag": r"shopping|carrier bag|bags?",
-    "letter": r"letters?|envelopes?|delivery card|post|postman|postcode|mail", "bin": r"bins?|binned|rubbish", "bus": r"bus|buses", "car": r"cars?|lift home",
-    "checkout": r"self-checkout|checkout|till|scales", "banana": r"bananas?", "lemon": r"lemons?", "onion": r"onions?", "trolley": r"trolley",
+    "letter": r"letters?|envelopes?|delivery card|post|postman|postcode|mail", "bin": r"wheelie bins?|bins?|binned|rubbish", "bus": r"bus|buses", "car": r"cars?|lift home",
+    "checkout": r"self-checkout|checkout|till|scales", "banana": r"bananas?", "lemon": r"lemons?", "onion": r"onions?", "trolley": r"trolleys?",
     "basket": r"basket", "price_tag": r"price|discount|half price", "parcel": r"parcels?|package|box|delivery|courier", "clipboard": r"forms?|clipboard|paperwork|protocol",
     "receipt": r"receipts?|bill|tickets?", "bell": r"bells?|doorbell", "clock": r"clock|watch", "warning_cone": r"cones?", "door": r"doors?|knock\w*",
-    "umbrella": r"umbrellas?", "vending_machine": r"vending", "storm_cloud": r"rain\w*|storm|thunder|clouds?|drenched|soaked",
+    "umbrella": r"umbrellas?", "vending_machine": r"vending(?: machines?)?", "storm_cloud": r"rain\w*|storm|thunder|clouds?|drenched|soaked",
 }
 NEW = ("alarm_clock", "fridge", "milk", "sandwich", "crisps", "glue_stick", "mug", "toaster", "bread", "bank_card", "phone", "cash",
        "keys", "shopping_bag", "letter", "bin", "bus", "car")
@@ -70,8 +70,11 @@ def stage(scenes):
     for scene in scenes:
         line, own = scene.get("narration") or "", scene.get("location")
         named = mentioned(line)
-        if named:
-            thing = named[0]
+        subject = out[0]["props"][0] if out and out[0]["props"] else None
+        if named:  # the star of the story stays on screen whenever it is mentioned
+            thing = subject if subject in named else named[0]
+        elif subject:
+            thing = subject
         elif thing is None:
             thing = next(iter(scene.get("props") or []), None)
         said = place_of(line)
@@ -112,12 +115,12 @@ def headline(line):
 
 def cues(scenes):
     """When each thing makes its noise: as it first appears, and at the big moment."""
-    out, before = [], None
+    out, heard = [], set()
     for scene in scenes:
         start, thing = float(scene.get("start_seconds", 0)), next(iter(scene.get("props") or []), None)
-        if thing and thing != before:
+        if thing and thing not in heard:
             out.append((start + .12, thing))
-        before = thing
+            heard.add(thing)
     big = max((i for i, s in enumerate(scenes) if effects(s.get("narration") or "")), key=lambda i: (scenes[i].get("scene_type") == "escalation", i), default=None)
     if big is not None:
         moment = scenes[big]["start_seconds"] + scenes[big]["actual_seconds"] * .4

@@ -3,23 +3,26 @@
 Studied: one full reel with sound, and about 20 thumbnails on the profile page (signed out), 31 December 2026.
 We copy how the videos are built. Jokes, characters and designs are our own.
 
-## Look
-- One recurring host in every video, big in frame, usually waist up and centred.
-- Bright saturated toy colours; either a full little set or a clean plain backdrop.
-- One clear object per shot, often held in the hands, with close-ups of the hands.
-- Size jokes: a giant host in a tiny town, miniature rooms, rows and crowds of the same thing.
+## What the reference does that we had missed
+Compared side by side with our own videos, frame by frame:
+- The host is always physically busy with the thing. He never stands next to it.
+- One ordinary thing does one impossible thing, and nobody is surprised.
+- Every line is a new picture. Sizes, numbers and people change each time.
+- Soft, even, bright light. Matte skin. Clean backgrounds, often a single colour.
+- No talking mouth. The voice is a narrator, the eyebrows do the acting.
+- Captions stay in one place, lower middle.
 
-## Structure (30 to 40 seconds)
-1. "What to do if ..." lands mid-problem.
-2. The obvious move, using an everyday object wrongly. A stamp slams "MISTAKE".
-3. "Instead," the daft fix.
-4. It escalates: a new place and picture for every line.
-5. Someone answers back once.
-6. A flat instruction that sounds sensible and is not.
+## How we stage it (studio/gags.py)
+hold, carry, giant, legs, help, crowd, swarm, bed, pile. A different one for every line.
 
-## Camera and words
-- A cut every 1 to 2 seconds: wide, close, low, top-down, side, tilted.
-- One word at a time, rounded white with a dark edge, lower middle.
+## Our host
+Sunny: yellow bobble hat with a huge white pom-pom, coral roll-neck, heavy black brows, big nose.
+His outline must be recognisable as a thumbnail. He is ours: never copy the reference's character, jokes or lines.
 
-## Not yet built
-- Gags per line (swarms, giants, piles of people); size tricks; hands-only close-ups.
+## Script shape
+1. What to do if [ordinary thing] [impossible thing].
+2. Don't [obvious move], because [daft reason that follows].
+3. Don't [next move] either.
+4. Instead, [one small odd job].
+5. It works far too well, with an exact number or day.
+6. Flat last instruction about the same thing.

@@ -174,6 +174,8 @@ def setup(spec,w,h,threads,filmcraft="0",fps=24,graphics="0"):
     if graphics=="1":
         import worlds
         world=worlds.build(scene,col,loc,spec)
+    set_objects=list(col.objects)
+    before_dressing=set()
     if not world:set_room(scene,col,loc)
     actor=None
     if spec["character"]!="none":
@@ -189,7 +191,7 @@ def setup(spec,w,h,threads,filmcraft="0",fps=24,graphics="0"):
         if not spec["props"]:actor.location.x=0
     if spec.get("set"):
         import sets
-        sets.dress(scene,col,spec["set"])
+        before_dressing=set(col.objects);sets.dress(scene,col,spec["set"]);set_objects+=[o for o in col.objects if o not in before_dressing]
     props=[(p,make_prop(p,col)) for p in spec["props"]]
     for i,(p,o) in enumerate(props):
         x=(.49 if i==0 else .85-.44*(i-1)) if actor else (0 if i==0 else (-.76 if i%2 else .77));y=.18+i*.12;z=float(o["rest_z"])
@@ -233,7 +235,10 @@ def setup(spec,w,h,threads,filmcraft="0",fps=24,graphics="0"):
     if filmcraft=="1":
         from filmcraft import apply_profile
         apply_profile(scene,"outdoor_day" if loc in ("street","parking") else "closeup" if stage=="reaction" else "interior",keyframed=False,bloom=False)
-    shot={"scene":scene,"collection":col,"actor":actor,"props":props,"camera":cam,"spec":spec,"world":world}
+    shot={"scene":scene,"collection":col,"actor":actor,"props":props,"camera":cam,"spec":spec,"world":world,"set_objects":set_objects}
+    if world and spec.get("staging") and props and actor and actor.get("production_character_id")=="crew":
+        import gags
+        gags.apply(shot,spec["staging"]);props=shot["props"]
     if graphics=="1":
         from poly_graphics import apply
         shot["graphics_report"]=apply(shot,sys.modules[__name__])
@@ -249,7 +254,7 @@ def setup(spec,w,h,threads,filmcraft="0",fps=24,graphics="0"):
         import backdrop
         if world:
             scene.view_settings.exposure=-.8 if loc in ("street","field") else -.35
-            if backdrop.wanted(spec):backdrop.apply(shot)
+            if backdrop.wanted(spec) and not shot.get("gag"):backdrop.apply(shot)
         import type3d
         shot["titles"]=type3d.Titles(col,cam,spec,fps)
     print("STORYLINE_RENDER_BACKEND",scene.render.engine,"SAMPLES",samples,flush=True);return shot
@@ -257,19 +262,26 @@ def pose_frame(shot,i,*,record_keys=False):
     s=shot["spec"];n=s["frames"];plan=s["performance"];a=shot["actor"];props=shot["props"];cam=shot["camera"];scene=shot["scene"]
     if type(i) is not int or not 0<=i<n:raise ValueError("Invalid frame")
     t=i/max(1,n-1);arc=math.sin(math.pi*t);ease=t*t*(3-2*t);scene.frame_set(i+1);action=s["action"];stage=s["scene_type"]
+    gag=shot.get("gag");hands=look=None
+    if gag:hands,look,_,_=gag["run"](i)
     if a:
         # Reusable body moves: walk on at the start, breathe while talking, hop on a reaction.
         if "base_location" not in a:a["base_location"]=tuple(a.location)
         base=Vector(a["base_location"]);sec=i/max(1,scene.render.fps);move=Vector((0,0,.010*(1+math.sin(sec*2.6))))
-        if int(s.get("shot",0))==0 and t<.14:
+        if gag:move=Vector((0,0,0))
+        elif int(s.get("shot",0))==0 and t<.14:
             left=1-t/.14;move.x-=.32*left*left;move.z+=.07*abs(math.sin(sec*9))*min(1,left*3)
         elif action=="react" and t<.3:move.z+=.16*math.sin(math.pi*t/.3)
         a.location=base+move
         if record_keys:a.keyframe_insert(data_path="location",frame=i+1)
     if a and a.get("production_character_id")=="crew":
         import people
-        walking=max(0.,1-t/.14) if int(s.get("shot",0))==0 else 0.
-        people.pose(a,t,i/max(1,scene.render.fps),action,jaw=plan["jaw"][i],gesture=plan["gesture"][i],nod=plan["head_nod"][i],walking=min(1.,walking*3),record=i+1 if record_keys else None,reach=(tuple(props[0][1]["base_location"][:2])+(max(.95,props[0][1]["base_location"][2]),) if props[0][1]["large"] else tuple(props[0][1]["base_location"])) if props else None)
+        walking=max(0.,1-t/.14) if int(s.get("shot",0))==0 and not gag else 0.
+        if gag:
+            sec=i/max(1,scene.render.fps)
+            people.pose(a,t,sec,"idle" if hands or gag["kind"]=="bed" else "react" if gag["kind"]=="legs" else "idle",jaw=0,gesture=plan["gesture"][i],nod=plan["head_nod"][i],walking=1. if shot.get("stage_walk") else 0.,record=i+1 if record_keys else None,hands=hands,look=look)
+            gag["extras"](sec,i+1 if record_keys else None)
+        else:        people.pose(a,t,i/max(1,scene.render.fps),action,jaw=plan["jaw"][i],gesture=plan["gesture"][i],nod=plan["head_nod"][i],walking=min(1.,walking*3),record=i+1 if record_keys else None,reach=(tuple(props[0][1]["base_location"][:2])+(max(.95,props[0][1]["base_location"][2]),) if props[0][1]["large"] else tuple(props[0][1]["base_location"])) if props else None)
     elif a and a.get("production_character_id")!="merv":
         from library_actor import pose_actor
         pose_actor(a,t,action, jaw=plan["jaw"][i], gesture=plan["gesture"][i], nod=plan["head_nod"][i],record_keys=record_keys)
@@ -285,7 +297,10 @@ def pose_frame(shot,i,*,record_keys=False):
             for key,o in c.items():
                 o.keyframe_insert(data_path="rotation_euler",frame=i+1)
                 if key.startswith(("pupil.","lid.","brow.")):o.keyframe_insert(data_path="location",frame=i+1)
-    for name,o in props:
+    if gag and record_keys:
+        for o in [a,props[0][1],*gag["movers"]]:
+            for path in ("location","rotation_euler","scale"):o.keyframe_insert(data_path=path,frame=i+1)
+    for name,o in () if gag else props:
         base=Vector(o["base_location"]);o.location=base.copy();o.rotation_euler=tuple(o["base_rotation"])
         if action in ("scan","conveyor") and name in ("lemon","banana","onion","parcel") and o.parent is None:o.location.x=base.x-.38+.76*ease;o.rotation_euler.y=.24*ease
         elif action=="weigh" and name in ("lemon","banana","onion","parcel"):o.location.z=base.z+.11*arc
@@ -326,7 +341,11 @@ def pose_frame(shot,i,*,record_keys=False):
             target=Vector((x,-.08,1.34));distance=3.1-.3*ease;lens=62;cx=x+.1;cz=1.45
             if int(i/max(1,scene.render.fps)/1.8)%2:distance*=.76;cz=1.6
     cam.location=(cx+.09*ease,-distance,cz);roll=0.;aperture=3.2 if shot.get("studio") else 7.1;near=.86 if shot.get("studio") else .62
-    if shot.get("world") and a:
+    if gag:
+        slam=shot.get("titles") and any(x<=i<y for _,x,y in shot["titles"].slams)
+        spot,aim,lens,roll=gag["cut"](0 if slam else i/max(1,scene.render.fps));target=Vector(aim);roll=math.radians(roll)
+        cam.location=target+(Vector(spot)-target)*(1-.06*ease);near=.6;aperture=4.0
+    elif shot.get("world") and a:
         import shots
         slam=shot.get("titles") and any(x<=i<y for _,x,y in shot["titles"].slams)
         location,target,lens,roll,aperture=shots.frame(shot,i/max(1,scene.render.fps),ease,"wide" if slam or s.get("climax") else s.get("camera"))

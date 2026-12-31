@@ -718,6 +718,8 @@ class Store:
                 if location not in LOCATIONS or action not in ACTIONS:raise WorkflowError("Unsupported location or action.")
                 if character not in CHARACTERS:raise WorkflowError("Unsupported character.")
             clean["location"]=location;clean["action"]=action;clean["character"]=character
+            from studio.gags import STAGINGS
+            if row.get("staging") in STAGINGS:clean["staging"]=row["staging"]
             out.append(clean)
         if not 20<=sum(r["seconds"] for r in out)<=60:raise WorkflowError("Storyboard should total 20–60 seconds.")
         return out

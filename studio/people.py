@@ -21,7 +21,7 @@ CAST = {
     "scheduler":  {"shirt": "18b4d8", "legs": "5a3b8c", "hair": "d0661f", "style": "bob", "skin": "f7c9a4"},
     "publisher":  {"shirt": "7a48d6", "legs": "20243a", "hair": "e8364f", "style": "beanie", "skin": "a4674a"},
     "analytics":  {"shirt": "e8364f", "legs": "17566b", "hair": "6a4428", "style": "bob", "skin": "efb690", "glasses": True},
-    "lead":       {"shirt": "2bb24c", "legs": "2b4ec4", "hair": "f4532c", "style": "cap", "skin": "f2b48a"},
+    "lead":       {"shirt": "ff5a4f", "legs": "2a3f9e", "hair": "ffcb1f", "style": "bobble", "skin": "f6bd94", "brow": "1d1512", "rollneck": True},
 }
 
 NAMES = {"lead": "Sunny", "research": "Robin", "writer": "Wren", "storyboard": "Sketch", "reviewer": "Quinn",
@@ -63,8 +63,9 @@ def _material(hexcode, rough=.52):
     p.inputs["Base Color"].default_value = (*rgb, 1)
     p.inputs["Roughness"].default_value = rough
     if "Coat Weight" in p.inputs:
-        p.inputs["Coat Weight"].default_value = .06
+        p.inputs["Coat Weight"].default_value = 0
         p.inputs["Coat Roughness"].default_value = .35
+    p.inputs["Specular IOR Level"].default_value = .28
     if "Subsurface Weight" in p.inputs:  # light soaks in a little, like soft clay
         p.inputs["Subsurface Weight"].default_value = .12
         p.inputs["Subsurface Scale"].default_value = .03
@@ -158,9 +159,13 @@ def build(col, key, variant=None):
         ((-.02, 0, .175), (.02, 0, .175), .148, .148), ((0, 0, .175), (0, 0, .33), .158, .185), ((-.135, 0, .39), (.135, 0, .39), .1, .1),
         ((0, 0, .33), (0, 0, .46), .17, .085)], shirt, squash=(1, .8, 1))
     _sculpt(n("belt"), col, pelvis, (0, 0, .062), [((-.028, 0, 0), (.028, 0, 0), .142, .142)], "2a2019", .5, squash=(1, .84, .2))
-    for x in (-1, 1):  # polo collar
+    if c.get("rollneck"):
+        for i, (z, r) in enumerate(((.462, .112), (.492, .1))):
+            ring = [(r * math.cos(k * math.tau / 24), r * .86 * math.sin(k * math.tau / 24), z) for k in range(25)]
+            _sculpt(n(f"roll{i}"), col, pelvis, (0, 0, 0), [(ring[k], ring[k + 1], .03, .03) for k in range(24)], shirt, voxel=.006, keep=.5)
+    for x in () if c.get("rollneck") else (-1, 1):  # polo collar
         _sculpt(n("collar"), col, pelvis, (0, 0, 0), [((.012 * x, -.118, .448), (.085 * x, -.095, .472), .02, .026)], shirt, voxel=.005, keep=.4)
-    for i, z in enumerate((.40, .345)):
+    for i, z in enumerate(() if c.get("rollneck") else (.40, .345)):
         _ball(n(f"button{i}"), col, pelvis, (0, -.147 + .002 * i, z), (.022, .012, .022), "fff6e8", segments=16)
     for side, x in (("L", -1), ("R", 1)):
         leg = _object(n(f"leg_{side}"), None, col, pelvis, (.082 * x, 0, -.02))
@@ -171,32 +176,32 @@ def build(col, key, variant=None):
         _sculpt(n(f"sole_{side}"), col, knee, (0, -.06, -SHIN - .052), [((0, .07, 0), (0, -.075, 0), .08, .078)], "f4efe4", .6, squash=(1.1, 1, .26))
         arm = _object(n(f"arm_{side}"), None, col, pelvis, (.218 * x, 0, .41))
         arm.rotation_euler.y = -.09 * x
-        _sculpt(n(f"sleeve_{side}"), col, arm, (0, 0, 0), [((-.02 * x, 0, -.005), (.006 * x, 0, -.11), .082, .07)], shirt)
-        _sculpt(n(f"upper_{side}"), col, arm, (0, 0, 0), [((.006 * x, 0, -.1), (.014 * x, 0, -UPPER), .051, .047)], skin, voxel=.006)
+        _sculpt(n(f"sleeve_{side}"), col, arm, (0, 0, 0), [((-.02 * x, 0, -.005), (.008 * x, 0, -UPPER if c.get("rollneck") else -.11), .088, .07 if c.get("rollneck") else .076)], shirt)
+        _sculpt(n(f"upper_{side}"), col, arm, (0, 0, 0), [((.006 * x, 0, -.1), (.014 * x, 0, -UPPER), .057, .054)], skin, voxel=.006)
         elbow = _object(n(f"elbow_{side}"), None, col, arm, (.014 * x, 0, -UPPER))
-        _sculpt(n(f"forearm_{side}"), col, elbow, (0, 0, 0), [((0, 0, 0), (.003 * x, 0, -.15), .048, .038)], skin, voxel=.005)
+        _sculpt(n(f"forearm_{side}"), col, elbow, (0, 0, 0), [((0, 0, 0), (.003 * x, 0, -.145), .066 if c.get("rollneck") else .054, .056 if c.get("rollneck") else .046)], shirt if c.get("rollneck") else skin, voxel=.005)
         # A real hand: palm, four fingers and a thumb, moulded together.
         h = -LOWER
-        fingers = [((dx * x, -.008, h - .03), (dx * 1.12 * x, -.022, h - z), .017, .0155) for dx, z in ((-.033, .085), (-.011, .098), (.012, .095), (.033, .078))]
+        fingers = [((dx * x, -.008, h - .03), (dx * 1.12 * x, -.022, h - z), .0215, .02) for dx, z in ((-.041, .085), (-.0135, .1), (.0145, .097), (.041, .078))]
         _sculpt(n(f"hand_{side}"), col, elbow, (.003 * x, 0, 0), [
-            ((0, 0, h + .045), (0, -.004, h - .025), .036, .045),
-            ((-.038 * x, -.012, h + .012), (-.072 * x, -.04, h - .03), .022, .017), *fingers], skin, voxel=.0045, keep=.45)
+            ((0, 0, h + .045), (0, -.004, h - .025), .044, .056),
+            ((-.046 * x, -.012, h + .012), (-.088 * x, -.044, h - .028), .027, .022), *fingers], skin, voxel=.0045, keep=.45)
     _sculpt(n("neck"), col, root, (0, 0, 0), [((0, 0, .97), (0, 0, 1.09), .062, .058)], skin)
     head = _object(n("head"), None, col, root, (0, 0, 1.27))
     # Tall, friendly head with one long nose: the look everything else is built around.
     _sculpt(n("headshape"), col, head, (0, 0, 0), [
-        ((0, 0, -.075), (0, 0, .11), .158, .165)], skin, voxel=.008, keep=.35, squash=(1, .95, 1))
-    _sculpt(n("nose"), col, head, (0, 0, 0), [((0, -.142, .035), (0, -.2, -.052), .022, .037)], skin, voxel=.004, keep=.45)
+        ((0, 0, -.09), (0, 0, .13), .166, .17)], skin, voxel=.008, keep=.35, squash=(1, .92, 1))
+    _sculpt(n("nose"), col, head, (0, 0, 0), [((0, -.142, .03), (0, -.196, -.062), .021, .043)], skin, voxel=.004, keep=.45)
     for side, x in (("L", -1), ("R", 1)):
         _sculpt(n(f"ear_{side}"), col, head, (.158 * x, .012, -.005), [((0, 0, -.022), (.004 * x, 0, .022), .026, .032)], skin, voxel=.004, keep=.4, squash=(.7, .8, 1))
-        _ball(n(f"eye_{side}"), col, head, (.062 * x, -.148, .022), (.034, .024, .04), "120d0c", .18)
-        _ball(n(f"glint_{side}"), col, head, (.055 * x, -.161, .033), (.008, .004, .008), "ffffff", .1, 10)
+        _ball(n(f"eye_{side}"), col, head, (.062 * x, -.148, .022), (.036, .024, .036), "120d0c", .3)
+        _ball(n(f"glint_{side}"), col, head, (.055 * x, -.161, .031), (.007, .004, .007), "ffffff", .1, 10)
         lid = _ball(n(f"lid_{side}"), col, head, (.062 * x, -.142, .072), (.05, .034, .018), skin, segments=16)
         lid["rest_z"] = .072
-        brow = _sculpt(n(f"brow_{side}"), col, head, (.068 * x, -.152, .092), [((-.033, 0, 0), (.033, 0, .004), .015, .017)], "241a14" if c["style"] == "hardhat" else hair, .7, voxel=.004, keep=.45)
+        brow = _sculpt(n(f"brow_{side}"), col, head, (.068 * x, -.152, .092), [((-.036, 0, 0), (0, -.004, .009), .016, .019), ((0, -.004, .009), (.036, 0, 0), .019, .016)], c.get("brow") or ("241a14" if c["style"] == "hardhat" else hair), .7, voxel=.004, keep=.45)
         brow.rotation_euler.y = .08 * x
-    mouth = _ball(n("mouth"), col, head, (0, -.15, -.108), (.068, .024, .019), "4a161b", .4, 20)
-    mouth["rest_z"] = -.108
+    mouth = _ball(n("mouth"), col, head, (0, -.147, -.122), (.05, .02, .011), "7a4636", .6, 20)
+    mouth["rest_z"] = -.122
     style = c["style"]
     top = [((0, .012, .12), (0, .012, .135), .163, .158)]
     if style == "tuft":
@@ -225,6 +230,13 @@ def build(col, key, variant=None):
         else:
             _sculpt(n("beanie_band"), col, head, (0, .008, .14), [((0, 0, 0), (0, 0, .03), .175, .172)], hair, .8)
             _ball(n("bobble"), col, head, (0, .008, .345), (.09, .09, .09), "fff6e8", .8, 16)
+    elif style == "bobble":
+        # Sunny's hat: you should know him from the outline alone.
+        _sculpt(n("hat"), col, head, (0, .006, 0), [((0, 0, .15), (0, .012, .235), .183, .135)], hair, .75, voxel=.008)
+        rib = [(.166 * math.cos(k * math.tau / 26), .158 * math.sin(k * math.tau / 26)) for k in range(26)]
+        _sculpt(n("cuff"), col, head, (0, .004, .137), [((a, b, -.034), (a * 1.02, b * 1.02, .036), .0275, .0275) for a, b in rib], hair, .8, voxel=.006, keep=.5)
+        fluff = [(math.sqrt(1 - z * z) * math.cos(k * 2.4), math.sqrt(1 - z * z) * math.sin(k * 2.4), z) for k in range(42) for z in (1 - 2 * (k + .5) / 42,)]
+        _sculpt(n("pom"), col, head, (0, .02, .455), [((0, 0, 0), (0, 0, .001), .088, .088)] + [((a * .07, b * .07, z * .07), (a * .096, b * .096, z * .096), .023, .018) for a, b, z in fluff], "fffaf0", .9, voxel=.007, keep=.5)
     elif style == "hardhat":
         _sculpt(n("hat"), col, head, (0, 0, 0), [((0, 0, .165), (0, 0, .185), .175, .15)], hair, .22)
         _sculpt(n("hatbrim"), col, head, (0, -.012, .15), [((-.01, 0, 0), (.01, 0, 0), .205, .205)], hair, .22, squash=(1, 1, .12))
@@ -244,20 +256,25 @@ def controls(root):
     return {name: parts[f"{key}_{name}"] for name in ("head", "arm_L", "arm_R", "leg_L", "leg_R", "mouth", "lid_L", "lid_R", "brow_L", "brow_R", "elbow_L", "elbow_R", "knee_L", "knee_R")} | {"pelvis": parts[f"{key}_pelvis"]}
 
 
-def pose(root, t, sec, action, *, jaw, gesture, nod, walking=0.0, record=None, reach=None):
+def pose(root, t, sec, action, *, jaw, gesture, nod, walking=0.0, record=None, reach=None, hands=None, look=None):
     """One frame of acting: talk, blink, gesture, nod and walk."""
     c = controls(root)
     mouth = c["mouth"]
-    mouth.scale.z = 1 + 2.6 * jaw
-    mouth.location.z = mouth["rest_z"] - .016 * jaw
+    # A voice over tells the story, so the face stays deadpan and the brows do the acting.
+    mouth.location.z = mouth["rest_z"]
     blink = max(0.0, 1 - abs((sec % 3.1) - 1.7) / .09)
     for side in ("lid_L", "lid_R"):
         c[side].location.z = c[side]["rest_z"] - .045 * blink
-        c[side].scale.z = 1 + 2.4 * blink
+        c[side].scale = (1, 1, 1 + 2.4 * blink) if blink > .05 else (.01, .01, .01)
     angry = action in ("react", "sulk")
-    c["brow_L"].rotation_euler.y = -.08 - (.35 if angry else 0)
-    c["brow_R"].rotation_euler.y = .08 + (.35 if angry else 0)
+    lift = .5 + .5 * math.sin(sec * 1.9)
+    c["brow_L"].rotation_euler.y = -.08 - (.38 if angry else -.1)
+    c["brow_R"].rotation_euler.y = .08 + (.38 if angry else .12 * lift)
+    c["brow_R"].location.z = .092 + (0 if angry else .03 * lift * max(gesture, .3))
     c["head"].rotation_euler = (math.radians(5 * nod + (9 if action == "sulk" else 0)), math.radians(3 * math.sin(sec * 1.3)), math.radians(6 * math.sin(sec * .9)))
+    if look:
+        c["head"].rotation_euler.x += look[0]
+        c["head"].rotation_euler.z += look[1]
     from mathutils import Vector
     pelvis = c["pelvis"]
     bounce = .018 * abs(math.sin(sec * 9)) * walking
@@ -286,11 +303,14 @@ def pose(root, t, sec, action, *, jaw, gesture, nod, walking=0.0, record=None, r
             hand = hand.lerp(aim, min(1, .45 + gesture * .7))
         else:
             hand = hand.lerp(Vector((.1 * x, -.22, -.16 + .03 * math.sin(sec * 3 + x))), gesture * (1 if side == "R" else .6))
+        if hands and hands.get(side) is not None:  # holding something: hands go exactly there
+            bpy.context.view_layer.update()
+            hand = pelvis.matrix_world.inverted() @ Vector(hands[side]) - arm.location
         shoulder_turn, elbow_turn = two_bone(hand, UPPER, LOWER, (x * .4, 1, -.2))
         arm.rotation_euler, c["elbow_" + side].rotation_euler = shoulder_turn, elbow_turn
     if record is not None:
         for name, o in c.items():
             o.keyframe_insert("rotation_euler", frame=record)
-            if name in ("mouth", "pelvis") or name.startswith("lid"):
+            if name in ("mouth", "pelvis") or name.startswith(("lid", "brow")):
                 o.keyframe_insert("location", frame=record)
                 o.keyframe_insert("scale", frame=record)

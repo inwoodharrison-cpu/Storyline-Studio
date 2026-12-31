@@ -1,6 +1,6 @@
 # What the agents are told
 
-The writer reads this before every idea and script (`BRIEF` in `studio/ideas.py`).
+The writer, reviewer, researcher and storyboard artist read this before every job (`BRIEF` in `studio/ideas.py`), along with the blueprint.
 
 THE PROJECT
 You work for Storyline, a small studio where a team of agents makes short vertical videos for TikTok, Instagram and YouTube.

@@ -18,6 +18,9 @@ MAX_SETS = 40
 PLATFORMS = ("tiktok", "instagram_reels", "youtube_shorts")
 
 
+LOOK = 2  # goes up when the characters are remodelled
+
+
 def init(store):
     with store.connect(True) as c:
         c.execute("""CREATE TABLE IF NOT EXISTS kit_items(
@@ -28,7 +31,12 @@ def init(store):
           views INTEGER, created_at TEXT NOT NULL, UNIQUE(episode_id,platform))""")
         for key, name in CAST_NAMES.items():
             c.execute("INSERT OR IGNORE INTO kit_items(kind,key,name,recipe,status,created_at) VALUES('cast',?,?,?,'new',?)",
-                      ("cast:" + key, name, json.dumps({"lead": key}), utc_now()))
+                      ("cast:" + key, name, json.dumps({"lead": key, "look": LOOK}), utc_now()))
+        # When the characters are remodelled, ask the PC for new pictures but keep your decisions.
+        for row in c.execute("SELECT id,recipe FROM kit_items WHERE kind='cast'").fetchall():
+            recipe = json.loads(row["recipe"])
+            if recipe.get("look") != LOOK:
+                c.execute("UPDATE kit_items SET recipe=?,preview=NULL WHERE id=?", (json.dumps({**recipe, "look": LOOK}), row["id"]))
 
 
 def make_set(store):

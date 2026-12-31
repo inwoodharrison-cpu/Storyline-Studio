@@ -47,7 +47,7 @@ class Ideas(unittest.TestCase):
         from studio.things import effects, stage
         lines = ["What to do if your alarm won't stop.", "You shout at it.", "Now it's broken.", "Instead, use a glue stick.", "It goes in the bin.", "Quiet at last."]
         out = stage([{"narration": x, "props": ["banana"], "location": "shop"} for x in lines])
-        self.assertEqual([s["props"][0] for s in out], ["alarm_clock", "alarm_clock", "alarm_clock", "glue_stick", "bin", "bin"])
+        self.assertEqual([s["props"][0] for s in out], ["alarm_clock", "alarm_clock", "alarm_clock", "glue_stick", "bin", "alarm_clock"])
         self.assertEqual({s["location"] for s in out[:3]}, {"bedroom"})
         self.assertEqual([effects(x) for x in lines[:3]], [[], [], ["break"]])
 
@@ -64,6 +64,16 @@ class Ideas(unittest.TestCase):
         heard = cues(out)
         self.assertEqual([n for _, n in heard], ["bus", "phone", "slam", "cash"])
         self.assertEqual(len(sound.mix(b"\0\0" * 24000 * 3, [0, 1], 24000, 9, [(0.1, "bus"), (2.9, "break")])), 24000 * 3 * 2)
+
+    def test_every_line_is_staged_differently(self):
+        from studio.gags import STAGINGS, choose
+        from studio.things import stage
+        out = choose(stage([{"narration": x, "props": [], "location": "kitchen"} for x in ideas.EXAMPLES[1]]))
+        kinds = [s["staging"] for s in out]
+        self.assertEqual(len(set(kinds)), 6)
+        self.assertTrue(set(kinds) <= set(STAGINGS))
+        self.assertEqual(kinds[0], "legs")
+        self.assertEqual(len(ideas.situations(random.Random(1), ["What to do if your fridge has grown legs"], 6)), 6)
 
     def test_missing_opening_line_is_restored(self):
         hook = "What to do if the bill arrives."

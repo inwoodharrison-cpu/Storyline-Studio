@@ -102,7 +102,7 @@ def _dust(shot,api):
     first=None
     for i in range(60):
         base=Vector((rng.uniform(-1.8,1.8),rng.uniform(-1.4,1.6),rng.uniform(.3,2.8)))
-        if first is None:o=api.ico("dust mote",c,None,base,(.0032,.0032,.0032),"paper");first=o.data;o.data.materials.clear();o.data.materials.append(m)
+        if first is None:o=api.ico("dust mote",c,None,base,(.0013,.0013,.0013),"paper");first=o.data;o.data.materials.clear();o.data.materials.append(m)
         else:o=api.obj("dust mote",first,c,None,base)
         motes.append((o,base,rng.random()*math.tau))
     def drift(sec):
