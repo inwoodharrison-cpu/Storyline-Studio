@@ -160,6 +160,12 @@ def atmosphere_box(collection, location, dimensions, *, density=.018,
     ob["filmcraft_kind"]="bounded_volume"
     return ob
 
+def _curves(ob):
+    """An object's animation curves: Blender 5 keeps them in layers, older versions on the action itself."""
+    action=ob.animation_data.action
+    if hasattr(action,"fcurves"):return list(action.fcurves)
+    return [fc for layer in action.layers for strip in layer.strips for bag in strip.channelbags for fc in bag.fcurves]
+
 def rain_streaks(collection, *, bounds, count=180, seed=34, speed=8.,
                  first=1,last=48,fps=24,wind=(.8,0.),material=None):
     """Real keyframed small drops, shared mesh, no flat overlaid rain.
@@ -186,7 +192,7 @@ def rain_streaks(collection, *, bounds, count=180, seed=34, speed=8.,
         horizon=(last-start)/fps
         ob.location=pos+Vector((wind[0],wind[1],-speed))*horizon
         ob.keyframe_insert("location",frame=last)
-        for fc in ob.animation_data.action.fcurves:
+        for fc in _curves(ob):
             for kp in fc.keyframe_points:kp.interpolation="LINEAR"
         falls.append(ob)
     return falls
