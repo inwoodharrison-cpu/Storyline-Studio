@@ -206,11 +206,30 @@ def desk_work(url, password, turn):
     writers_log(f"Research: searched '{query}', {len(seen)} videos seen, {new} new ideas banked.")
 
 
+WRITERS = ("things", "steps", "chains", "ideas", "trends", "ollama_edit")  # reloaded in this order
+
+
+def newest():
+    return max((p.stat().st_mtime for n in WRITERS if (p := ROOT / "studio" / f"{n}.py").exists()), default=0)
+
+
+def fresh_rules(since):
+    """Pick up changed writing rules without stopping a film that is being made."""
+    now = newest()
+    if now > since:
+        for name in WRITERS:
+            if module := sys.modules.get(f"studio.{name}"):
+                importlib.reload(module)
+        writers_log("The writers have picked up their new instructions.")
+    return now
+
+
 def office(url, password, once=False):
     """Everyone who is not behind the camera, round the clock."""
-    turn = int(time.time() // 600)
+    turn, rules = int(time.time() // 600), newest()
     while True:
         try:
+            rules = fresh_rules(rules)
             if not CAMERA.is_set() and CARD.acquire(timeout=1):
                 try:
                     run_edit(url, password)
