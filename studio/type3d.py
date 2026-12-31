@@ -159,5 +159,5 @@ class Titles:
             if on:
                 t = min(1, (i - a) / max(1, self.fps * .12))
                 root.scale = (root["fit"] * (.7 + .3 * t + .14 * math.sin(math.pi * t)),) * 3
-                root.location = (0, -.34 if lens >= 60 else -.2, 0)  # keep close-up faces clear
+                root.location = (0, .37 if lens >= 60 else -.2, 0)  # close-ups: above the head, so the mouth shows
                 root.rotation_euler = (math.radians(-8), math.radians(7), 0)
