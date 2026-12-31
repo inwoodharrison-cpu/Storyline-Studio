@@ -3,12 +3,12 @@ import unittest
 
 from studio import ideas
 
-GOOD = ["The self checkout said I had an unexpected item.",
-        "The item was me, so it asked the checkout assistant to weigh me.",
-        "I came out at eighty nine pence a kilo and it printed a label.",
-        "I peeled the label off, and the checkout reported me for tampering with stock.",
-        "Now my wife has been charged nine pounds for taking the item home.",
-        "She got a refund. The unexpected item is still on the shelf."]
+GOOD = ["What to do if the self checkout says unexpected item.",
+        "Don't move the banana. Don't argue with the checkout either.",
+        "Because now the item is you, and it wants you weighed.",
+        "Instead, climb on the scales and accept eighty nine pence a kilo.",
+        "Your wife gets charged nine pounds for taking the item home.",
+        "She gets a refund. The unexpected item is still on the shelf."]
 
 
 class Ideas(unittest.TestCase):

@@ -274,6 +274,53 @@ def fire(api, col, at=(.82, -.55, .92)):
     return update
 
 
+def swarm(shot, col, seed, count=28):
+    """The toy gag: the thing in question keeps arriving until it is a heap."""
+    props = shot.get("props") or []
+    if not props:
+        return None, []
+    original = props[0][1]
+    if original.name.startswith(("checkout", "door")):
+        if len(props) < 2:
+            return None, []
+        original = props[1][1]
+
+    def copy(o, parent):
+        n = o.copy()
+        col.objects.link(n)
+        n.parent = parent
+        for child in o.children:
+            copy(child, n)
+        return n
+
+    def show(o, on):
+        o.hide_render = o.hide_viewport = not on
+        for child in o.children:
+            show(child, on)
+
+    rng = random.Random(seed + 9)
+    drops = []
+    for k in range(count):
+        o = copy(original, None)
+        o.scale = tuple(v * rng.uniform(.4, .65) for v in original.scale)
+        # Heaped to either side and behind, so the character's face stays clear.
+        side = -1 if k % 2 else 1
+        o.location = (side * rng.uniform(.38, 1.0), rng.uniform(-.55, .45), 3.0)
+        o.rotation_euler = (rng.uniform(-.5, .5), rng.uniform(-.5, .5), rng.uniform(-3.1, 3.1))
+        drops.append((o, k * .045, .05 + .17 * (k // 9) + rng.uniform(0, .08)))
+
+    def update(sec):
+        for o, delay, rest in drops:
+            t = sec - delay
+            show(o, t > 0)
+            z = 3.0 - 4.9 * max(0, t) ** 2
+            if z <= rest:
+                z = rest + abs(math.sin(min(math.pi * 2, (t - ((3.0 - rest) / 4.9) ** .5) * 14))) * .06
+            o.location.z = z
+    update(-1)
+    return update, [o for o, _, _ in drops]
+
+
 def apply(shot, api):
     """Add the upgrades to one staged scene and hook their animation up."""
     s, col, spec = shot["scene"], shot["collection"], shot["spec"]
@@ -292,12 +339,15 @@ def apply(shot, api):
     climax = bool(spec.get("climax"))
     lights = moving_lights(api, col, outdoor, cars, climax or spec.get("action") == "react")
     done["dynamic_lights"] = "Moving lights"
-    smash, burn, shards = None, None, []
+    smash, burn, shards, rain, heap = None, None, [], None, []
     if climax:
         smash, shards = breakage(api, col, seed)
         burn = fire(api, col)
         done["fracture"] = f"{len(shards)} pieces"
         done["fire"] = "Volumetric flame burst"
+        rain, heap = swarm(shot, col, seed)
+        if rain:
+            done["swarm"] = f"{len(heap)} copies piling up"
     moment = spec["frames"] * .4 / fps
     previous = shot.get("graphics_update")
 
@@ -310,10 +360,12 @@ def apply(shot, api):
         if smash:
             smash(sec - moment)
             burn(sec - moment)
+        if rain:
+            rain(sec - moment - .5)
     shot["graphics_update"] = update
     if not outdoor:
         s.view_settings.exposure -= .22
-    shot["moving"] = cars + shards
+    shot["moving"] = cars + shards + heap
     update(0)
     return done
 

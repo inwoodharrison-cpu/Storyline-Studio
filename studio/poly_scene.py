@@ -10,7 +10,7 @@ from poly_timing import validate_scene,validate_performance
 from poly_graphics_manifest import validate_graphics_report
 import merv
 ENGINE={"EEVEE":"BLENDER_EEVEE_NEXT","CYCLES":"CYCLES","WORKBENCH":"BLENDER_WORKBENCH"}
-PALETTE={"cream":"F2E5C7","tile":"DFD2B4","teal":"337880","teal_dark":"244C55","steel":"879C9B","dark":"27363C","gold":"E9B63F","orange":"D77A3C","olive":"73976B","paper":"FDF1D5","red":"B34332","window":"A7D2D8","mint":"7FCBAD","black":"222A2C","wood":"B68B57","asphalt":"536368","concrete":"B3B8AE","blue":"5787A6","white":"EDEADB","storm":"687582","leaf":"557C4C","amber":"CB7234","navy":"304958"}
+PALETTE={"cream":"F6E7C4","tile":"E4D3AE","teal":"1E93A8","teal_dark":"146074","steel":"8FA9B8","dark":"222C38","gold":"FFC61A","orange":"F5761F","olive":"5FAE4E","paper":"FFF4DA","red":"DE2F22","window":"8FD6F0","mint":"55D8AC","black":"1B2026","wood":"C8873F","asphalt":"4D5B68","concrete":"BCC2B8","blue":"2F7FD1","white":"F4F1E4","storm":"5F7188","leaf":"3F9A45","amber":"E8791F","navy":"22407A"}
 def srgb(v):return v/12.92 if v<=.04045 else ((v+.055)/1.055)**2.4
 def material(key):
     name="PolySet."+key;m=bpy.data.materials.get(name)
@@ -41,7 +41,7 @@ def ico(name,col,parent,loc,dims,mat):
     f=[(0,11,5),(0,5,1),(0,1,7),(0,7,10),(0,10,11),(1,5,9),(5,11,4),(11,10,2),(10,7,6),(7,1,8),(3,9,4),(3,4,2),(3,2,6),(3,6,8),(3,8,9),(4,9,5),(2,4,11),(6,2,10),(8,6,7),(9,8,1)]
     r=math.sqrt(1+phi*phi);return mesh(name,col,parent,[tuple(q/r*d for q,d in zip(p,dims)) for p in v],f,mat,loc)
 def text(name,col,parent,body,loc,size,color="dark"):
-    d=bpy.data.curves.new("Poly."+name,"FONT");d.body=body;d.align_x="CENTER";d.align_y="CENTER";d.size=size;d.extrude=.0016;o=obj(name,d,col,parent,loc);o.rotation_euler.x=math.pi/2;d.materials.append(material(color));return o
+    d=bpy.data.curves.new("Poly."+name,"FONT");d.body=body;d.align_x="CENTER";d.align_y="CENTER";d.size=size;d.extrude=max(.018,size*.16);d.bevel_depth=size*.022;d.bevel_resolution=2;o=obj(name,d,col,parent,loc);o.rotation_euler.x=math.pi/2;d.materials.append(material(color));return o
 def area(col,name,loc,target,energy,size,color):
     d=bpy.data.lights.new("Poly."+name,"AREA");d.energy=energy;d.shape="DISK";d.size=size;d.color=color
     o=obj(name,d,col,None,loc);o.rotation_euler=(Vector(target)-o.location).to_track_quat("-Z","Y").to_euler();return o
@@ -99,15 +99,18 @@ def make_prop(name,c):
         B("screen stand",(.35,.27,1.49),(.12,.12,.64),"steel");B("screen",(.35,.24,1.78),(.66,.15,.46),"dark");B("display",(.35,.15,1.78),(.57,.04,.36),"mint")
         text("checkout title",c,r,"UNEXPECTED",(.35,.121,1.85),.083);text("checkout line",c,r,"ITEM",(.35,.12,1.72),.13)
     elif name=="banana":
-        pts=[(-.31,0,.06),(-.17,0,-.035),(0,0,-.08),(.19,0,-.025),(.29,0,.1)]
-        for a,b in zip(pts,pts[1:]):R("banana",a,b,.085,"gold")
-        for p in pts[1:-1]:I("facet",p,(.095,.095,.095),"gold")
-        I("stem",pts[-1],(.055,.055,.060),"wood");rest=.17
+        import people
+        pts=[(-.31,0,.06),(-.17,0,-.035),(0,0,-.08),(.19,0,-.025),(.29,0,.1)];thick=(.035,.075,.092,.078,.038)
+        people._sculpt("banana",c,r,(0,0,0),[(pts[k],pts[k+1],thick[k],thick[k+1]) for k in range(4)],"ffcf1f",.38,voxel=.008,keep=.35)
+        people._sculpt("stem",c,r,(0,0,0),[(pts[-1],(.33,0,.165),.03,.022)],"6b4a1e",.6,voxel=.004,keep=.5);rest=.17
     elif name=="lemon":
-        I("lemon",(0,0,.2),(.32,.23,.24),"gold")
-        for x in (-.3,.3):I("tip",(x,0,.2),(.08,.08,.09),"gold")
+        import people
+        people._sculpt("lemon",c,r,(0,0,.21),[((-.09,0,0),(.09,0,0),.2,.2),((-.3,0,0),(-.2,0,0),.035,.1),((.2,0,0),(.3,0,0),.1,.035)],"ffd21f",.42,voxel=.01,keep=.3)
         I("leaf",(.13,.01,.43),(.12,.04,.07),"leaf")
-    elif name=="onion":I("onion",(0,0,.25),(.24,.22,.25),"amber");C("stem",(0,0,.49),.055,.11,"wood",6)
+    elif name=="onion":
+        import people
+        people._sculpt("onion",c,r,(0,0,.24),[((0,0,-.02),(0,0,.01),.23,.23),((0,0,.08),(0,0,.27),.16,.03)],"d9822b",.3,voxel=.01,keep=.3)
+        C("stem",(0,0,.53),.03,.09,"wood",12)
     elif name in ("trolley","basket"):
         large=name=="trolley";w=.76 if large else .57;d=.56 if large else .47;z=.52 if large else .1;zt=1.03 if large else .48
         B("basket floor",(0,0,z),(w,d,.045),"steel")
@@ -220,6 +223,19 @@ def setup(spec,w,h,threads,filmcraft="0",fps=24,graphics="0"):
     if graphics=="1":
         import action
         shot["upgrades"]=action.apply(shot,sys.modules[__name__]);shot["blur"]=action.motion_blur(scene,fps)
+    if graphics=="1":
+        # Toy colours: keep them saturated and let highlights roll off without greying.
+        if eng!="WORKBENCH":
+            scene.view_settings.view_transform="Khronos PBR Neutral";scene.view_settings.look="None"
+            scene.view_settings.exposure=-.75
+        import backdrop
+        if backdrop.wanted(spec):
+            backdrop.apply(shot);scene.view_settings.exposure=-.15
+            r=shot["graphics_report"]["effects"]
+            for k in ("planar_reflections","flow_maps","particle_systems","volumetric_lighting","fractal_trees","alpha_masking","displacement_mapping","procedural_textures"):
+                r[k]={"status":"not_applicable","detail":"Clean studio shot"}
+        import type3d
+        shot["titles"]=type3d.Titles(col,cam,spec,fps)
     print("STORYLINE_RENDER_BACKEND",scene.render.engine,"SAMPLES",samples,flush=True);return shot
 def pose_frame(shot,i,*,record_keys=False):
     s=shot["spec"];n=s["frames"];plan=s["performance"];a=shot["actor"];props=shot["props"];cam=shot["camera"];scene=shot["scene"]
@@ -277,7 +293,7 @@ def pose_frame(shot,i,*,record_keys=False):
         else:target=Vector((a["base_location"][0],-.05,1.18));distance=3.6;lens=51;cx=a["base_location"][0]+.30;cz=1.78
     if a:
         # Alternate the framing from scene to scene so consecutive beats read as cuts.
-        kind=int(s.get("shot",0))%5;head=Vector((a["base_location"][0],-.08,1.55 if a.get("production_character_id")!="merv" else 1.3))
+        kind=(int(s.get("shot",0))+int(i/max(1,scene.render.fps)/1.8))%5;head=Vector((a["base_location"][0],-.08,1.55 if a.get("production_character_id")!="merv" else 1.3))
         if kind==1:target=head;distance=2.55-.22*ease;lens=58;cx=a["base_location"][0]+.12;cz=head.z+.12
         elif kind==2:cx=target.x-1.75+.35*ease;distance*=.92;cz+=.12
         elif kind==3:cx=target.x+1.35-.30*ease;cz=.72;distance*=.9;lens=40
@@ -286,8 +302,16 @@ def pose_frame(shot,i,*,record_keys=False):
     if s.get("climax"):
         # The big moment is framed wide so the breakage and flames are in shot.
         target=Vector((.3,-.1,1.12));distance=5.5-.5*ease;lens=40;cx=.55;cz=2.0
+    if shot.get("studio"):
+        # Close and confident: the character fills the frame.
+        x=a["base_location"][0] if a else 0
+        if props and a:target=Vector((.0,-.05,1.14));distance=4.25-.25*ease;lens=56;cx=.05;cz=1.6
+        else:
+            target=Vector((x,-.08,1.34));distance=3.1-.3*ease;lens=62;cx=x+.1;cz=1.45
+            if int(i/max(1,scene.render.fps)/1.8)%2:distance*=.76;cz=1.6
     cam.location=(cx+.09*ease,-distance,cz);cam.rotation_euler=(target-cam.location).to_track_quat("-Z","Y").to_euler();cam.data.lens=lens
-    cam.data.dof.use_dof=scene.render.engine!="BLENDER_WORKBENCH";cam.data.dof.focus_distance=(target-cam.location).length;cam.data.dof.aperture_fstop=7.1
+    cam.data.dof.use_dof=scene.render.engine!="BLENDER_WORKBENCH";cam.data.dof.focus_distance=(target-cam.location).length;cam.data.dof.aperture_fstop=2.6 if shot.get("studio") else 7.1
+    if shot.get("titles"):shot["titles"].update(i,cam.data.lens,cam.data.dof.focus_distance,.86 if shot.get("studio") else .62)
     if record_keys:cam.keyframe_insert(data_path="location",frame=i+1);cam.keyframe_insert(data_path="rotation_euler",frame=i+1)
     if shot.get("graphics_update"):shot["graphics_update"](i)
     if record_keys:

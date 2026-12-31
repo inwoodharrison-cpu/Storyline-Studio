@@ -10,18 +10,19 @@ try:
 except ImportError:  # the web server only needs the names
     bmesh = bpy = None
 
+# The house look: glossy clay toys. Smooth egg heads, black button eyes, thick brows,
+# bright solid clothes and one signature item each, so everyone reads at a glance.
 CAST = {
-    "research":   {"shirt": "4f9d8b", "hair": "4a2e1f", "style": "crop", "skin": "f0b790", "glasses": True},
-    "writer":     {"shirt": "c2506b", "hair": "1f1a1a", "style": "bun", "skin": "c98a62"},
-    "storyboard": {"shirt": "e0a12e", "hair": "8a4a22", "style": "curly", "skin": "f3c4a0"},
-    "reviewer":   {"shirt": "4a78b8", "hair": "2a1d17", "style": "crop", "skin": "8d5a3b", "glasses": True},
-    "renderer":   {"shirt": "e0662e", "hair": "23262b", "style": "cap", "skin": "e8ac83"},
-    "scheduler":  {"shirt": "d9b23a", "hair": "b0652a", "style": "bob", "skin": "f6cbab"},
-    "publisher":  {"shirt": "7b5cc4", "hair": "15110f", "style": "curly", "skin": "a86f4a"},
-    "analytics":  {"shirt": "3f9aa6", "hair": "6b4a30", "style": "bob", "skin": "efbc96", "glasses": True},
-    "lead":       {"shirt": "e8612c", "hair": "4a2e1f", "style": "crop", "skin": "f0b790"},
+    "research":   {"shirt": "12a37f", "legs": "24356f", "hair": "4a2a18", "style": "tuft", "skin": "f2b48a", "glasses": True},
+    "writer":     {"shirt": "ee3f7a", "legs": "3b2a78", "hair": "231a1a", "style": "bun", "skin": "c4835a"},
+    "storyboard": {"shirt": "ffb000", "legs": "1d4fb8", "hair": "a4501c", "style": "curly", "skin": "f5c29c"},
+    "reviewer":   {"shirt": "1f7ae0", "legs": "2a2f45", "hair": "241812", "style": "flat", "skin": "8a5436", "glasses": True},
+    "renderer":   {"shirt": "ff6a1f", "legs": "1d4fb8", "hair": "ffd21f", "style": "hardhat", "skin": "eaa87e"},
+    "scheduler":  {"shirt": "18b4d8", "legs": "5a3b8c", "hair": "d0661f", "style": "bob", "skin": "f7c9a4"},
+    "publisher":  {"shirt": "7a48d6", "legs": "20243a", "hair": "e8364f", "style": "beanie", "skin": "a4674a"},
+    "analytics":  {"shirt": "e8364f", "legs": "17566b", "hair": "6a4428", "style": "bob", "skin": "efb690", "glasses": True},
+    "lead":       {"shirt": "2bb24c", "legs": "2b4ec4", "hair": "f4532c", "style": "cap", "skin": "f2b48a"},
 }
-
 
 NAMES = {"lead": "Sunny", "research": "Robin", "writer": "Wren", "storyboard": "Sketch", "reviewer": "Quinn",
          "renderer": "Ray", "scheduler": "Skye", "publisher": "Piper", "analytics": "Nova"}
@@ -49,7 +50,7 @@ def two_bone(target, upper, lower, pole):
     return a.to_euler(), b.to_euler()
 
 
-def _material(hexcode, rough=.6):
+def _material(hexcode, rough=.52):
     name = f"Crew.{hexcode}.{rough}"
     m = bpy.data.materials.get(name)
     if m:
@@ -61,6 +62,12 @@ def _material(hexcode, rough=.6):
     p = m.node_tree.nodes["Principled BSDF"]
     p.inputs["Base Color"].default_value = (*rgb, 1)
     p.inputs["Roughness"].default_value = rough
+    if "Coat Weight" in p.inputs:
+        p.inputs["Coat Weight"].default_value = .06
+        p.inputs["Coat Roughness"].default_value = .35
+    if "Subsurface Weight" in p.inputs:  # light soaks in a little, like soft clay
+        p.inputs["Subsurface Weight"].default_value = .12
+        p.inputs["Subsurface Scale"].default_value = .03
     return m
 
 
@@ -82,14 +89,14 @@ def _finish(name, bm, col, parent, loc, color, rough):
     return _object(name, d, col, parent, loc)
 
 
-def _ball(name, col, parent, loc, size, color, rough=.6, segments=20):
+def _ball(name, col, parent, loc, size, color, rough=.36, segments=32):
     bm = bmesh.new()
     bmesh.ops.create_uvsphere(bm, u_segments=segments, v_segments=segments * 2 // 3, radius=.5)
     bmesh.ops.scale(bm, vec=size, verts=bm.verts)
     return _finish(name, bm, col, parent, loc, color, rough)
 
 
-def _soft(name, col, parent, loc, size, color, rough=.65, round_=.42, taper=1.0):
+def _soft(name, col, parent, loc, size, color, rough=.38, round_=.48, taper=1.0):
     """A box with generously rounded edges; taper narrows the bottom."""
     bm = bmesh.new()
     bmesh.ops.create_cube(bm, size=1)
@@ -97,74 +104,137 @@ def _soft(name, col, parent, loc, size, color, rough=.65, round_=.42, taper=1.0)
         if v.co.z < 0:
             v.co.x *= taper
     bmesh.ops.scale(bm, vec=size, verts=bm.verts)
-    bmesh.ops.bevel(bm, geom=bm.edges[:], offset=min(size) * round_, segments=4, profile=.5, affect="EDGES")
+    bmesh.ops.bevel(bm, geom=bm.edges[:], offset=min(size) * round_, segments=8, profile=.5, affect="EDGES")
     return _finish(name, bm, col, parent, loc, color, rough)
+
+
+def _capsule(bm, start, end, r1, r2):
+    """A rounded, tapering sausage between two points."""
+    from mathutils import Matrix, Vector
+    start, end = Vector(start), Vector(end)
+    axis = end - start
+    for centre, radius in ((start, r1), (end, r2)):
+        bmesh.ops.create_icosphere(bm, subdivisions=3, radius=radius, matrix=Matrix.Translation(centre))
+    if axis.length > 1e-4:
+        turn = Vector((0, 0, 1)).rotation_difference(axis.normalized()).to_matrix().to_4x4()
+        bmesh.ops.create_cone(bm, cap_ends=True, segments=32, radius1=r1, radius2=r2, depth=axis.length,
+                              matrix=Matrix.Translation((start + end) / 2) @ turn)
+
+
+def _sculpt(name, col, parent, loc, shapes, color, rough=.52, voxel=.0075, keep=.3, squash=(1, 1, 1)):
+    """Fuse simple shapes into one seamless moulded surface, so nothing looks like stacked balls."""
+    bm = bmesh.new()
+    for shape in shapes:
+        _capsule(bm, *shape)
+    bmesh.ops.scale(bm, vec=squash, verts=bm.verts)
+    o = _finish(name, bm, col, parent, loc, color, rough)
+    remesh = o.modifiers.new("fuse", "REMESH")
+    remesh.mode, remesh.voxel_size, remesh.use_smooth_shade = "VOXEL", voxel, True
+    soften = o.modifiers.new("soften", "SMOOTH")
+    soften.factor, soften.iterations = .6, 6
+    o.modifiers.new("lighten", "DECIMATE").ratio = keep
+    bpy.context.view_layer.update()
+    mesh = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    old = o.data
+    o.modifiers.clear()
+    o.data = mesh
+    bpy.data.meshes.remove(old)
+    mesh.name = name
+    if not mesh.materials:
+        mesh.materials.append(_material(color, rough))
+    for poly in mesh.polygons:
+        poly.use_smooth = True
+    return o
 
 
 def build(col, key, variant=None):
     c = CAST[variant or key]
-    skin, shirt, hair = c["skin"], c["shirt"], c["hair"]
+    skin, shirt, hair, legs = c["skin"], c["shirt"], c["hair"], c["legs"]
     n = lambda part: f"{key}_{part}"
     root = _object(f"worker_{key}", None, col, None, (0, 0, 0))
     pelvis = _object(n("pelvis"), None, col, root, (0, 0, .52))
-    _soft(n("hips"), col, pelvis, (0, 0, .03), (.30, .2, .17), "2c3350")
-    _soft(n("torso"), col, pelvis, (0, 0, .28), (.39, .25, .42), shirt, taper=.8)
-    _soft(n("belt"), col, pelvis, (0, 0, .09), (.31, .21, .05), "1b1d24", .4)
-    _ball(n("collar"), col, pelvis, (0, -.01, .485), (.19, .17, .07), "f2efe8")
+    _sculpt(n("hips"), col, pelvis, (0, 0, 0), [((-.07, 0, .02), (.07, 0, .02), .11, .11)], legs, squash=(1, .82, 1))
+    _sculpt(n("torso"), col, pelvis, (0, 0, 0), [
+        ((-.02, 0, .175), (.02, 0, .175), .148, .148), ((0, 0, .175), (0, 0, .33), .158, .185), ((-.135, 0, .39), (.135, 0, .39), .1, .1),
+        ((0, 0, .33), (0, 0, .46), .17, .085)], shirt, squash=(1, .8, 1))
+    _sculpt(n("belt"), col, pelvis, (0, 0, .062), [((-.028, 0, 0), (.028, 0, 0), .142, .142)], "2a2019", .5, squash=(1, .84, .2))
+    for x in (-1, 1):  # polo collar
+        _sculpt(n("collar"), col, pelvis, (0, 0, 0), [((.012 * x, -.118, .448), (.085 * x, -.095, .472), .02, .026)], shirt, voxel=.005, keep=.4)
+    for i, z in enumerate((.40, .345)):
+        _ball(n(f"button{i}"), col, pelvis, (0, -.147 + .002 * i, z), (.022, .012, .022), "fff6e8", segments=16)
     for side, x in (("L", -1), ("R", 1)):
-        leg = _object(n(f"leg_{side}"), None, col, pelvis, (.085 * x, 0, -.02))
+        leg = _object(n(f"leg_{side}"), None, col, pelvis, (.082 * x, 0, -.02))
         knee = _object(n(f"knee_{side}"), None, col, leg, (0, 0, -KNEE))
-        _soft(n(f"trouser_{side}"), col, leg, (0, 0, -.11), (.13, .15, .26), "2c3350", taper=.9)
-        _soft(n(f"shin_{side}"), col, knee, (0, 0, -.1), (.118, .135, .25), "2c3350", taper=.85)
-        _soft(n(f"shoe_{side}"), col, knee, (0, -.04, -SHIN), (.15, .25, .11), "f2efe8", .45)
-        _soft(n(f"sole_{side}"), col, knee, (0, -.04, -SHIN - .045), (.155, .255, .035), "1b1d24", .5)
-        arm = _object(n(f"arm_{side}"), None, col, pelvis, (.215 * x, 0, .41))
+        _sculpt(n(f"trouser_{side}"), col, leg, (0, 0, 0), [((0, 0, .02), (0, 0, -KNEE), .082, .068)], legs)
+        _sculpt(n(f"shin_{side}"), col, knee, (0, 0, 0), [((0, 0, 0), (0, 0, -.19), .069, .058)], legs)
+        _sculpt(n(f"shoe_{side}"), col, knee, (0, 0, -SHIN), [((0, .02, .005), (0, -.14, -.005), .075, .07), ((0, .0, .02), (0, .0, .055), .068, .062)], "33241e", .35, squash=(1.08, 1, .82))
+        _sculpt(n(f"sole_{side}"), col, knee, (0, -.06, -SHIN - .052), [((0, .07, 0), (0, -.075, 0), .08, .078)], "f4efe4", .6, squash=(1.1, 1, .26))
+        arm = _object(n(f"arm_{side}"), None, col, pelvis, (.218 * x, 0, .41))
         arm.rotation_euler.y = -.09 * x
-        _ball(n(f"shoulder_{side}"), col, arm, (0, 0, -.02), (.15, .15, .15), shirt)
-        _soft(n(f"sleeve_{side}"), col, arm, (.012 * x, 0, -.11), (.105, .12, .23), shirt)
+        _sculpt(n(f"sleeve_{side}"), col, arm, (0, 0, 0), [((-.02 * x, 0, -.005), (.006 * x, 0, -.11), .082, .07)], shirt)
+        _sculpt(n(f"upper_{side}"), col, arm, (0, 0, 0), [((.006 * x, 0, -.1), (.014 * x, 0, -UPPER), .051, .047)], skin, voxel=.006)
         elbow = _object(n(f"elbow_{side}"), None, col, arm, (.014 * x, 0, -UPPER))
-        _soft(n(f"forearm_{side}"), col, elbow, (.002 * x, 0, -.08), (.078, .085, .17), skin)
-        _ball(n(f"hand_{side}"), col, elbow, (.004 * x, -.005, -LOWER), (.1, .085, .12), skin)
-        _ball(n(f"thumb_{side}"), col, elbow, (-.039 * x, -.03, -LOWER + .02), (.042, .042, .065), skin, segments=10)
-    _soft(n("neck"), col, root, (0, 0, 1.02), (.11, .11, .14), skin)
-    head = _object(n("head"), None, col, root, (0, 0, 1.22))
-    _ball(n("headshape"), col, head, (0, 0, 0), (.36, .34, .38), skin, .55, 28)
+        _sculpt(n(f"forearm_{side}"), col, elbow, (0, 0, 0), [((0, 0, 0), (.003 * x, 0, -.15), .048, .038)], skin, voxel=.005)
+        # A real hand: palm, four fingers and a thumb, moulded together.
+        h = -LOWER
+        fingers = [((dx * x, -.008, h - .03), (dx * 1.12 * x, -.022, h - z), .017, .0155) for dx, z in ((-.033, .085), (-.011, .098), (.012, .095), (.033, .078))]
+        _sculpt(n(f"hand_{side}"), col, elbow, (.003 * x, 0, 0), [
+            ((0, 0, h + .045), (0, -.004, h - .025), .036, .045),
+            ((-.038 * x, -.012, h + .012), (-.072 * x, -.04, h - .03), .022, .017), *fingers], skin, voxel=.0045, keep=.45)
+    _sculpt(n("neck"), col, root, (0, 0, 0), [((0, 0, .97), (0, 0, 1.09), .062, .058)], skin)
+    head = _object(n("head"), None, col, root, (0, 0, 1.27))
+    # Tall, friendly head with one long nose: the look everything else is built around.
+    _sculpt(n("headshape"), col, head, (0, 0, 0), [
+        ((0, 0, -.075), (0, 0, .11), .158, .165)], skin, voxel=.008, keep=.35, squash=(1, .95, 1))
+    _sculpt(n("nose"), col, head, (0, 0, 0), [((0, -.142, .035), (0, -.2, -.052), .022, .037)], skin, voxel=.004, keep=.45)
     for side, x in (("L", -1), ("R", 1)):
-        _ball(n(f"ear_{side}"), col, head, (.178 * x, .01, -.01), (.055, .045, .085), skin, segments=12)
-        _ball(n(f"eyewhite_{side}"), col, head, (.068 * x, -.152, .02), (.082, .04, .092), "ffffff", .25)
-        _ball(n(f"eye_{side}"), col, head, (.064 * x, -.171, .016), (.045, .018, .052), "2b2018", .2)
-        _ball(n(f"glint_{side}"), col, head, (.055 * x, -.181, .032), (.014, .006, .015), "ffffff", .1, 8)
-        lid = _ball(n(f"lid_{side}"), col, head, (.068 * x, -.153, .062), (.09, .047, .03), skin, segments=12)
-        lid["rest_z"] = .062
-        brow = _soft(n(f"brow_{side}"), col, head, (.07 * x, -.165, .092), (.078, .022, .022), hair)
+        _sculpt(n(f"ear_{side}"), col, head, (.158 * x, .012, -.005), [((0, 0, -.022), (.004 * x, 0, .022), .026, .032)], skin, voxel=.004, keep=.4, squash=(.7, .8, 1))
+        _ball(n(f"eye_{side}"), col, head, (.062 * x, -.148, .022), (.034, .024, .04), "120d0c", .18)
+        _ball(n(f"glint_{side}"), col, head, (.055 * x, -.161, .033), (.008, .004, .008), "ffffff", .1, 10)
+        lid = _ball(n(f"lid_{side}"), col, head, (.062 * x, -.142, .072), (.05, .034, .018), skin, segments=16)
+        lid["rest_z"] = .072
+        brow = _sculpt(n(f"brow_{side}"), col, head, (.068 * x, -.152, .092), [((-.033, 0, 0), (.033, 0, .004), .015, .017)], "241a14" if c["style"] == "hardhat" else hair, .7, voxel=.004, keep=.45)
         brow.rotation_euler.y = .08 * x
-        _ball(n(f"cheek_{side}"), col, head, (.105 * x, -.138, -.052), (.06, .02, .045), "e58b7e", .7, 10)
-    _ball(n("nose"), col, head, (0, -.172, -.028), (.05, .055, .058), skin, segments=14)
-    mouth = _ball(n("mouth"), col, head, (0, -.158, -.093), (.095, .03, .028), "6e2430", .5, 14)
-    _ball(n("lip"), col, head, (0, -.156, -.112), (.085, .032, .02), "c4685f", .45, 12)
-    mouth["rest_z"] = -.093
+    mouth = _ball(n("mouth"), col, head, (0, -.15, -.108), (.068, .024, .019), "4a161b", .4, 20)
+    mouth["rest_z"] = -.108
     style = c["style"]
-    _ball(n("crop"), col, head, (0, .028, .075), (.385, .36, .29), hair, .75, 24)
-    _ball(n("fringe"), col, head, (-.045, -.11, .15), (.24, .12, .085), hair, .75)
-    if style == "bun":
-        _ball(n("bun"), col, head, (0, .09, .24), (.16, .16, .15), hair, .75)
-    elif style == "bob":
-        for x in (-1, 1):
-            _soft(n(f"bob{x}"), col, head, (.165 * x, .05, -.045), (.085, .22, .24), hair, .75)
-        _soft(n("bob_back"), col, head, (0, .14, -.04), (.34, .11, .25), hair, .75)
-    elif style == "curly":
-        for i in range(12):
-            a = i * math.tau / 12
-            _ball(n(f"curl{i}"), col, head, (.15 * math.cos(a), .045 + .13 * math.sin(a), .16 + .03 * math.sin(3 * a)), (.13, .13, .12), hair, .8, 12)
-    elif style == "cap":
-        _ball(n("cap"), col, head, (0, .01, .125), (.39, .37, .19), shirt)
-        _soft(n("visor"), col, head, (0, -.19, .125), (.24, .16, .028), shirt)
+    top = [((0, .012, .12), (0, .012, .135), .163, .158)]
+    if style == "tuft":
+        _sculpt(n("tuft"), col, head, (0, -.03, .265), [((-.05, 0, 0), (.0, 0, .03), .04, .05), ((0, 0, .03), (.075, -.01, .005), .05, .025)], hair, .75)
+    elif style in ("bun", "bob", "curly"):
+        lumps = list(top)
+        if style == "bun":
+            lumps.append(((0, .07, .29), (0, .07, .3), .085, .085))
+        elif style == "bob":
+            lumps += [((.145 * x, .055, .13), (.155 * x, .045, -.075), .075, .062) for x in (-1, 1)]
+            lumps.append(((0, .1, .12), (0, .11, -.06), .12, .09))
+        else:
+            lumps += [((.14 * math.cos(a), .04 + .12 * math.sin(a), .19), (.145 * math.cos(a), .045 + .125 * math.sin(a), .19), .066, .066) for a in (i * math.tau / 11 for i in range(11))]
+        hairpiece = _sculpt(n("hair"), col, head, (0, 0, 0), lumps, hair, .75, voxel=.008)
+        # Trim the front so the face stays clear.
+        for v in hairpiece.data.vertices:
+            if v.co.y < -.07 and v.co.z < .15:
+                v.co.y = -.07 + (v.co.y + .07) * .2
+    elif style == "flat":
+        _sculpt(n("flattop"), col, head, (0, .01, .235), [((x, y, 0), (x, y, .03), .06, .06) for x in (-.085, 0, .085) for y in (-.06, .06)], hair, .75)
+    elif style in ("cap", "beanie"):
+        _sculpt(n(style), col, head, (0, .008, 0), [((0, 0, .155), (0, 0, .175), .168, .148)], hair, .4)
+        if style == "cap":
+            _sculpt(n("visor"), col, head, (0, -.165, .155), [((-.06, 0, 0), (.06, 0, 0), .05, .05), ((0, -.04, 0), (0, .02, 0), .06, .06)], hair, .4, squash=(1, 1, .28))
+            _ball(n("capbutton"), col, head, (0, .008, .322), (.042, .042, .024), "fff6e8", .4, 12)
+        else:
+            _sculpt(n("beanie_band"), col, head, (0, .008, .14), [((0, 0, 0), (0, 0, .03), .175, .172)], hair, .8)
+            _ball(n("bobble"), col, head, (0, .008, .345), (.09, .09, .09), "fff6e8", .8, 16)
+    elif style == "hardhat":
+        _sculpt(n("hat"), col, head, (0, 0, 0), [((0, 0, .165), (0, 0, .185), .175, .15)], hair, .22)
+        _sculpt(n("hatbrim"), col, head, (0, -.012, .15), [((-.01, 0, 0), (.01, 0, 0), .205, .205)], hair, .22, squash=(1, 1, .12))
+        _sculpt(n("hatrib"), col, head, (0, 0, .325), [((0, -.11, -.02), (0, 0, .004), .022, .028), ((0, 0, .004), (0, .11, -.02), .028, .022)], hair, .22)
     if c.get("glasses"):
+        import mathutils
         for x in (-1, 1):
-            cx = .068 * x
-            for dx, dz, w, h in ((0, .052, .11, .012), (0, -.052, .11, .012), (.052, 0, .012, .11), (-.052, 0, .012, .11)):
-                _soft(n("frame"), col, head, (cx + dx, -.19, .016 + dz), (w, .012, h), "1b1d24", .3)
-        _soft(n("bridge"), col, head, (0, -.19, .03), (.035, .012, .012), "1b1d24", .3)
+            ring = [(.062 * x + .041 * math.cos(i * math.tau / 20), -.176, .022 + .041 * math.sin(i * math.tau / 20)) for i in range(21)]
+            _sculpt(n("frame"), col, head, (0, 0, 0), [(ring[i], ring[i + 1], .0065, .0065) for i in range(20)], "1b1d24", .25, voxel=.0028, keep=.5)
+        _sculpt(n("bridge"), col, head, (0, 0, 0), [((-.022, -.178, .03), (.022, -.178, .03), .006, .006)], "1b1d24", .25, voxel=.0028, keep=.6)
     return root
 
 

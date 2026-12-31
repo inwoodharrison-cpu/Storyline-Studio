@@ -137,19 +137,19 @@ function Scene({data,focus,onPick}){
     const phoneSized=Math.min(screen.width,screen.height)<800;
     renderer.setPixelRatio(Math.min(devicePixelRatio,phoneSized?1.5:1.75));
     renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;
-    renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=.85;
+    renderer.toneMapping=THREE.NeutralToneMapping;renderer.toneMappingExposure=1;
     el.appendChild(renderer.domElement);
-    const scene=new THREE.Scene();scene.background=new THREE.Color('#0a0f26');scene.fog=new THREE.Fog('#0a0f26',20,52);
-    const pmrem=new THREE.PMREMGenerator(renderer);scene.environment=pmrem.fromScene(new RoomEnvironment(),.04).texture;scene.environmentIntensity=.2;
+    const scene=new THREE.Scene();scene.background=new THREE.Color('#5fb0ea');scene.fog=new THREE.Fog('#5fb0ea',24,58);
+    const pmrem=new THREE.PMREMGenerator(renderer);scene.environment=pmrem.fromScene(new RoomEnvironment(),.04).texture;scene.environmentIntensity=.55;
     const camera=new THREE.PerspectiveCamera(52,1,.1,120);
-    scene.add(new THREE.HemisphereLight('#8fa2f0','#1c1230',.55));
+    scene.add(new THREE.HemisphereLight('#f4f9ff','#c99a70',1.25));
     const end=GAP*(STATIONS.length-1),pick=[],robots=[];
-    const sun=new THREE.DirectionalLight('#cfe0ff',1.0);sun.position.set(-4,12,9);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.radius=4;
+    const sun=new THREE.DirectionalLight('#fff0d8',2.1);sun.position.set(-4,12,9);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.radius=4;
     Object.assign(sun.shadow.camera,{left:-10,right:10,top:10,bottom:-10});scene.add(sun,sun.target);
-    const accent=new THREE.PointLight('#ff3d9a',9,11,1.6),accent2=new THREE.PointLight('#37d6ff',9,11,1.6);scene.add(accent,accent2);
+    const accent=new THREE.PointLight('#ff3d9a',3,9,1.6),accent2=new THREE.PointLight('#37d6ff',3,9,1.6);scene.add(accent,accent2);
 
     // Wet-look floor: a planar mirror under the Blender floor, seen through it.
-    const mirror=new Reflector(new THREE.PlaneGeometry(end+18,13.4),{textureWidth:phoneSized?384:768,textureHeight:phoneSized?384:768,color:'#3a4060'});
+    const mirror=new Reflector(new THREE.PlaneGeometry(end+18,13.4),{textureWidth:phoneSized?384:768,textureHeight:phoneSized?384:768,color:'#9aa4b4'});
     mirror.rotation.x=-Math.PI/2;mirror.position.set(end/2,-.012,.3);scene.add(mirror);
 
     const loader=new GLTFLoader();
@@ -157,7 +157,7 @@ function Scene({data,focus,onPick}){
       gltf.scene.traverse(o=>{if(!o.isMesh)return;const m=o.material,name=m.name;o.receiveShadow=true;o.castShadow=!/floor|glass|glow|lamp|hazard|plate|brick/.test(name);
         if(name==='floor'){m.transparent=true;m.opacity=.82;m.roughness=.25}
         if(name==='fence'){m.alphaTest=.5;m.transparent=false;m.side=THREE.DoubleSide}
-        if(/glow/.test(name))m.emissiveIntensity=1.3;if(name==='lamp')m.emissiveIntensity=1.4;if(name==='glass')m.emissiveIntensity=.35;if(name==='floor')m.color.multiplyScalar(.6)});
+        if(/glow/.test(name))m.emissiveIntensity=1.3;if(name==='lamp')m.emissiveIntensity=1.4;if(name==='glass')m.emissiveIntensity=.35;if(!/glow|lamp|glass|screen/.test(name)&&m.color&&!m.userData.toy){m.userData.toy=true;m.metalness=Math.min(m.metalness,.15);m.roughness=Math.max(m.roughness,.45);const hsl={};m.color.getHSL(hsl);m.color.setHSL(hsl.h,Math.min(1,hsl.s*1.25),Math.min(.82,hsl.l*1.7+.12))}});
       scene.add(gltf.scene);
     });
 
@@ -167,12 +167,12 @@ function Scene({data,focus,onPick}){
     // Light shafts under the hanging lamps, and dust drifting through them.
     const beam=new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,
       vertexShader:'varying float h;varying vec3 n;varying vec3 v;void main(){h=uv.y;vec4 p=modelViewMatrix*vec4(position,1.);n=normalize(normalMatrix*normal);v=-p.xyz;gl_Position=projectionMatrix*p;}',
-      fragmentShader:'varying float h;varying vec3 n;varying vec3 v;void main(){float f=pow(abs(dot(normalize(n),normalize(v))),2.);gl_FragColor=vec4(.45,.65,1.,f*h*h*.045);}'});
+      fragmentShader:'varying float h;varying vec3 n;varying vec3 v;void main(){float f=pow(abs(dot(normalize(n),normalize(v))),2.);gl_FragColor=vec4(1.,.95,.85,f*h*h*.02);}'});
     const cone=new THREE.ConeGeometry(1.25,4.3,24,1,true);
     for(let i=0;i<STATIONS.length;i++)for(const dx of[-1.1,1.3]){const m=new THREE.Mesh(cone,beam);m.position.set(i*GAP+dx,2.3,-1.7);scene.add(m)}
     const dust=new Float32Array(600*3);for(let i=0;i<600;i++)dust.set([Math.random()*(end+8)-4,Math.random()*5,Math.random()*7-4],i*3);
     const dustGeometry=new THREE.BufferGeometry();dustGeometry.setAttribute('position',new THREE.BufferAttribute(dust,3));
-    const motes=new THREE.Points(dustGeometry,new THREE.PointsMaterial({color:'#bcd4ff',size:.022,transparent:true,opacity:.6,depthWrite:false}));scene.add(motes);
+    const motes=new THREE.Points(dustGeometry,new THREE.PointsMaterial({color:'#ffffff',size:.016,transparent:true,opacity:.35,depthWrite:false}));scene.add(motes);
 
     STATIONS.forEach(([,,,color],i)=>{
       const robot=new THREE.Group();robot.position.set(i*GAP-.45,0,-.2-1.55);scene.add(robot);robots[i]=robot;
@@ -225,7 +225,7 @@ function Scene({data,focus,onPick}){
     };
 
     const composer=new EffectComposer(renderer);composer.addPass(new RenderPass(scene,camera));
-    composer.addPass(new UnrealBloomPass(new THREE.Vector2(256,256),.28,.3,.92));composer.addPass(new OutputPass());const blur=motionBlurPass();composer.addPass(blur);
+    composer.addPass(new UnrealBloomPass(new THREE.Vector2(256,256),.12,.3,.95));composer.addPass(new OutputPass());const blur=motionBlurPass();composer.addPass(blur);
     const size=()=>{const w=el.clientWidth,h=el.clientHeight;if(!w||!h)return;renderer.setSize(w,h);composer.setPixelRatio(renderer.getPixelRatio());composer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix()};
     const observer=new ResizeObserver(size);observer.observe(el);size();
     const ray=new THREE.Raycaster(),point=new THREE.Vector2();let down=null;

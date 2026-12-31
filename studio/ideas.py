@@ -49,15 +49,14 @@ BANNED = ("ever wondered", "have you ever wondered", "in a world", "meet ", "lit
           "adventure", "magical", "suddenly everything", "you won't believe", "stay tuned", "like and subscribe")
 # How a person actually talks and thinks, given to the writer before it writes anything.
 HUMAN = (
-    "Talk like a real person telling a mate what just happened, not like a writer or an advert.\n"
-    "Speech: contractions (I'm, it's, didn't). Short sentences. Plain words. British (mate, quid, the till, fair enough).\n"
-    "Start in the middle, no introduction. A bit of understatement: 'not ideal' when it's a disaster.\n"
-    "Thinking, in this order: notice it, take it personally, try to stay polite, overthink, "
-    "do something slightly daft to save face, regret it, accept it.\n"
+    "Talk like a calm mate giving terrible advice, not like a writer or an advert.\n"
+    "Speak to the viewer as 'you', present tense. Contractions (you're, it's, don't). Short sentences. Plain words. "
+    "British (mate, quid, the till, fair enough).\n"
+    "Completely deadpan: the dafter it gets, the more reasonable you sound.\n"
     "People think about money, time, who's watching, and looking stupid. Use those.\n"
     "Never: however, moreover, therefore, indeed, suddenly, decided to embark, much to my surprise.\n"
-    "Robot: 'I decided to confront the machine regarding its error.'\n"
-    "Person: 'So now I'm arguing with a till. There's a queue. I'm losing.'\n"
+    "Robot: 'It is advisable to confront the machine regarding its error.'\n"
+    "Person: 'What to do if the till accuses you. Argue. There's a queue. You're losing.'\n"
 )
 STIFF = ("however", "moreover", "furthermore", "therefore", "indeed", "thus", "upon", "whilst", "regarding",
          "embark", "to my surprise", "to my dismay", "proceeded to", "in order to", "nevertheless", "additionally",
@@ -85,8 +84,8 @@ def taste(liked=(), binned=()):
     return out
 
 
-BEATS = (("Hook", "intro", "point"), ("The rule", "object", "point"), ("It gets worse", "reaction", "react"),
-         ("Trying to fix it", "inspection", "scan"), ("Too far", "escalation", "react"), ("Payoff", "resolution", "sulk"))
+BEATS = (("Hook", "intro", "point"), ("The obvious move", "object", "point"), ("The mistake", "reaction", "react"),
+         ("What to do instead", "inspection", "scan"), ("Too far", "escalation", "react"), ("Payoff", "resolution", "sulk"))
 STOP = set("the a an and or but to of in on at is it its you your i my me he she they them his her that this with for as "
            "be was are now so then just not no if when until have has had get got one all".split())
 
@@ -133,6 +132,11 @@ def check_script(lines, premise=""):
         problems.append("keep every line under 28 words")
     if not 55 <= sum(counts) <= 125:
         problems.append("the whole script should be 55 to 125 words")
+    # The series format: the viewer knows the shape before the first joke lands.
+    if not lines[0].lower().startswith("what to do if"):
+        problems.append("line 1 must start with 'What to do if'")
+    if not lines[3].lower().startswith("instead"):
+        problems.append("line 4 must start with 'Instead,'")
     for flag in igtools.hook_score(lines[0])[1]:
         problems.append(flag)
     if _banned(" ".join(lines)):
@@ -150,13 +154,13 @@ def check_script(lines, premise=""):
 
 RULES = (
     "You write very short deadpan comedy videos for a British audience. Rules:\n"
-    "1. Start from a moment the viewer has personally lived.\n"
+    "1. Every video is 'What to do if' plus a moment the viewer has personally lived.\n"
     "2. Add ONE daft rule and follow it with total seriousness. No second rule, no magic, no dreams.\n"
     "3. Every turn is caused by the previous one and costs the person something concrete.\n"
     "4. Specific beats general: real numbers, times, prices and objects.\n"
     "5. The last line is short, flat and calls back to the first line. Never explain the joke.\n"
     "Weak (never write like this): 'Meet Bob, whose toaster comes alive and chaos ensues!'\n"
-    "Strong: 'The self-checkout accused me of an unexpected item. It was me. It has now charged my wife for me, at 89p a kilo.'\n")
+    "Strong: 'What to do if the self-checkout says unexpected item. ... Instead, climb on the scales. ... You are now 89p a kilo.'\n")
 
 
 def propose(generate, used=(), count=6, rng=None, learned=""):
@@ -202,8 +206,8 @@ def write(generate, premise, tries=4, learned=""):
         reply = generate(
             f"{RULES}\n{HUMAN}{learned}\nWrite the spoken script for this idea: {premise}\n"
             f"Your honest thoughts while it happens, use them: {thoughts}\n"
-            "Six lines in order: 1 hook (the problem, under 14 words), 2 the daft rule, 3 it gets worse, "
-            "4 trying to fix it backfires, 5 goes too far, 6 flat payoff calling back to line 1.\n"
+            "Six lines in order: 1 starts 'What to do if' and names the problem (under 14 words), 2 the obvious move everyone tries, "
+            "3 why that backfires, 4 starts 'Instead,' with the daft solution, 5 it goes much too far, 6 flat payoff calling back to line 1.\n"
             f"For each line also pick a place from {list(LOCATIONS)}, up to 2 props from {list(PROPS)}, "
             f"and an action from {list(ACTIONS)}.\n"
             "Also give two other ways of saying line 1.\n"

@@ -102,7 +102,7 @@ def _dust(shot,api):
     first=None
     for i in range(60):
         base=Vector((rng.uniform(-1.8,1.8),rng.uniform(-1.4,1.6),rng.uniform(.3,2.8)))
-        if first is None:o=api.ico("dust mote",c,None,base,(.007,.007,.007),"paper");first=o.data;o.data.materials.clear();o.data.materials.append(m)
+        if first is None:o=api.ico("dust mote",c,None,base,(.0032,.0032,.0032),"paper");first=o.data;o.data.materials.clear();o.data.materials.append(m)
         else:o=api.obj("dust mote",first,c,None,base)
         motes.append((o,base,rng.random()*math.tau))
     def drift(sec):
@@ -123,8 +123,13 @@ def complete(shot,api,r):
         rug=api.mesh("displaced mat",c,None,v,f,"navy");t=bpy.data.textures.new("Woven relief",type="CLOUDS");t.noise_scale=.07
         mod=rug.modifiers.new("Woven displacement","DISPLACE");mod.texture=t;mod.strength=.03;mod.mid_level=.3;mod.direction="Z";mod.texture_coords="GLOBAL"
         mark("displacement_mapping","Height texture displaces a subdivided floor mat")
-    flow=_water(shot,api);drift=_dust(shot,api)
-    mark("flow_maps","Two-phase flow field moves the ripples on a wet patch");mark("planar_reflections","Mirror-smooth water with a plane probe")
+    drift=_dust(shot,api)
+    if outdoor:
+        flow=_water(shot,api)
+        mark("flow_maps","Two-phase flow field moves the ripples on a wet patch");mark("planar_reflections","Mirror-smooth water with a plane probe")
+    else:
+        flow=lambda t:None  # a puddle on a shop floor looks like a spill, so none indoors
+        mark("planar_reflections","Polished floor reflects the cast and set")
     mark("particle_systems","Drifting dust particles")
     from filmcraft import atmosphere_box,_glow
     atmosphere_box(c,(0,.6,1.7),(6,4.4,3.4),density=.012,anisotropy=.35,name="Light haze");mark("volumetric_lighting","Light scattering haze")
