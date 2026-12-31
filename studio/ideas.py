@@ -335,6 +335,17 @@ def best_idea(generate, used=(), minimum=7.5, rng=None, learned="", trends=()):
     return ""
 
 
+CONTRACT = {"i am": "I'm", "do not": "don't", "does not": "doesn't", "did not": "didn't", "it is": "it's", "cannot": "can't",
+            "will not": "won't", "i have been": "I've been", "they are": "they're", "you are": "you're"}
+
+
+def spoken(line):
+    """Say it the way people talk, instead of sending a good line back over "cannot"."""
+    for stiff, said in CONTRACT.items():
+        line = re.sub(rf"\b{stiff}\b(?=\s+\w)", lambda m: said[0].upper() + said[1:] if m[0][0].isupper() else said, line, flags=re.I)
+    return line
+
+
 def _open_with(premise, lines, rows):
     """Put the story's own opening line back when the writer skipped it."""
     hook = re.split(r"(?<=[.?!])\s", premise.strip())[0]
@@ -370,6 +381,7 @@ def write(generate, premise, tries=4, learned=""):
         rows = rows if isinstance(rows, list) and all(isinstance(r, dict) for r in rows) else []
         lines = [igtools.clean(" ".join(str(r.get("narration", "")).split())) for r in rows]
         lines, rows = _open_with(premise, lines, rows)
+        lines = [spoken(x) for x in lines]
         if len(lines) == len(BEATS):
             # The opening line decides whether anyone stays, so take the strongest wording.
             others = reply.get("hooks") if isinstance(reply.get("hooks"), list) else []
