@@ -1,0 +1,9 @@
+{
+  "status": "passed",
+  "room_count": 8,
+  "triangles": 34892,
+  "primitives": 113,
+  "materials": 29,
+  "textures": 3,
+  "bytes": 2624644
+}

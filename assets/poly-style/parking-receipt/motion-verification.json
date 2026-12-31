@@ -1,0 +1,21 @@
+{
+  "input": "merv-parking-motion-proof.mp4",
+  "sha256": "acf330951e6d36664378eb5eed2b084e43f4d46ee54388b5a1e9a02a27ceaeaa",
+  "decoded_frames": 72,
+  "distinct_decoded_frames": 72,
+  "native_render_frames": 72,
+  "render_resolution": [
+    180,
+    320
+  ],
+  "source_fps": 24,
+  "output_fps": 24,
+  "duration_s": 3.0,
+  "codec": "h264/aac",
+  "audio": "original mechanical foley; no narration or music",
+  "decode_errors": false,
+  "ffmpeg_post_filter": "hqdn3d=3:2:3:2",
+  "checkpoint_resume_verified": true,
+  "creative_review": "look-development proof sampled visually; full-quality episodes require review",
+  "publish_approved": false
+}

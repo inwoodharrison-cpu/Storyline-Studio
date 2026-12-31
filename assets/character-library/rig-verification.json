@@ -1,0 +1,18 @@
+{
+  "passed": true,
+  "proof": "rig-pose-proof.png",
+  "actual_rigs": [
+    "SL_CharacterRig",
+    "SL_CharacterRig.001"
+  ],
+  "keyframes": [
+    1,
+    12,
+    24
+  ],
+  "native_bones": [
+    19,
+    19
+  ],
+  "meaning": "Appended separate native character collections, rig weights and keyed FK pose verified. Not a finished film; no phoneme alignment."
+}

@@ -1,0 +1,561 @@
+from __future__ import annotations
+import asyncio, hashlib, hmac, json, os, re, secrets, threading, time, shutil
+from functools import lru_cache
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+from fastapi import FastAPI, HTTPException, Request, UploadFile, File, Form
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from studio.engine import Store, WorkflowError
+from studio.reference import analyze_local, ffprobe
+from studio import autopilot,publishing,social_queue,local_config,character_library
+local_config.apply()
+from studio.voice import configured as voice_configured, estimate as voice_estimate
+from studio.kokoro_voice import status as kokoro_status
+
+def pocket_status():
+    try:
+        from studio.pocket_voice import status
+        return status()
+    except (ImportError, OSError):return {"configured":False,"reason":"Install Pocket TTS locally."}
+
+ROOT=Path(__file__).resolve().parent
+WEB=ROOT/"web"
+FLOOR=WEB/"floor"
+GAME=WEB/"game"
+DATA=Path(os.getenv("STUDIO_DATA",str(ROOT/"data"))).resolve()
+DATA.mkdir(parents=True,exist_ok=True)
+SECRET=os.getenv("STUDIO_PASSWORD","")
+STORE=Store(DATA/"studio.sqlite3")
+autopilot.init(STORE)
+social_queue.init(STORE)
+character_library.init(STORE)
+with STORE.connect(True) as c:c.execute("UPDATE character_builds SET status='interrupted',error='Previous process stopped' WHERE status='running'")
+app=FastAPI(title="Storyline Studio",docs_url=None,redoc_url=None)
+jobs={}
+job_paths={}
+lock=threading.RLock()
+daily_lock=threading.Lock()
+scheduler_task=None
+# Live publishing requires explicit opt-in, approved artifacts and authenticated accounts.
+@app.middleware("http")
+async def security(request:Request,call_next):
+    if SECRET:
+        import base64
+        auth=request.headers.get("authorization","")
+        valid=False
+        if auth.startswith("Basic "):
+            try:
+                user,pw=base64.b64decode(auth[6:]).decode().split(":",1)
+                valid=hmac.compare_digest(user,"studio") and hmac.compare_digest(pw,SECRET)
+            except (ValueError,UnicodeError):pass
+        if not valid:return JSONResponse({"error":"Sign in to your studio."},status_code=401,headers={"WWW-Authenticate":'Basic realm="Storyline Studio"'})
+    if request.method not in ("GET","HEAD","OPTIONS"):
+        origin=request.headers.get("origin")
+        if origin and origin!=str(request.base_url).rstrip("/"):
+            return JSONResponse({"error":"Cross-origin writes disabled."},status_code=403)
+        # Enforce size before JSON decoding; multipart uploads have independent limits.
+        try:cl=int(request.headers.get("content-length","0"))
+        except ValueError:return JSONResponse({"error":"Invalid length"},status_code=400)
+        if cl>(52*1024*1024 if request.url.path=="/api/reference-file" else 250000):
+            return JSONResponse({"error":"Request too large"},status_code=413)
+    response=await call_next(request)
+    response.headers["Cache-Control"]="no-store"
+    response.headers["X-Content-Type-Options"]="nosniff"
+    response.headers["Referrer-Policy"]="no-referrer"
+    response.headers["X-Frame-Options"]="DENY"
+    return response
+
+@app.exception_handler(WorkflowError)
+async def workflow_error(request,exc):return JSONResponse({"error":str(exc)},status_code=400)
+
+@app.exception_handler(ValueError)
+async def value_error(request,exc):return JSONResponse({"error":str(exc)},status_code=400)
+
+app.mount("/static",StaticFiles(directory=WEB),name="static")
+@app.get("/")
+def home():return HTMLResponse((WEB/"index.html").read_text(),headers={"Content-Security-Policy":"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'"})
+
+# The optional built React floor is served only inside the same local, authenticated app.
+# It never grants new permissions or publishes automatically. Vite base: /floor-assets/.
+FLOOR_CSP="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; media-src 'self' blob:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+FLOOR_ASSET_TYPES={".js":"text/javascript",".css":"text/css",".svg":"image/svg+xml",".png":"image/png",".jpg":"image/jpeg",".jpeg":"image/jpeg",".webp":"image/webp",".woff2":"font/woff2",".ico":"image/x-icon",".glb":"model/gltf-binary",".gltf":"model/gltf+json",".bin":"application/octet-stream"}
+
+@app.get("/floor")
+def floor():
+    root=FLOOR.resolve();index=(root/"index.html").resolve()
+    if not index.is_relative_to(root) or not index.is_file():
+        return HTMLResponse("Studio floor is not built yet. Return to the existing local studio at <a href='/'>/</a>.",status_code=503,headers={"Content-Security-Policy":FLOOR_CSP})
+    return FileResponse(index,media_type="text/html",headers={"Content-Security-Policy":FLOOR_CSP})
+
+@app.get("/floor-assets/{asset_path:path}")
+def floor_asset(asset_path:str):
+    # Only compiled, static Vite assets. Never expose the data folder or source/config files.
+    if not re.fullmatch(r"assets/[A-Za-z0-9_.-]+",asset_path):raise HTTPException(404,"Asset unavailable.")
+    root=(FLOOR/"assets").resolve();path=(FLOOR/asset_path).resolve()
+    content_type=FLOOR_ASSET_TYPES.get(path.suffix.lower())
+    if not content_type or not path.is_relative_to(root) or not path.is_file():raise HTTPException(404,"Asset unavailable.")
+    return FileResponse(path,media_type=content_type,headers={"Content-Security-Policy":FLOOR_CSP})
+
+@app.get("/game")
+def studio_game():
+    root=GAME.resolve();index=(root/"index.html").resolve()
+    if not index.is_relative_to(root) or not index.is_file():
+        return HTMLResponse("Studio game is not built yet. Open the existing studio at <a href='/'>/</a>.",status_code=503,headers={"Content-Security-Policy":FLOOR_CSP})
+    return FileResponse(index,media_type="text/html",headers={"Content-Security-Policy":FLOOR_CSP})
+
+@app.get("/game-assets/{asset_path:path}")
+def game_asset(asset_path:str):
+    if not re.fullmatch(r"assets/[A-Za-z0-9_.-]+",asset_path):raise HTTPException(404,"Asset unavailable.")
+    root=(GAME/"assets").resolve();path=(GAME/asset_path).resolve()
+    content_type=FLOOR_ASSET_TYPES.get(path.suffix.lower())
+    if not content_type or not path.is_relative_to(root) or not path.is_file():raise HTTPException(404,"Asset unavailable.")
+    return FileResponse(path,media_type=content_type,headers={"Content-Security-Policy":FLOOR_CSP})
+
+@app.get("/health")
+def health():return {"ok":True,"version":"0.8.0","posting":"authorized_queue" if social_queue.enabled() else "locked","real_metrics":False}
+
+def _workflow_state(*,floor_only=False):
+    s=STORE.state()
+    with lock:
+        s["render_jobs"]=STORE.render_job_state()
+        for k,v in jobs.items():
+            s["render_jobs"][str(k)]={**s["render_jobs"].get(str(k),{}),**v}
+        paths=dict(job_paths)
+    for ident,path in paths.items():
+        j=s["render_jobs"].get(str(ident))
+        if j and j["status"]=="running":
+            try:
+                task=next(path.glob(".episode-work-*/render.json"))
+                plan=json.loads(task.read_text())
+                j["frames_total"]=sum(int(r["frames"]) for r in plan["scenes"])
+                j["frames_rendered"]=len(list(Path(plan["frames_dir"]).glob("frame_*.png")))
+            except (StopIteration, OSError, ValueError, KeyError):pass
+    if floor_only:
+        # Schema was initialized at app startup. A poll must not run any setup
+        # or retrieve account/caption/provider-response fields.
+        with STORE.connect() as c:
+            s["social_jobs"]=[dict(x) for x in c.execute("SELECT episode_id,platform,status,remote_id,external_url,updated_at FROM social_jobs")]
+    else:
+        s["social_jobs"]=social_queue.list_jobs(STORE)
+        for episode in s.get("episodes",[]):episode["required_credits"]=social_queue.required_credits(episode)
+    s["social_enabled"]=social_queue.enabled()
+    for worker in s.get("agents",[]):
+        if worker["name"]=="renderer":
+            real=[{"episode_id":int(k),"action":"render","frames_total":v.get("frames_total"),"frames_rendered":v.get("frames_rendered")} for k,v in s["render_jobs"].items() if v.get("status")=="running"]
+            worker["active_jobs"].extend(real);worker["is_working"]=bool(worker["active_jobs"])
+        if worker["name"]=="publisher":
+            real=[{"episode_id":v["episode_id"],"action":"provider_submission","platform":v["platform"]} for v in s["social_jobs"] if v["status"]=="submitting"]
+            worker["active_jobs"].extend(real);worker["is_working"]=bool(worker["active_jobs"])
+    s["connectors"]["pocket_voice"]="configured" if pocket_status().get("configured") else "local_setup_required"
+    s["version"]="0.8.0";s["scheduler"]="running" if scheduler_task and not scheduler_task.done() else "manual_only"
+    from studio.game_progress import state_for_game
+    s["game"]=state_for_game(s)
+    return s
+
+@app.get("/api/state")
+def state():
+    s=_workflow_state()
+    s["autopilot"]=autopilot.status(STORE)
+    s["connectors"]["elevenlabs_voice"]="configured" if voice_configured() else "not_authorised_or_configured"
+    s["connectors"]["kokoro_voice"]="configured" if kokoro_status()["configured"] else "local_setup_required"
+    s["connectors"]["visual_analysis"]="configured" if os.getenv("STUDIO_OLLAMA_URL") and os.getenv("STUDIO_VISION_MODEL") else "local_file_timing_only"
+    try:
+        from studio.research_growth import dashboard
+        s["research_growth"]=dashboard(STORE)
+    except ImportError:pass
+    return s
+
+def _floor_fields(value,fields):
+    return {k:value[k] for k in fields if isinstance(value,dict) and k in value}
+
+def _floor_render_available(render):
+    if not isinstance(render,dict):return False
+    try:
+        path=(STORE.render_root/render["path"]).resolve()
+        return path.is_relative_to(STORE.render_root) and path.is_file() and path.stat().st_size==render["bytes"]
+    except (KeyError,TypeError,OSError,ValueError):return False
+
+@app.get("/api/floor-state")
+def floor_state():
+    """Read-only projection of real persisted workflow and live in-process jobs.
+
+    No raw paths, source URLs, account IDs, provider responses, arbitrary job
+    errors or event messages are returned. No agents or providers are executed.
+    """
+    return _project_floor_state(_workflow_state(floor_only=True))
+
+def _project_floor_state(s):
+    agent_fields=("name","label","stage","availability","last_action","last_status","last_at","is_working","xp","workflow_xp","milestone_xp","level","level_xp")
+    job_fields=("episode_id","action","started_at","frames_total","frames_rendered","platform")
+    agents=[]
+    for a in s.get("agents",[]):
+        row=_floor_fields(a,agent_fields)
+        row["active_jobs"]=[_floor_fields(j,job_fields) for j in a.get("active_jobs",[])]
+        agents.append(row)
+    episodes=[]
+    for e in s.get("episodes",[]):
+        row=_floor_fields(e,("id","title","status","updated_at"))
+        board=e.get("storyboard")
+        row["storyboard"]=None if not isinstance(board,dict) else {
+            **_floor_fields(board,("duration_seconds",)),
+            "scenes":[_floor_fields(x,("title","narration","visual","seconds","location","action","character","props","scene_type")) for x in board.get("scenes",[]) if isinstance(x,dict)]
+        }
+        row["review"]=_floor_fields(e.get("review"),("passed",)) if isinstance(e.get("review"),dict) else None
+        render=e.get("render")
+        row["render"]=None if not isinstance(render,dict) else {"quality":render.get("metadata",{}).get("quality"),"available":_floor_render_available(render)}
+        if isinstance(render,dict):
+            info=render.get("metadata",{}).get("renderer",{})
+            if isinstance(info,dict):
+                text=info.get("caption_timing")
+                if isinstance(text,str):row["render"]["caption_timing"]=text[:200]
+                for field in ("audio_timing_report","motion_qa"):
+                    q=info.get(field)
+                    if isinstance(q,dict):row["render"][field]=_floor_fields(q,("status","creative_review_required"))
+        row["approval"]=_floor_fields(e.get("approval"),("decision",)) if isinstance(e.get("approval"),dict) else None
+        job=s.get("render_jobs",{}).get(str(e["id"]))
+        row["render_job"]=_floor_fields(job,("status","quality","frames_total","frames_rendered")) if isinstance(job,dict) else None
+        episodes.append(row)
+    # Game state is already calculated from persisted workflow, but return only
+    # explicit floor UI fields, not arbitrary new provider or analytics output.
+    game=_floor_fields(s.get("game"),("studio_level","xp","next_level_xp","active_workers","total_workers","audience_milestones"))
+    game["campaign"]=[_floor_fields(q,("id","label","progress","target","complete","section")) for q in s.get("game",{}).get("campaign",[])]
+    game["daily"]=[_floor_fields(q,("label","progress","target","complete")) for q in s.get("game",{}).get("daily",[])]
+    objective=s.get("game",{}).get("next_objective")
+    game["next_objective"]=_floor_fields(objective,("id","label","progress","target","complete","section")) if objective else None
+    pocket=s.get("connectors",{}).get("pocket_voice","local_setup_required")
+    verified=sum(j.get("status")=="published" and bool(j.get("remote_id")) and bool(j.get("external_url")) for j in s.get("social_jobs",[]))
+    return {"version":s.get("version"),"generated_at":datetime.now(timezone.utc).isoformat().replace("+00:00","Z"),"source":"local_store",
+            "agents":agents,"episodes":episodes,"game":game,
+            "events":[_floor_fields(ev,("id","episode_id","agent","action","status","created_at","xp")) for ev in s.get("events",[])[:50]],
+            "source_count":len({x["url"] for x in s.get("sources",[]) if x.get("url")}),
+            "source_receipts":len(s.get("sources",[])),
+            "verified_publications":verified,
+            "connectors":{"pocket_voice":pocket},"social_enabled":s.get("social_enabled") is True,
+            "capabilities":{"plan":True,"render_preview":pocket=="configured","render_full":pocket=="configured","social_write":False,"verified_audience_metrics":False}}
+
+@lru_cache(maxsize=1)
+def _local_renderer_tools():
+    from studio.render import _has_flite
+    ffmpeg=shutil.which("ffmpeg")
+    return bool(ffmpeg and shutil.which("ffprobe") and shutil.which("blender")), bool(ffmpeg and _has_flite(ffmpeg))
+
+@app.get("/api/game-state")
+def studio_game_state():
+    from studio.game_progression import progression
+    raw=_workflow_state(floor_only=True)
+    state=_project_floor_state(raw)
+    state["progression"]=progression(raw,game=raw.get("game"))
+    state["references"]=[_floor_fields(r,("id","title","kind","observed_at")) for r in raw.get("sources",[])]
+    by_id={e["id"]:e for e in raw.get("episodes",[])}
+    for episode in state["episodes"]:
+        origin=by_id[episode["id"]]
+        episode["premise"]=origin.get("premise")
+        from studio.render_techniques import graphics_plan
+        if episode.get("storyboard"):
+            for scene in episode["storyboard"]["scenes"]:scene["graphics_plan"]=graphics_plan(scene)
+        episode["source_ids"]=origin.get("source_ids",[])
+        episode["schedule"]=_floor_fields(origin.get("schedule"),("when","platforms","mode")) or None
+    state["release_jobs"]=[_floor_fields(x,("episode_id","platform","status","updated_at")) for x in raw.get("social_jobs",[])]
+    tools_ready,local_voice=_local_renderer_tools()
+    state["capabilities"]["render_styles"]=["legacy","low_poly"] if (ROOT/"studio"/"poly_scene.py").is_file() and (ROOT/"assets"/"poly-cast"/"Merv_lowpoly.blend").is_file() else ["legacy"]
+    state["capabilities"]["narration_providers"]=[p for p,ok in (("pocket",tools_ready and pocket_status().get("configured")),("kokoro",tools_ready and kokoro_status().get("configured")),("local",tools_ready and local_voice)) if ok]
+    with STORE.connect() as c:
+        if c.execute("SELECT 1 FROM sqlite_master WHERE name='episode_cast'").fetchone():
+            casts={r["episode_id"]:r["character_id"] for r in c.execute("SELECT episode_id,character_id FROM episode_cast")}
+            for episode in state["episodes"]:episode["cast_character_id"]=casts.get(episode["id"])
+    state["version"]="1.2.0"
+    return state
+
+@app.get("/api/admin/health")
+def admin_health():
+    if not SECRET:raise HTTPException(403,"Configure STUDIO_PASSWORD for owner-only Admin.")
+    from studio.admin_health import build_admin_health
+    return build_admin_health(STORE,authenticated=True,workflow=_workflow_state(floor_only=True),scheduler_running=bool(scheduler_task and not scheduler_task.done()))
+
+@app.get("/api/characters")
+def characters():return character_library.list_characters(STORE)
+
+@app.post("/api/characters/build")
+def build_character(payload:dict):
+    if not SECRET:raise HTTPException(403,"Configure STUDIO_PASSWORD for owner character creation.")
+    return character_library.create_character(STORE,payload)
+
+@app.get("/api/characters/{identifier}/reference")
+def character_reference(identifier:str):
+    character_library.record(identifier)
+    return FileResponse(character_library.ROOT/identifier/"reference.png",media_type="image/png")
+
+@app.post("/api/characters/{identifier}/approve")
+def character_approve(identifier:str,payload:dict):
+    if not SECRET:raise HTTPException(403,"Configure STUDIO_PASSWORD for owner approval.")
+    return character_library.approve(STORE,identifier,payload)
+
+@app.post("/api/episodes/{episode_id}/cast")
+def character_cast(episode_id:int,payload:dict):
+    if not SECRET:raise HTTPException(403,"Configure STUDIO_PASSWORD for owner casting.")
+    with lock:return character_library.assign(STORE,episode_id,payload.get("character_id"))
+
+@app.post("/api/episodes/{episode_id}/cast/recommend")
+def recommend_cast(episode_id:int):
+    if not SECRET:raise HTTPException(403,"Configure STUDIO_PASSWORD for owner casting.")
+    with lock:
+        candidate=character_library.recommend(STORE,episode_id)
+        return character_library.assign(STORE,episode_id,candidate["id"])
+
+@app.get("/api/social/accounts")
+def social_accounts():
+    return {"accounts":social_queue.account_list(),"note":"Provider-verified eligibility; live writes require explicit host opt-in and approved finished video."}
+
+@app.get("/api/social/queue")
+def social_jobs():return {"jobs":social_queue.list_jobs(STORE),"enabled":social_queue.enabled()}
+
+@app.post("/api/social/queue")
+def queue_social(payload:dict):return social_queue.queue(STORE,payload)
+
+@app.post("/api/social/queue/{job_id}/cancel")
+def cancel_social(job_id:int):return social_queue.cancel(STORE,job_id)
+
+@app.post("/api/social/run")
+def run_social():return social_queue.run(STORE,poll=True)
+
+@app.get("/api/research/growth")
+def growth_dashboard():
+    from studio.research_growth import dashboard
+    return dashboard(STORE)
+
+@app.post("/api/research/observation")
+def growth_observation(payload:dict):
+    from studio.research_growth import record_observation
+    return record_observation(STORE,payload)
+
+@app.post("/api/research/youtube")
+def growth_youtube(payload:dict):
+    from studio.research_growth import refresh_youtube
+    with STORE.track_external_job("research","official_youtube_metadata"):
+        return refresh_youtube(STORE,payload.get("video_ids",[]),payload.get("include_baselines",True))
+
+@app.post("/api/sources")
+def add_source(payload:dict):return STORE.add_source(payload)
+
+@app.post("/api/discover")
+def discover(payload:dict):
+    with STORE.track_external_job("research","official_metadata_search"):
+        return STORE.discover_youtube(payload.get("query"),payload.get("limit",5))
+
+@app.post("/api/reference-file")
+async def reference_file(file:UploadFile=File(...),title:str=Form("Uploaded reference"),url:str=Form(""),notes:str=Form(""),authorised:bool=Form(False)):
+    if not authorised:raise HTTPException(400,"Confirm you may analyse this video.")
+    suffix=Path(file.filename or "").suffix.lower()
+    if suffix not in (".mp4",".mov",".webm",".mkv"):raise HTTPException(400,"Upload a local video.")
+    folder=DATA/"references";folder.mkdir(exist_ok=True)
+    dest=folder/(secrets.token_hex(16)+suffix)
+    try:
+        count=0
+        with dest.open("xb") as f:
+            while chunk:=await file.read(1024*1024):
+                count+=len(chunk)
+                if count>50*1024*1024:raise HTTPException(413,"Reference file exceeds 50 MB.")
+                f.write(chunk)
+        with STORE.track_external_job("research","reference_video_analysis"):
+            info=await asyncio.to_thread(analyze_local,dest)
+        # Retain observations and metadata only, not third-party source files.
+        desc=("User-authorised uploaded reference; local technical analysis, not a full semantic watch. "+
+              json.dumps(info,ensure_ascii=False)+"\nReviewer notes: "+notes)[:3900]
+        h=hashlib.sha256()
+        with dest.open("rb") as fh:
+            for chunk in iter(lambda:fh.read(1024*1024),b""):h.update(chunk)
+        if url:desc=("Associated public source: "+url+"\n"+desc)[:3900]
+        receipt=STORE.add_local_observation(h.hexdigest(),title,desc)
+        return {"analysis":info,"source":receipt}
+    finally:
+        dest.unlink(missing_ok=True)
+        await file.close()
+
+@app.post("/api/episodes")
+def create_episode(payload:dict):return STORE.create_episode(payload)
+
+@app.post("/api/ideas")
+def ideas(payload:dict):
+    if not hasattr(STORE,"generate_ideas"):raise HTTPException(503,"Idea generation is not ready.")
+    return STORE.generate_ideas(payload.get("source_ids",[]),payload.get("limit",5))
+
+@app.post("/api/episodes/{episode_id}/advance")
+def advance(episode_id:int,payload:dict):return STORE.advance(episode_id,payload.get("stage"))
+
+@app.post("/api/episodes/{episode_id}/revise")
+def revise(episode_id:int,payload:dict):return STORE.revise_episode(episode_id,payload)
+
+@app.get("/api/demo")
+def demo():return FileResponse(ROOT/"assets"/"encore"/"Encore-Six-Shot-Animation-Test.mp4",media_type="video/mp4")
+
+@app.post("/api/episodes/{episode_id}/plan")
+def plan(episode_id:int):
+    # Independent actual Python agents invoke the shared engine, no fake busy status.
+    for stage in ("research","script","storyboard","review","render_handoff"):
+        e=STORE.advance(episode_id,stage)
+        if stage=="review" and not e["review"]["passed"]:break
+    return e
+
+def do_render(episode_id,preview,voice_provider,attempt_id,style_profile="legacy"):
+    try:
+        from studio.render import render_episode
+        e=STORE.get_episode(episode_id)
+        path=STORE.render_root/f"episode-{episode_id}-{secrets.token_hex(6)}"
+        path.mkdir(parents=True,exist_ok=True)
+        with lock:job_paths[episode_id]=path
+        story={"title":e["title"],"narration":e["script"]["narration"],"scenes":e["storyboard"]["scenes"]}
+        cast=character_library.cast_for(STORE,episode_id)
+        if cast:
+            if style_profile!="low_poly":raise WorkflowError("Pinned cast requires low-poly renderer.")
+            story["scenes"]=[dict(scene,character=cast["character_id"]) if scene.get("character")!="none" else scene for scene in story["scenes"]]
+        result=render_episode(story,path,preview=preview,voice_provider=voice_provider,checkpoint_root=STORE.render_root/".checkpoints"/f"episode-{episode_id}",style_profile=style_profile)
+        video=result.get("video_path") or result.get("video") or result.get("mp4") or result.get("path") or str(path/"episode.mp4")
+        video=Path(video)
+        if not video.is_absolute():video=path/video
+        info=ffprobe(video)
+        if abs(info["width"]/info["height"]-9/16)>.02:raise ValueError("Rendered video is not vertical 9:16.")
+        full_info=result.get("info",{})
+        # Store the evidence summary, not every per-word boundary in the DB.
+        # Detailed scene timings remain beside the output in metadata.json.
+        renderer_info={k:v for k,v in full_info.items() if k!="scenes"}
+        meta={"media":info,"quality":"preview" if preview else "full","voice_provider":voice_provider,"renderer":renderer_info}
+        # Retain essential caption and QA status even if other fields are large.
+        if len(json.dumps(meta))>15000:
+            essential={k:renderer_info[k] for k in ("caption_timing","caption_events","audio_timing_report","motion_qa") if k in renderer_info}
+            meta={"media":info,"quality":meta["quality"],"voice_provider":voice_provider,"renderer":essential}
+        STORE.record_render(episode_id,video,meta)
+        STORE.finish_render_job(attempt_id,"complete")
+        with lock:
+            jobs[episode_id]={"status":"complete","quality":meta["quality"]};job_paths.pop(episode_id,None)
+    except Exception as exc:
+        from subprocess import SubprocessError
+        message=str(exc)[:450] if isinstance(exc,(ValueError,WorkflowError,ImportError)) and not isinstance(exc,SubprocessError) else "Local video render failed; check Blender/FFmpeg and the configured narration engine."
+        STORE.log("renderer","render","error",message,episode_id)
+        STORE.finish_render_job(attempt_id,"failed")
+        with lock:
+            jobs[episode_id]={"status":"failed","error":message};job_paths.pop(episode_id,None)
+
+@app.post("/api/episodes/{episode_id}/render")
+def render(episode_id:int,payload:dict):
+    e=STORE.get_episode(episode_id)
+    preview=payload.get("preview",True) is not False
+    provider=payload.get("voice_provider","local")
+    style_profile=payload.get("style_profile","legacy")
+    if style_profile not in ("legacy","low_poly"):raise WorkflowError("Choose a supported render style.")
+    if provider not in ("local","elevenlabs","kokoro","pocket"):raise WorkflowError("Choose a narration provider.")
+    if provider=="elevenlabs" and not voice_configured():raise WorkflowError("Configure and authorise ElevenLabs first. No credits used.")
+    if provider=="pocket" and not pocket_status().get("configured"):raise WorkflowError("Install local Pocket TTS voice assets first; no paid calls made.")
+    if provider=="kokoro" and not kokoro_status()["configured"]:raise WorkflowError("Install local Kokoro voice assets first; no paid calls made.")
+    if e["render"] and (preview or e["approval"] or e["render"].get("metadata",{}).get("quality")!="preview"):raise WorkflowError("This episode already has a render. Create a revised episode to render again.")
+    cast=character_library.cast_for(STORE,episode_id)
+    if cast and style_profile!="low_poly":raise WorkflowError("Pinned cast requires low-poly renderer.")
+    if style_profile=="low_poly":
+        from studio.render import normalise_storyboard
+        if not e.get("storyboard"):raise WorkflowError("Plan an episode first.")
+        normalise_storyboard({"title":e["title"],"scenes":[dict(scene,character=cast["character_id"]) if cast and scene.get("character")!="none" else scene for scene in e["storyboard"]["scenes"]]},style_profile="low_poly")
+    STORE.advance(episode_id,"render_handoff")
+    with lock:
+        if any(j["status"]=="running" for j in jobs.values()):raise WorkflowError("A rendering job is already running.")
+        quality="preview" if preview else "full"
+        attempt_id=STORE.start_render_job(episode_id,quality,provider)
+        jobs[episode_id]={"status":"running","quality":quality,"voice_provider":provider}
+    try:
+        thread=threading.Thread(target=do_render,args=(episode_id,preview,provider,attempt_id,style_profile),daemon=True)
+        thread.start()
+    except RuntimeError:
+        STORE.finish_render_job(attempt_id,"failed")
+        with lock:jobs[episode_id]={"status":"failed","quality":quality,"error":"Could not start local rendering thread."}
+        raise WorkflowError("Could not start local rendering thread; retry when ready.") from None
+    return {"status":"running","quality":quality,"style_profile":style_profile}
+
+@app.get("/api/episodes/{episode_id}/video")
+def video(episode_id:int):
+    e=STORE.get_episode(episode_id);r=e.get("render")
+    if not r:raise HTTPException(404,"No rendered video.")
+    path=(STORE.render_root/r["path"]).resolve()
+    if not path.is_relative_to(STORE.render_root) or not path.is_file() or path.stat().st_size!=r["bytes"]:raise HTTPException(404,"Render unavailable.")
+    return FileResponse(path,media_type="video/mp4")
+
+@app.post("/api/episodes/{episode_id}/approve")
+def approve(episode_id:int,payload:dict):return STORE.approve(episode_id,payload.get("decision"),payload.get("notes",""))
+
+@app.post("/api/episodes/{episode_id}/schedule")
+def schedule(episode_id:int,payload:dict):return STORE.schedule(episode_id,payload.get("when"),payload.get("platforms"))
+
+@app.post("/api/metrics")
+def metrics(payload:dict):
+    # The UI cannot grant itself authenticated platform status or earn fake milestone XP.
+    safe={k:payload[k] for k in ("platform","external_post_id","episode_id","observed_at","views","likes","comments","shares") if k in payload}
+    safe["source"]="manual"
+    return STORE.record_metrics(safe)
+
+@app.post("/api/autopilot")
+def autopilot_settings(payload:dict):return autopilot.configure(STORE,payload)
+
+def run_daily(force=False):
+    with daily_lock:
+        result=autopilot.run(STORE,force)
+    if result and result.get("status")=="ready":
+        ident=result["episode_id"];e=STORE.get_episode(ident)
+        if not e["render"]:
+            try:
+                cast=character_library.cast_for(STORE,ident)
+                if not cast:
+                    # Cast only if a real approved version exists and the planned
+                    # scene vocabulary is compatible with the native renderer.
+                    if any(x["status"]=="approved" for x in character_library.list_characters(STORE)["characters"]):
+                        from studio.render import normalise_storyboard
+                        preferred=character_library.recommend(STORE,ident)
+                        normalise_storyboard({"title":e["title"],"scenes":[dict(s,character=preferred["id"]) if s.get("character")!="none" else s for s in e["storyboard"]["scenes"]]},style_profile="low_poly")
+                        with lock:cast=character_library.assign(STORE,ident,preferred["id"])
+                if result.get("render_preview"):
+                    provider="pocket" if pocket_status().get("configured") else "kokoro" if kokoro_status().get("configured") else None
+                    if not provider:raise WorkflowError("Natural local narration unavailable; draft remains ready for review.")
+                    render(ident,{"preview":True,"voice_provider":provider,"style_profile":"low_poly" if cast else "legacy"})
+                    autopilot._record(STORE,result["day"],"render_started",ident,"Preview render queued for owner review.")
+            except (WorkflowError,ValueError) as exc:
+                STORE.log("renderer","daily_preview","blocked",str(exc)[:400],ident)
+                result["preview_blocker"]=str(exc)[:400]
+    return result or {"status":"no_due_work"}
+
+@app.post("/api/run-daily")
+def daily():return run_daily(force=True)
+
+@app.get("/api/episodes/{episode_id}/publication-plan")
+def publication_plan(episode_id:int):return publishing.plan(STORE.get_episode(episode_id))
+
+@app.post("/api/run-due")
+def run_due():return STORE.run_due()
+
+async def scheduler():
+    n=0
+    while True:
+        try:
+            await asyncio.to_thread(STORE.run_due)
+            await asyncio.to_thread(run_daily)
+            n+=1
+            await asyncio.to_thread(social_queue.run,STORE,poll=n%30==1)
+        except Exception:pass # individual due-job failures are captured by Store
+        await asyncio.sleep(30)
+
+@app.on_event("startup")
+async def start():
+    global scheduler_task
+    # One local Storyline host owns the render slot. Persisted unfinished work
+    # is an interrupted attempt unless its artifact was already registered.
+    if not any(j.get("status")=="running" for j in jobs.values()):
+        await asyncio.to_thread(STORE.recover_render_jobs)
+    scheduler_task=asyncio.create_task(scheduler())
+
+@app.on_event("shutdown")
+async def stop():
+    if scheduler_task:scheduler_task.cancel()
+
+if __name__=="__main__":
+    import uvicorn
+    host=os.getenv("STUDIO_HOST","127.0.0.1")
+    if host not in ("127.0.0.1","localhost","::1") and len(SECRET)<16:
+        raise SystemExit("Set STUDIO_PASSWORD (at least 16 characters) and use TLS before exposing Studio beyond localhost.")
+    uvicorn.run(app,host=host,port=int(os.getenv("STUDIO_PORT","8765")),access_log=False)

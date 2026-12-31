@@ -1,0 +1,16 @@
+{
+  "scene":"Interactive creative campus",
+  "techniques":{
+    "displacement_mapping":{"status":"applied","implementation":"Garden substrates use a 13×13 mesh with noise-vector height displacement and cosine falloff; actual geometry rather than a normal or bump map."},
+    "fractal_trees":{"status":"applied","implementation":"Six non-identical seeded recursive two-level branching trees with variable branch orientation and length and faceted geometry foliage."},
+    "alpha_masking":{"status":"not_applicable","implementation":"Foliage consists of complete low-poly crown geometry for silhouettes, not alpha cards. No leaf-mask technique claimed."},
+    "procedural_textures":{"status":"applied","implementation":"Packed deterministic periodic colour textures on original slate, oak and porcelain PBR materials; textures portable through glTF."},
+    "soft_shadows_pcss":{"status":"applied","implementation":"Blender's large physical area lights for preview; Three.js directional PCFSoftShadowMap with increased resolution and adjusted bias; PCSS specifically not implemented."},
+    "ambient_occlusion":{"status":"missing","implementation":"Contact depth relies upon cast/receive shadows; no dedicated AO bake/pass is claimed."},
+    "planar_reflections":{"status":"not_applicable","implementation":"No flat mirror or water; standard material environment reflections only, not planar."},
+    "flow_maps":{"status":"not_applicable","implementation":"No flowing surface in this architectural environment."},
+    "particle_systems":{"status":"not_applicable","implementation":"Clean indoor/outdoor management campus without rain, sparks, dust effects."},
+    "volumetric_lighting":{"status":"not_applicable","implementation":"No intended haze or volumetric light in this clean architectural diorama. Three.js backdrop fog is distance fog, not volumetric scattering."},
+    "bloom":{"status":"not_applicable","implementation":"No intentional high-intensity light glare in this architectural design. Low output emissive wayfinding only."}
+  }
+}

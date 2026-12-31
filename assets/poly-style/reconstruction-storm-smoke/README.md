@@ -1,0 +1,3 @@
+# Outdoor graphics smoke
+
+Actual uploaded-implementation Cycles render, 180×320, 4 samples, 2 source frames at 3fps, encoded H.264/AAC at 24fps using frame holds. Decoded successfully with 16 output frames / 0.667 seconds. No voice or music. The native configuration receipt reports 8 applied techniques including displacement, recursive vegetation, radial alpha cutout, textures, soft shadows, AO, keyframed rain and bounded volume. Planar reflection relevant but missing; flow maps and bloom not applicable. The portrait camera crops the exterior vegetation, so the receipt is evidence of authored scene configuration rather than proof of pixel-level quality/visibility of every applied technique. This deliberately small noisy technical smoke is not a release.

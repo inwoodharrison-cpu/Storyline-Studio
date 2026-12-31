@@ -1,0 +1,10 @@
+Updating code graph in . (no LLM needed)...
+[graphify watch] 5 file(s) not classified (no supported extension or shebang), skipped: .graphifyignore, Connect-Socials.bat, Launch-Studio.bat, studio-workers.glb, studio-world.glb
+[graphify watch] Incremental: re-extracting 10 of 132 scanned files that changed since the last build.
+  AST cache: 0/11 files served from cache (0%); 11 to extract
+  warning: 1 code file(s) yielded no symbols (0.00 MB) — a data file, or source this extractor models no symbols for: game-ui/tests/jarvis.test.mjs
+[graphify watch] community set changed since labeling (0 saved labels, 78 communities now; renamed 9 community(ies) by their hub). Run `graphify label` to refresh names with the LLM.
+[graphify watch] Rebuilt: 1250 nodes, 3312 edges, 78 communities
+[graphify watch] graph.json, graph.html and GRAPH_REPORT.md updated in graphify-out
+Code graph updated. For doc/paper/image changes run /graphify --update in your AI assistant.
+Tip: set GEMINI_API_KEY or GOOGLE_API_KEY to use Gemini for semantic extraction.

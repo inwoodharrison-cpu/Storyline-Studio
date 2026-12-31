@@ -1,0 +1,277 @@
+{
+  "graphics_receipts": [
+    {
+      "scene": 1,
+      "title": "Unexpected storm",
+      "techniques": [
+        {
+          "technique": "displacement_mapping",
+          "status": "applied",
+          "reason": "Actual procedural map displacement modifier on subdivided ground mesh",
+          "verification": "native_scene_configuration_not_visual_approval"
+        },
+        {
+          "technique": "fractal_trees",
+          "status": "applied",
+          "reason": "30 deterministic recursive branch segments with angular clusters",
+          "verification": "native_scene_configuration_not_visual_approval"
+        },
+        {
+          "technique": "alpha_masking",
+          "status": "applied",
+          "reason": "Leaf cards with generated X/Z radial cutout shader",
+          "verification": "native_scene_configuration_not_visual_approval"
+        },
+        {
+          "technique": "procedural_textures",
+          "status": "applied",
+          "reason": "Local Noise/color/bump nodes on 4 materials",
+          "verification": "native_scene_configuration_not_visual_approval"
+        },
+        {
+          "technique": "soft_shadows",
+          "status": "applied",
+          "reason": "Authored broad area/Sun sources; not PCSS",
+          "verification": "native_scene_configuration_not_visual_approval"
+        },
+        {
+          "technique": "ambient_occlusion",
+          "status": "applied",
+          "reason": "Local AO nodes plus path-traced lighting",
+          "verification": "native_scene_configuration_not_visual_approval"
+        },
+        {
+          "technique": "planar_reflections",
+          "status": "missing",
+          "reason": "Wet scene relevant, no visually verified probe",
+          "verification": "native_scene_configuration_not_visual_approval"
+        },
+        {
+          "technique": "flow_maps",
+          "status": "not_applicable",
+          "reason": "No authored water in current scene",
+          "verification": "native_scene_configuration_not_visual_approval"
+        },
+        {
+          "technique": "particle_systems",
+          "status": "applied",
+          "reason": "24 instanced keyframed mesh rain particles; not physics simulation",
+          "verification": "native_scene_configuration_not_visual_approval"
+        },
+        {
+          "technique": "volumetric_lighting",
+          "status": "applied",
+          "reason": "Bounded Volume Scatter",
+          "verification": "native_scene_configuration_not_visual_approval"
+        },
+        {
+          "technique": "bloom",
+          "status": "not_applicable",
+          "reason": "No applicable authored surface.",
+          "verification": "native_scene_configuration_not_visual_approval"
+        }
+      ],
+      "visual_review": "required"
+    }
+  ],
+  "version": "storyline-low-poly-v1-reconstructed",
+  "title": "Original Merv rain graphics proof",
+  "preview_mode": true,
+  "render_backend": "CYCLES",
+  "render_samples": 4,
+  "sample_fps": 3,
+  "output_fps": 24,
+  "rendered_3d_frames": 2,
+  "original_character": "Merv original authored local mascot",
+  "character_ids": [
+    "merv"
+  ],
+  "narration": "silent_no_narration",
+  "music": false,
+  "caption_timing": "No narration captions",
+  "caption_events": 0,
+  "native_rig_attribution": null,
+  "scene_visual_scope": "Typed procedural templates; not literal arbitrary text-to-video generation.",
+  "scenes": [
+    {
+      "title": "Unexpected storm",
+      "visual": "",
+      "narration": "",
+      "scene_type": "reaction",
+      "requested_scene_type": "reaction",
+      "seconds": 0.5,
+      "props": [
+        "storm_cloud",
+        "warning_cone"
+      ],
+      "location": "parking",
+      "action": "react",
+      "character": "merv",
+      "warnings": [],
+      "graphics_plan": [
+        {
+          "technique": "displacement_mapping",
+          "status": "not_applicable",
+          "reason": "No relevant surface or effect specified; reconsider during art direction.",
+          "verification": "plan_only"
+        },
+        {
+          "technique": "fractal_trees",
+          "status": "missing",
+          "reason": "Suggested by shot description; native implementation not yet verified.",
+          "verification": "plan_only"
+        },
+        {
+          "technique": "alpha_masking",
+          "status": "not_applicable",
+          "reason": "No relevant surface or effect specified; reconsider during art direction.",
+          "verification": "plan_only"
+        },
+        {
+          "technique": "procedural_textures",
+          "status": "missing",
+          "reason": "Suggested by shot description; native implementation not yet verified.",
+          "verification": "plan_only"
+        },
+        {
+          "technique": "soft_shadows",
+          "status": "missing",
+          "reason": "Suggested by shot description; native implementation not yet verified.",
+          "verification": "plan_only"
+        },
+        {
+          "technique": "ambient_occlusion",
+          "status": "missing",
+          "reason": "Suggested by shot description; native implementation not yet verified.",
+          "verification": "plan_only"
+        },
+        {
+          "technique": "planar_reflections",
+          "status": "not_applicable",
+          "reason": "No relevant surface or effect specified; reconsider during art direction.",
+          "verification": "plan_only"
+        },
+        {
+          "technique": "flow_maps",
+          "status": "not_applicable",
+          "reason": "No relevant surface or effect specified; reconsider during art direction.",
+          "verification": "plan_only"
+        },
+        {
+          "technique": "particle_systems",
+          "status": "missing",
+          "reason": "Suggested by shot description; native implementation not yet verified.",
+          "verification": "plan_only"
+        },
+        {
+          "technique": "volumetric_lighting",
+          "status": "missing",
+          "reason": "Suggested by shot description; native implementation not yet verified.",
+          "verification": "plan_only"
+        },
+        {
+          "technique": "bloom",
+          "status": "not_applicable",
+          "reason": "No relevant surface or effect specified; reconsider during art direction.",
+          "verification": "plan_only"
+        }
+      ],
+      "speech_seconds": 0.0,
+      "frames": 2,
+      "actual_seconds": 0.6666666666666666,
+      "start_seconds": 0.0,
+      "performance": {
+        "version": "storyline-poly-performance-v1",
+        "fps": 3,
+        "frames": 2,
+        "jaw": [
+          0.0,
+          0.0
+        ],
+        "gesture": [
+          0.0,
+          0.0
+        ],
+        "head_nod": [
+          0.0,
+          0.0
+        ],
+        "audio_sha256": "0c92bddb4e96f3ea9ec9f0f64a668255a6c15527ac09f6f119cafde60c7c4a39",
+        "audio_activity_frames": 0,
+        "mouth_animation_mode": "measured_pcm_audio_reactive",
+        "gesture_source": "authored_stage_curve",
+        "phoneme_lip_sync": false
+      }
+    }
+  ],
+  "width": 180,
+  "height": 320,
+  "video_codec": "h264",
+  "audio_codec": "aac",
+  "pixel_format": "yuv420p",
+  "fps": "24/1",
+  "duration_seconds": 0.667,
+  "bytes": 41070,
+  "style_profile": "low_poly",
+  "character_performance": {
+    "mode": "measured PCM amplitude-reactive jaw and authored poses",
+    "phoneme_lip_sync_verified": false,
+    "creative_review_required": true
+  },
+  "graphics": {
+    "version": "poly-graphics-v1",
+    "scenes": [
+      {
+        "version": "poly-graphics-v1",
+        "location": "parking",
+        "effects": {
+          "displacement_mapping": {
+            "status": "Applied",
+            "detail": "Actual procedural map displacement modifier on subdivided ground mesh"
+          },
+          "fractal_trees": {
+            "status": "Applied",
+            "detail": "30 deterministic recursive branch segments with angular clusters"
+          },
+          "alpha_masking": {
+            "status": "Applied",
+            "detail": "Leaf cards with generated X/Z radial cutout shader"
+          },
+          "procedural_textures": {
+            "status": "Applied",
+            "detail": "Local Noise/color/bump nodes on 4 materials"
+          },
+          "soft_shadows": {
+            "status": "Applied",
+            "detail": "Authored broad area/Sun sources; not PCSS"
+          },
+          "ambient_occlusion": {
+            "status": "Applied",
+            "detail": "Local AO nodes plus path-traced lighting"
+          },
+          "planar_reflections": {
+            "status": "Not yet implemented",
+            "detail": "Wet scene relevant, no visually verified probe"
+          },
+          "flow_maps": {
+            "status": "Not applicable",
+            "detail": "No authored water in current scene"
+          },
+          "particle_systems": {
+            "status": "Applied",
+            "detail": "24 instanced keyframed mesh rain particles; not physics simulation"
+          },
+          "volumetric_lighting": {
+            "status": "Applied",
+            "detail": "Bounded Volume Scatter"
+          },
+          "bloom": {
+            "status": "Not applicable",
+            "detail": "No applicable authored surface."
+          }
+        }
+      }
+    ],
+    "scope": "Authored scene configuration; not pixel-level quality approval"
+  }
+}

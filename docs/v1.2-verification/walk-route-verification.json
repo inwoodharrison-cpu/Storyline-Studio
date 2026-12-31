@@ -1,0 +1,78 @@
+{
+  "status": "passed",
+  "routePairs": 72,
+  "all": [
+    {
+      "room": "research",
+      "waypoints": 2,
+      "lengthM": 7.4,
+      "endpoint": {
+        "x": -3.789999999999999,
+        "z": -0.4999999999999991
+      }
+    },
+    {
+      "room": "writer",
+      "waypoints": 5,
+      "lengthM": 9.6,
+      "endpoint": {
+        "x": -2.389999999999999,
+        "z": -2.6999999999999993
+      }
+    },
+    {
+      "room": "storyboard",
+      "waypoints": 2,
+      "lengthM": 14,
+      "endpoint": {
+        "x": 3.8100000000000023,
+        "z": -2.0999999999999996
+      }
+    },
+    {
+      "room": "reviewer",
+      "waypoints": 1,
+      "lengthM": 3.7,
+      "endpoint": {
+        "x": -1.7899999999999991,
+        "z": 2.9000000000000012
+      }
+    },
+    {
+      "room": "renderer",
+      "waypoints": 3,
+      "lengthM": 10.7,
+      "endpoint": {
+        "x": 4.210000000000001,
+        "z": 1.2999999999999998
+      }
+    },
+    {
+      "room": "scheduler",
+      "waypoints": 2,
+      "lengthM": 6.1,
+      "endpoint": {
+        "x": 4.010000000000002,
+        "z": 5.900000000000001
+      }
+    },
+    {
+      "room": "publisher",
+      "waypoints": 1,
+      "lengthM": 0.4,
+      "endpoint": {
+        "x": -1.3899999999999988,
+        "z": 6.500000000000001
+      }
+    },
+    {
+      "room": "analytics",
+      "waypoints": 2,
+      "lengthM": 2.7,
+      "endpoint": {
+        "x": -4.189999999999999,
+        "z": 5.500000000000001
+      }
+    }
+  ]
+}

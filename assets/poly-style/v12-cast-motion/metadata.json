@@ -1,0 +1,569 @@
+{
+  "graphics_receipts": [
+    {
+      "scene": 1,
+      "title": "Delivery error",
+      "techniques": [
+        {
+          "technique": "displacement_mapping",
+          "status": "not_applicable",
+          "reason": "No applicable authored surface.",
+          "verification": "native_scene_configuration_not_visual_approval"
+        },
+        {
+          "technique": "fractal_trees",
+          "status": "not_applicable",
+          "reason": "No applicable authored surface.",
+          "verification": "native_scene_configuration_not_visual_approval"
+        },
+        {
+          "technique": "alpha_masking",
+          "status": "not_applicable",
+          "reason": "No applicable authored surface.",
+          "verification": "native_scene_configuration_not_visual_approval"
+        },
+        {
+          "technique": "procedural_textures",
+          "status": "applied",
+          "reason": "Local Noise/color/bump nodes on 4 materials",
+          "verification": "native_scene_configuration_not_visual_approval"
+        },
+        {
+          "technique": "soft_shadows",
+          "status": "applied",
+          "reason": "Authored broad area/Sun sources; not PCSS",
+          "verification": "native_scene_configuration_not_visual_approval"
+        },
+        {
+          "technique": "ambient_occlusion",
+          "status": "applied",
+          "reason": "Local AO nodes plus path-traced lighting",
+          "verification": "native_scene_configuration_not_visual_approval"
+        },
+        {
+          "technique": "planar_reflections",
+          "status": "not_applicable",
+          "reason": "No applicable authored surface.",
+          "verification": "native_scene_configuration_not_visual_approval"
+        },
+        {
+          "technique": "flow_maps",
+          "status": "not_applicable",
+          "reason": "No authored water in current scene",
+          "verification": "native_scene_configuration_not_visual_approval"
+        },
+        {
+          "technique": "particle_systems",
+          "status": "not_applicable",
+          "reason": "No applicable authored surface.",
+          "verification": "native_scene_configuration_not_visual_approval"
+        },
+        {
+          "technique": "volumetric_lighting",
+          "status": "not_applicable",
+          "reason": "No applicable authored surface.",
+          "verification": "native_scene_configuration_not_visual_approval"
+        },
+        {
+          "technique": "bloom",
+          "status": "not_applicable",
+          "reason": "No applicable authored surface.",
+          "verification": "native_scene_configuration_not_visual_approval"
+        }
+      ],
+      "visual_review": "required"
+    },
+    {
+      "scene": 2,
+      "title": "Reaction",
+      "techniques": [
+        {
+          "technique": "displacement_mapping",
+          "status": "not_applicable",
+          "reason": "No applicable authored surface.",
+          "verification": "native_scene_configuration_not_visual_approval"
+        },
+        {
+          "technique": "fractal_trees",
+          "status": "not_applicable",
+          "reason": "No applicable authored surface.",
+          "verification": "native_scene_configuration_not_visual_approval"
+        },
+        {
+          "technique": "alpha_masking",
+          "status": "not_applicable",
+          "reason": "No applicable authored surface.",
+          "verification": "native_scene_configuration_not_visual_approval"
+        },
+        {
+          "technique": "procedural_textures",
+          "status": "applied",
+          "reason": "Local Noise/color/bump nodes on 3 materials",
+          "verification": "native_scene_configuration_not_visual_approval"
+        },
+        {
+          "technique": "soft_shadows",
+          "status": "applied",
+          "reason": "Authored broad area/Sun sources; not PCSS",
+          "verification": "native_scene_configuration_not_visual_approval"
+        },
+        {
+          "technique": "ambient_occlusion",
+          "status": "applied",
+          "reason": "Local AO nodes plus path-traced lighting",
+          "verification": "native_scene_configuration_not_visual_approval"
+        },
+        {
+          "technique": "planar_reflections",
+          "status": "not_applicable",
+          "reason": "No applicable authored surface.",
+          "verification": "native_scene_configuration_not_visual_approval"
+        },
+        {
+          "technique": "flow_maps",
+          "status": "not_applicable",
+          "reason": "No authored water in current scene",
+          "verification": "native_scene_configuration_not_visual_approval"
+        },
+        {
+          "technique": "particle_systems",
+          "status": "not_applicable",
+          "reason": "No applicable authored surface.",
+          "verification": "native_scene_configuration_not_visual_approval"
+        },
+        {
+          "technique": "volumetric_lighting",
+          "status": "not_applicable",
+          "reason": "No applicable authored surface.",
+          "verification": "native_scene_configuration_not_visual_approval"
+        },
+        {
+          "technique": "bloom",
+          "status": "not_applicable",
+          "reason": "No applicable authored surface.",
+          "verification": "native_scene_configuration_not_visual_approval"
+        }
+      ],
+      "visual_review": "required"
+    }
+  ],
+  "version": "storyline-low-poly-v1-reconstructed",
+  "title": "Courier character motion test",
+  "preview_mode": true,
+  "render_backend": "CYCLES",
+  "render_samples": 24,
+  "sample_fps": 24,
+  "output_fps": 24,
+  "rendered_3d_frames": 24,
+  "original_character": "arthur-v1, nina-v1",
+  "character_ids": [
+    "arthur-v1",
+    "nina-v1"
+  ],
+  "narration": "silent_no_narration",
+  "music": false,
+  "caption_timing": "No narration captions",
+  "caption_events": 0,
+  "native_rig_attribution": null,
+  "scene_visual_scope": "Typed procedural templates; not literal arbitrary text-to-video generation.",
+  "scenes": [
+    {
+      "title": "Delivery error",
+      "visual": "Arthur inspects a parcel",
+      "narration": "",
+      "scene_type": "inspection",
+      "requested_scene_type": "inspection",
+      "seconds": 0.5,
+      "props": [
+        "parcel"
+      ],
+      "location": "shop",
+      "action": "point",
+      "character": "arthur-v1",
+      "warnings": [],
+      "graphics_plan": [
+        {
+          "technique": "displacement_mapping",
+          "status": "not_applicable",
+          "reason": "No relevant surface or effect specified; reconsider during art direction.",
+          "verification": "plan_only"
+        },
+        {
+          "technique": "fractal_trees",
+          "status": "not_applicable",
+          "reason": "No relevant surface or effect specified; reconsider during art direction.",
+          "verification": "plan_only"
+        },
+        {
+          "technique": "alpha_masking",
+          "status": "not_applicable",
+          "reason": "No relevant surface or effect specified; reconsider during art direction.",
+          "verification": "plan_only"
+        },
+        {
+          "technique": "procedural_textures",
+          "status": "missing",
+          "reason": "Suggested by shot description; native implementation not yet verified.",
+          "verification": "plan_only"
+        },
+        {
+          "technique": "soft_shadows",
+          "status": "missing",
+          "reason": "Suggested by shot description; native implementation not yet verified.",
+          "verification": "plan_only"
+        },
+        {
+          "technique": "ambient_occlusion",
+          "status": "missing",
+          "reason": "Suggested by shot description; native implementation not yet verified.",
+          "verification": "plan_only"
+        },
+        {
+          "technique": "planar_reflections",
+          "status": "not_applicable",
+          "reason": "No relevant surface or effect specified; reconsider during art direction.",
+          "verification": "plan_only"
+        },
+        {
+          "technique": "flow_maps",
+          "status": "not_applicable",
+          "reason": "No relevant surface or effect specified; reconsider during art direction.",
+          "verification": "plan_only"
+        },
+        {
+          "technique": "particle_systems",
+          "status": "not_applicable",
+          "reason": "No relevant surface or effect specified; reconsider during art direction.",
+          "verification": "plan_only"
+        },
+        {
+          "technique": "volumetric_lighting",
+          "status": "not_applicable",
+          "reason": "No relevant surface or effect specified; reconsider during art direction.",
+          "verification": "plan_only"
+        },
+        {
+          "technique": "bloom",
+          "status": "not_applicable",
+          "reason": "No relevant surface or effect specified; reconsider during art direction.",
+          "verification": "plan_only"
+        }
+      ],
+      "speech_seconds": 0.0,
+      "frames": 12,
+      "actual_seconds": 0.5,
+      "start_seconds": 0.0,
+      "performance": {
+        "version": "storyline-poly-performance-v1",
+        "fps": 24,
+        "frames": 12,
+        "jaw": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "gesture": [
+          0.0,
+          0.06032,
+          0.22214,
+          0.43408,
+          0.62885,
+          0.74461,
+          0.74461,
+          0.62885,
+          0.43408,
+          0.22214,
+          0.06032,
+          0.0
+        ],
+        "head_nod": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "audio_sha256": "151ff79f29e96d211576b9a2e3e78f518b26109916616945d50cdee82dd2ba8b",
+        "audio_activity_frames": 0,
+        "mouth_animation_mode": "measured_pcm_audio_reactive",
+        "gesture_source": "authored_stage_curve",
+        "phoneme_lip_sync": false
+      }
+    },
+    {
+      "title": "Reaction",
+      "visual": "Nina reacts to a clipboard",
+      "narration": "",
+      "scene_type": "reaction",
+      "requested_scene_type": "reaction",
+      "seconds": 0.5,
+      "props": [
+        "clipboard"
+      ],
+      "location": "portrait",
+      "action": "react",
+      "character": "nina-v1",
+      "warnings": [],
+      "graphics_plan": [
+        {
+          "technique": "displacement_mapping",
+          "status": "not_applicable",
+          "reason": "No relevant surface or effect specified; reconsider during art direction.",
+          "verification": "plan_only"
+        },
+        {
+          "technique": "fractal_trees",
+          "status": "not_applicable",
+          "reason": "No relevant surface or effect specified; reconsider during art direction.",
+          "verification": "plan_only"
+        },
+        {
+          "technique": "alpha_masking",
+          "status": "not_applicable",
+          "reason": "No relevant surface or effect specified; reconsider during art direction.",
+          "verification": "plan_only"
+        },
+        {
+          "technique": "procedural_textures",
+          "status": "missing",
+          "reason": "Suggested by shot description; native implementation not yet verified.",
+          "verification": "plan_only"
+        },
+        {
+          "technique": "soft_shadows",
+          "status": "missing",
+          "reason": "Suggested by shot description; native implementation not yet verified.",
+          "verification": "plan_only"
+        },
+        {
+          "technique": "ambient_occlusion",
+          "status": "missing",
+          "reason": "Suggested by shot description; native implementation not yet verified.",
+          "verification": "plan_only"
+        },
+        {
+          "technique": "planar_reflections",
+          "status": "not_applicable",
+          "reason": "No relevant surface or effect specified; reconsider during art direction.",
+          "verification": "plan_only"
+        },
+        {
+          "technique": "flow_maps",
+          "status": "not_applicable",
+          "reason": "No relevant surface or effect specified; reconsider during art direction.",
+          "verification": "plan_only"
+        },
+        {
+          "technique": "particle_systems",
+          "status": "not_applicable",
+          "reason": "No relevant surface or effect specified; reconsider during art direction.",
+          "verification": "plan_only"
+        },
+        {
+          "technique": "volumetric_lighting",
+          "status": "not_applicable",
+          "reason": "No relevant surface or effect specified; reconsider during art direction.",
+          "verification": "plan_only"
+        },
+        {
+          "technique": "bloom",
+          "status": "not_applicable",
+          "reason": "No relevant surface or effect specified; reconsider during art direction.",
+          "verification": "plan_only"
+        }
+      ],
+      "speech_seconds": 0.0,
+      "frames": 12,
+      "actual_seconds": 0.5,
+      "start_seconds": 0.5,
+      "performance": {
+        "version": "storyline-poly-performance-v1",
+        "fps": 24,
+        "frames": 12,
+        "jaw": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "gesture": [
+          0.0,
+          0.06032,
+          0.22214,
+          0.43408,
+          0.62885,
+          0.74461,
+          0.74461,
+          0.62885,
+          0.43408,
+          0.22214,
+          0.06032,
+          0.0
+        ],
+        "head_nod": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "audio_sha256": "151ff79f29e96d211576b9a2e3e78f518b26109916616945d50cdee82dd2ba8b",
+        "audio_activity_frames": 0,
+        "mouth_animation_mode": "measured_pcm_audio_reactive",
+        "gesture_source": "authored_stage_curve",
+        "phoneme_lip_sync": false
+      }
+    }
+  ],
+  "width": 270,
+  "height": 480,
+  "video_codec": "h264",
+  "audio_codec": "aac",
+  "pixel_format": "yuv420p",
+  "fps": "24/1",
+  "duration_seconds": 1.0,
+  "bytes": 92024,
+  "style_profile": "low_poly",
+  "character_performance": {
+    "mode": "measured PCM amplitude-reactive jaw and authored poses",
+    "phoneme_lip_sync_verified": false,
+    "creative_review_required": true
+  },
+  "graphics": {
+    "version": "poly-graphics-v1",
+    "scenes": [
+      {
+        "version": "poly-graphics-v1",
+        "location": "shop",
+        "effects": {
+          "displacement_mapping": {
+            "status": "Not applicable",
+            "detail": "No applicable authored surface."
+          },
+          "fractal_trees": {
+            "status": "Not applicable",
+            "detail": "No applicable authored surface."
+          },
+          "alpha_masking": {
+            "status": "Not applicable",
+            "detail": "No applicable authored surface."
+          },
+          "procedural_textures": {
+            "status": "Applied",
+            "detail": "Local Noise/color/bump nodes on 4 materials"
+          },
+          "soft_shadows": {
+            "status": "Applied",
+            "detail": "Authored broad area/Sun sources; not PCSS"
+          },
+          "ambient_occlusion": {
+            "status": "Applied",
+            "detail": "Local AO nodes plus path-traced lighting"
+          },
+          "planar_reflections": {
+            "status": "Not applicable",
+            "detail": "No applicable authored surface."
+          },
+          "flow_maps": {
+            "status": "Not applicable",
+            "detail": "No authored water in current scene"
+          },
+          "particle_systems": {
+            "status": "Not applicable",
+            "detail": "No applicable authored surface."
+          },
+          "volumetric_lighting": {
+            "status": "Not applicable",
+            "detail": "No applicable authored surface."
+          },
+          "bloom": {
+            "status": "Not applicable",
+            "detail": "No applicable authored surface."
+          }
+        }
+      },
+      {
+        "version": "poly-graphics-v1",
+        "location": "portrait",
+        "effects": {
+          "displacement_mapping": {
+            "status": "Not applicable",
+            "detail": "No applicable authored surface."
+          },
+          "fractal_trees": {
+            "status": "Not applicable",
+            "detail": "No applicable authored surface."
+          },
+          "alpha_masking": {
+            "status": "Not applicable",
+            "detail": "No applicable authored surface."
+          },
+          "procedural_textures": {
+            "status": "Applied",
+            "detail": "Local Noise/color/bump nodes on 3 materials"
+          },
+          "soft_shadows": {
+            "status": "Applied",
+            "detail": "Authored broad area/Sun sources; not PCSS"
+          },
+          "ambient_occlusion": {
+            "status": "Applied",
+            "detail": "Local AO nodes plus path-traced lighting"
+          },
+          "planar_reflections": {
+            "status": "Not applicable",
+            "detail": "No applicable authored surface."
+          },
+          "flow_maps": {
+            "status": "Not applicable",
+            "detail": "No authored water in current scene"
+          },
+          "particle_systems": {
+            "status": "Not applicable",
+            "detail": "No applicable authored surface."
+          },
+          "volumetric_lighting": {
+            "status": "Not applicable",
+            "detail": "No applicable authored surface."
+          },
+          "bloom": {
+            "status": "Not applicable",
+            "detail": "No applicable authored surface."
+          }
+        }
+      }
+    ],
+    "scope": "Authored scene configuration; not pixel-level quality approval"
+  }
+}

@@ -1,0 +1,22 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> storyline-studio-tycoon@1.0.0 build
+> vite build
+
+vite v7.2.2 building client environment for production...
+transforming...
+✓ 1595 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                              0.43 kB │ gzip:   0.30 kB
+dist/assets/studio-workers-k0KpjNLx.glb    988.06 kB
+dist/assets/campus-preview-Cml7yp64.png  1,358.83 kB
+dist/assets/studio-world-D323bJcw.glb    2,624.64 kB
+dist/assets/style-B1fNea-E.css              44.33 kB │ gzip:  10.62 kB
+dist/assets/index-BaoUkgD9.js              986.35 kB │ gzip: 277.45 kB
+
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 11.67s

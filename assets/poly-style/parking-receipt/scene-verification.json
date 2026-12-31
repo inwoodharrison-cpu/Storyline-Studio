@@ -1,0 +1,196 @@
+{
+  "source_sha256": "c75e5dab5efd31fbbb6a6fb2579b531cbe4568e585eb8991f5ef373bb85564e5",
+  "engine": "CYCLES",
+  "fps": 24,
+  "frames": [
+    1,
+    72
+  ],
+  "original_merv_character": "merv",
+  "merv_descendants": 87,
+  "cameras": [
+    [
+      "Transaction",
+      1,
+      "01 | Parking transaction"
+    ],
+    [
+      "Printer",
+      22,
+      "02 | Thermal paper reveal"
+    ],
+    [
+      "Reaction",
+      43,
+      "03 | Merv payoff"
+    ]
+  ],
+  "native_animation_samples": [
+    {
+      "frame": 1,
+      "camera": "01 | Parking transaction",
+      "paper_shape_key": 0.0,
+      "head_euler": [
+        -0.122,
+        -0.227,
+        0.32
+      ],
+      "left_shoulder": [
+        0.087,
+        -0.192,
+        -0.122
+      ]
+    },
+    {
+      "frame": 8,
+      "camera": "01 | Parking transaction",
+      "paper_shape_key": 0.0,
+      "head_euler": [
+        0.0,
+        -0.052,
+        -0.07
+      ],
+      "left_shoulder": [
+        0.087,
+        -0.192,
+        -0.122
+      ]
+    },
+    {
+      "frame": 22,
+      "camera": "02 | Thermal paper reveal",
+      "paper_shape_key": 0.514,
+      "head_euler": [
+        -0.122,
+        -0.227,
+        0.377
+      ],
+      "left_shoulder": [
+        0.212,
+        -1.581,
+        -0.14
+      ]
+    },
+    {
+      "frame": 35,
+      "camera": "02 | Thermal paper reveal",
+      "paper_shape_key": 1.0,
+      "head_euler": [
+        -0.122,
+        -0.227,
+        0.39
+      ],
+      "left_shoulder": [
+        0.314,
+        -0.559,
+        -0.14
+      ]
+    },
+    {
+      "frame": 43,
+      "camera": "03 | Merv payoff",
+      "paper_shape_key": 1.0,
+      "head_euler": [
+        -0.115,
+        -0.217,
+        0.223
+      ],
+      "left_shoulder": [
+        0.279,
+        -0.501,
+        -0.137
+      ]
+    },
+    {
+      "frame": 57,
+      "camera": "03 | Merv payoff",
+      "paper_shape_key": 1.0,
+      "head_euler": [
+        0.0,
+        -0.052,
+        -0.07
+      ],
+      "left_shoulder": [
+        0.087,
+        -0.192,
+        -0.122
+      ]
+    },
+    {
+      "frame": 72,
+      "camera": "03 | Merv payoff",
+      "paper_shape_key": 1.0,
+      "head_euler": [
+        -0.122,
+        -0.227,
+        -0.1
+      ],
+      "left_shoulder": [
+        0.314,
+        -0.559,
+        -0.14
+      ]
+    }
+  ],
+  "techniques": {
+    "displacement": {
+      "status": "applied",
+      "evidence": {
+        "kerb_vertices": 567,
+        "method": "real deformed vertex geometry; separate noise bumps for fine texture"
+      }
+    },
+    "fractal_trees": {
+      "status": "not_applicable",
+      "reason": "covered carpark interior with no vegetation"
+    },
+    "alpha_masking": {
+      "status": "not_applicable",
+      "reason": "no appropriate transparent foliage/cutout material"
+    },
+    "procedural_textures": {
+      "status": "applied",
+      "evidence": {
+        "noise_material_count": 7,
+        "uv_receipt_pattern": "math nodes procedural thermal print"
+      }
+    },
+    "soft_shadows": {
+      "status": "applied",
+      "evidence": {
+        "large_area_lights": 4,
+        "method": "Cycles physically based area lights; not PCSS"
+      }
+    },
+    "ambient_occlusion": {
+      "status": "applied",
+      "evidence": {
+        "floor_shader_node": true,
+        "method": "20% floor material contact AO modulation + Cycles indirect lighting"
+      }
+    },
+    "planar_reflections": {
+      "status": "not_applicable",
+      "reason": "dry matte concrete; no mirror/water surface"
+    },
+    "flow_maps": {
+      "status": "not_applicable",
+      "reason": "no flowing surface"
+    },
+    "particles": {
+      "status": "not_applicable",
+      "reason": "no atmosphere or debris necessary to the joke"
+    },
+    "volumetric_lighting": {
+      "status": "not_applicable",
+      "reason": "clear interior kiosk scene; haze would obscure signage and expression"
+    },
+    "bloom": {
+      "status": "not_applicable",
+      "reason": "restrained non-blooming ceiling fixtures preserve readable screen/signage; no forced glow"
+    }
+  },
+  "metadata_assertions": "pass",
+  "creative_review_required": true,
+  "publish_approved": false
+}

@@ -1,0 +1,3 @@
+Desktop orbit zoom, WASD, mouse looking, A* destination, arrival, real inspector, orbit return: PASS
+Mobile touch movement, minimap route and cancellation, no horizontal overflow: PASS
+Browser runtime errors: 0

@@ -1,0 +1,24 @@
+{
+  "id": "storyline-facet-01",
+  "name": "Storyline Faceted Characters / Human Family",
+  "status": "draft pending studio owner review",
+  "master_character_id": "arthur-v1",
+  "reference_character": "arthur-v1",
+  "reference_source": "IMG_5560.png / IMG_5561.png / IMG_5562.webp / IMG_5563.png: supplied visual references, inspected but not reproduced, redistributed or embedded in output",
+  "rules": {
+    "geometry": "Angular handcrafted 3D silhouettes; profiles are stylised adult humans, visible flat facets, consistent joint topology and eye construction; no photo skin, hair cards or realistic digital doubles.",
+    "proportions": "Human family canon height about 1.94 scene units; head between 1/6 and 1/8 of overall height; slight differences in breadth, jaw shape, skin, hair and personality.",
+    "face": "Planar cheek break, chiseled nose, rounded faceted eyes with ivory sclera, dark iris, compact eyebrows, discrete controllable jaw.",
+    "materials": "Matte fabrics and skin, zero metallic skin or cloth, earthy disciplined palette, distinct workwear detail and small restrained metal accents.",
+    "lighting": "Large soft warm area key, cool restrained fill, warm edge; neutral studio reference backdrop; cinematic lighting can vary per production.",
+    "continuity": "Cast assets must be pinned by character id, version and content hash, never regenerated during episode production. Only approved immutable versions may be selected for production. No imported third-party mesh or character identity.",
+    "animation": "Shared skeleton, expressive FK pose variation, deliberate holds, no unchecked foot sliding, jaw control present; word/phoneme alignment and advanced facial animation are future work."
+  },
+  "collection": "SL_Character",
+  "rig": "SL_CharacterRig",
+  "bones": ["ROOT", "pelvis", "spine", "chest", "neck", "head", "jaw", "upper_arm.L", "upper_arm.R", "forearm.L", "forearm.R", "hand.L", "hand.R", "thigh.L", "thigh.R", "shin.L", "shin.R", "foot.L", "foot.R"],
+  "allowed_asset_format": ["blend", "glb"],
+  "minimum_views": ["front", "side", "back", "portrait"],
+  "generator": "tools/build_character_library.py",
+  "sheet_generator": "tools/build_character_reference_sheet.py"
+}

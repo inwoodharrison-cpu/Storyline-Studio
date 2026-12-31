@@ -1,0 +1,284 @@
+{
+  "title": "Courier character motion test",
+  "scenes": [
+    {
+      "title": "Delivery error",
+      "visual": "Arthur inspects a parcel",
+      "narration": "",
+      "scene_type": "inspection",
+      "requested_scene_type": "inspection",
+      "seconds": 0.5,
+      "props": [
+        "parcel"
+      ],
+      "location": "shop",
+      "action": "point",
+      "character": "arthur-v1",
+      "warnings": [],
+      "graphics_plan": [
+        {
+          "technique": "displacement_mapping",
+          "status": "not_applicable",
+          "reason": "No relevant surface or effect specified; reconsider during art direction.",
+          "verification": "plan_only"
+        },
+        {
+          "technique": "fractal_trees",
+          "status": "not_applicable",
+          "reason": "No relevant surface or effect specified; reconsider during art direction.",
+          "verification": "plan_only"
+        },
+        {
+          "technique": "alpha_masking",
+          "status": "not_applicable",
+          "reason": "No relevant surface or effect specified; reconsider during art direction.",
+          "verification": "plan_only"
+        },
+        {
+          "technique": "procedural_textures",
+          "status": "missing",
+          "reason": "Suggested by shot description; native implementation not yet verified.",
+          "verification": "plan_only"
+        },
+        {
+          "technique": "soft_shadows",
+          "status": "missing",
+          "reason": "Suggested by shot description; native implementation not yet verified.",
+          "verification": "plan_only"
+        },
+        {
+          "technique": "ambient_occlusion",
+          "status": "missing",
+          "reason": "Suggested by shot description; native implementation not yet verified.",
+          "verification": "plan_only"
+        },
+        {
+          "technique": "planar_reflections",
+          "status": "not_applicable",
+          "reason": "No relevant surface or effect specified; reconsider during art direction.",
+          "verification": "plan_only"
+        },
+        {
+          "technique": "flow_maps",
+          "status": "not_applicable",
+          "reason": "No relevant surface or effect specified; reconsider during art direction.",
+          "verification": "plan_only"
+        },
+        {
+          "technique": "particle_systems",
+          "status": "not_applicable",
+          "reason": "No relevant surface or effect specified; reconsider during art direction.",
+          "verification": "plan_only"
+        },
+        {
+          "technique": "volumetric_lighting",
+          "status": "not_applicable",
+          "reason": "No relevant surface or effect specified; reconsider during art direction.",
+          "verification": "plan_only"
+        },
+        {
+          "technique": "bloom",
+          "status": "not_applicable",
+          "reason": "No relevant surface or effect specified; reconsider during art direction.",
+          "verification": "plan_only"
+        }
+      ],
+      "speech_seconds": 0.0,
+      "frames": 12,
+      "actual_seconds": 0.5,
+      "start_seconds": 0.0,
+      "performance": {
+        "version": "storyline-poly-performance-v1",
+        "fps": 24,
+        "frames": 12,
+        "jaw": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "gesture": [
+          0.0,
+          0.06032,
+          0.22214,
+          0.43408,
+          0.62885,
+          0.74461,
+          0.74461,
+          0.62885,
+          0.43408,
+          0.22214,
+          0.06032,
+          0.0
+        ],
+        "head_nod": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "audio_sha256": "151ff79f29e96d211576b9a2e3e78f518b26109916616945d50cdee82dd2ba8b",
+        "audio_activity_frames": 0,
+        "mouth_animation_mode": "measured_pcm_audio_reactive",
+        "gesture_source": "authored_stage_curve",
+        "phoneme_lip_sync": false
+      }
+    },
+    {
+      "title": "Reaction",
+      "visual": "Nina reacts to a clipboard",
+      "narration": "",
+      "scene_type": "reaction",
+      "requested_scene_type": "reaction",
+      "seconds": 0.5,
+      "props": [
+        "clipboard"
+      ],
+      "location": "portrait",
+      "action": "react",
+      "character": "nina-v1",
+      "warnings": [],
+      "graphics_plan": [
+        {
+          "technique": "displacement_mapping",
+          "status": "not_applicable",
+          "reason": "No relevant surface or effect specified; reconsider during art direction.",
+          "verification": "plan_only"
+        },
+        {
+          "technique": "fractal_trees",
+          "status": "not_applicable",
+          "reason": "No relevant surface or effect specified; reconsider during art direction.",
+          "verification": "plan_only"
+        },
+        {
+          "technique": "alpha_masking",
+          "status": "not_applicable",
+          "reason": "No relevant surface or effect specified; reconsider during art direction.",
+          "verification": "plan_only"
+        },
+        {
+          "technique": "procedural_textures",
+          "status": "missing",
+          "reason": "Suggested by shot description; native implementation not yet verified.",
+          "verification": "plan_only"
+        },
+        {
+          "technique": "soft_shadows",
+          "status": "missing",
+          "reason": "Suggested by shot description; native implementation not yet verified.",
+          "verification": "plan_only"
+        },
+        {
+          "technique": "ambient_occlusion",
+          "status": "missing",
+          "reason": "Suggested by shot description; native implementation not yet verified.",
+          "verification": "plan_only"
+        },
+        {
+          "technique": "planar_reflections",
+          "status": "not_applicable",
+          "reason": "No relevant surface or effect specified; reconsider during art direction.",
+          "verification": "plan_only"
+        },
+        {
+          "technique": "flow_maps",
+          "status": "not_applicable",
+          "reason": "No relevant surface or effect specified; reconsider during art direction.",
+          "verification": "plan_only"
+        },
+        {
+          "technique": "particle_systems",
+          "status": "not_applicable",
+          "reason": "No relevant surface or effect specified; reconsider during art direction.",
+          "verification": "plan_only"
+        },
+        {
+          "technique": "volumetric_lighting",
+          "status": "not_applicable",
+          "reason": "No relevant surface or effect specified; reconsider during art direction.",
+          "verification": "plan_only"
+        },
+        {
+          "technique": "bloom",
+          "status": "not_applicable",
+          "reason": "No relevant surface or effect specified; reconsider during art direction.",
+          "verification": "plan_only"
+        }
+      ],
+      "speech_seconds": 0.0,
+      "frames": 12,
+      "actual_seconds": 0.5,
+      "start_seconds": 0.5,
+      "performance": {
+        "version": "storyline-poly-performance-v1",
+        "fps": 24,
+        "frames": 12,
+        "jaw": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "gesture": [
+          0.0,
+          0.06032,
+          0.22214,
+          0.43408,
+          0.62885,
+          0.74461,
+          0.74461,
+          0.62885,
+          0.43408,
+          0.22214,
+          0.06032,
+          0.0
+        ],
+        "head_nod": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "audio_sha256": "151ff79f29e96d211576b9a2e3e78f518b26109916616945d50cdee82dd2ba8b",
+        "audio_activity_frames": 0,
+        "mouth_animation_mode": "measured_pcm_audio_reactive",
+        "gesture_source": "authored_stage_curve",
+        "phoneme_lip_sync": false
+      }
+    }
+  ],
+  "style_profile": "low_poly"
+}
