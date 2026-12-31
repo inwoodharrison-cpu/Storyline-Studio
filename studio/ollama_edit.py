@@ -2,6 +2,7 @@
 import json, urllib.request
 
 HOST = "http://127.0.0.1:11434"
+WRITER = "qwen3:14b"
 
 
 def _call(path, body=None, timeout=600):
@@ -15,7 +16,19 @@ def model():
     rows = [m for m in _call("/api/tags", timeout=10)["models"] if "cloud" not in m["name"] and "embed" not in m["name"]]
     if not rows:
         raise RuntimeError("Ollama has no local model installed.")
+    names = [m["name"] for m in rows]
+    if WRITER in names:
+        return WRITER
     return max(rows, key=lambda m: m.get("size", 0))["name"]
+
+
+def _generate(prompt, **options):
+    """One JSON reply, with room for the whole brief and no hidden thinking text."""
+    name = model()
+    body = {"model": name, "prompt": prompt, "stream": False, "format": "json", "options": {"num_ctx": 8192, **options}}
+    if name.startswith("qwen3"):
+        body["think"] = False
+    return json.loads(_call("/api/generate", body)["response"])
 
 
 def rewrite(title, scenes, request):
@@ -23,8 +36,7 @@ def rewrite(title, scenes, request):
     prompt = (BRIEF + HUMAN + "You edit a storyboard for a short vertical comedy video. Apply the owner's change and keep everything else.\n"
               'Reply with JSON only: {"title": str, "scenes": [scene, ...]} using the same keys for each scene.\n'
               f"Owner's change: {request}\nTitle: {title}\nScenes: {json.dumps(scenes)}")
-    reply = _call("/api/generate", {"model": model(), "prompt": prompt, "stream": False, "format": "json"})
-    out = json.loads(reply["response"])
+    out = _generate(prompt)
     new = out.get("scenes")
     if not isinstance(new, list) or not 1 <= len(new) <= 12:
         raise RuntimeError("The model did not return a usable storyboard.")
@@ -34,8 +46,7 @@ def rewrite(title, scenes, request):
 
 
 def ask(prompt, temperature=0.9):
-    reply = _call("/api/generate", {"model": model(), "prompt": prompt, "stream": False, "format": "json", "options": {"temperature": temperature}})
-    out = json.loads(reply["response"])
+    out = _generate(prompt, temperature=temperature)
     return out if isinstance(out, dict) else {}
 
 
