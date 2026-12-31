@@ -48,18 +48,18 @@ function useOpener(videos,onDecide){
     {editor&&createPortal(<Editor key={editor} id={editor} floor={data} onClose={()=>{setEditor(null);load()}} onDecide={decide} onChanged={load}/>,document.body)}</>;
   return {view,show:v=>v.video&&!v.approval?setEditor(v.id):setOpen(v.id),record:id=>setOpen(id)};
 }
-const VideoCard=({e,onOpen})=>{const at=STATIONS.find(s=>s[0]===e.station),j=e.render_job,run=j?.status==='running',wait=e.video&&!e.approval&&!e.notes_working;
+const VideoCard=({e,onOpen})=>{const at=STATIONS.find(s=>s[0]===e.station),j=e.render_job,run=j?.status==='running',wait=(e.video||e.needs_ok)&&!e.approval&&!e.notes_working;
   return <button className={'video-card'+(wait?' wait':'')+(e.approval==='rejected'?' binned':'')} style={{'--c':at?.[3]||'#aeb9dc'}} onClick={()=>onOpen(e)}>
     <span className="video-pic">{e.video?<img src={poster(e)} alt="" loading="lazy"/>:<Thumb e={e}/>}{e.video&&<i><Play size={17} fill="currentColor"/></i>}{run&&j.frames_total?<Ring part={(j.frames_rendered||0)/j.frames_total} size={46}>{Math.round((j.frames_rendered||0)/j.frames_total*100)}</Ring>:null}</span>
     <span className="video-words"><small>{e.approval==='rejected'?'Binned':status(e)}</small><b>{short(e.title)}</b></span></button>};
 
-const KINDS=[['yours','Needs you',e=>e.video&&!e.approval&&!e.notes_working],['making','Being made',e=>!e.approval&&(!e.video||e.notes_working>0)],['approved','Approved',e=>e.approval==='approved'&&e.station!=='done'],['posted','Posted',e=>e.station==='done'&&e.approval==='approved'],['binned','Binned',e=>e.approval==='rejected'&&!e.replaced]];
+const KINDS=[['yours','Needs you',e=>!e.approval&&!e.notes_working&&(e.video||e.needs_ok)],['making','Being made',e=>!e.approval&&(e.notes_working>0||(!e.video&&!e.needs_ok))],['approved','Approved',e=>e.approval==='approved'&&e.station!=='done'],['posted','Posted',e=>e.station==='done'&&e.approval==='approved'],['binned','Binned',e=>e.approval==='rejected'&&!e.replaced]];
 export function Videos({onDecide}){
   const videos=useVideos(),{data,error,load}=videos,opener=useOpener(videos,onDecide),[kind,setKind]=useState(''),[idea,setIdea]=useState(false);
   const groups=useMemo(()=>KINDS.map(([k,t,f])=>[k,t,(data?.episodes||[]).filter(f)]),[data]),on=kind||groups.find(g=>g[2].length)?.[0]||'yours',list=groups.find(g=>g[0]===on)[2];
   return <><Head title="Videos" sub="Everything your agents have made or are making."><button className="btn primary" onClick={()=>setIdea(true)}><Plus size={18}/>Add an idea</button></Head>
     <div className="chips" role="tablist" aria-label="Which videos">{groups.map(([k,t,l])=><button key={k} role="tab" aria-selected={on===k} onClick={()=>setKind(k)}>{t}<b>{l.length}</b></button>)}</div>
-    {!data?<Loading error={error}/>:list.length?<div className="video-grid">{list.map(e=><VideoCard key={e.id} e={e} onOpen={opener.show}/>)}</div>:<Empty title={{yours:'Nothing is waiting for you',making:'Nothing is being made',approved:'No approved videos yet',posted:'Nothing posted yet',binned:'The bin is empty'}[on]}>{{yours:'Finished videos land here for you to watch.',making:'Add an idea, or leave the agents to come up with the next one.',approved:'Videos you approve wait here until you post them.',posted:'Once you post a video, mark it as posted and it moves here.',binned:'Videos you turn down go here. You can bring them back.'}[on]}</Empty>}
+    {!data?<Loading error={error}/>:list.length?<div className="video-grid">{list.map(e=><VideoCard key={e.id} e={e} onOpen={opener.show}/>)}</div>:<Empty title={{yours:'Nothing is waiting for you',making:'Nothing is being made',approved:'No approved videos yet',posted:'Nothing posted yet',binned:'The bin is empty'}[on]}>{{yours:'New scripts to read and finished videos to watch land here.',making:'Add an idea, or leave the agents to come up with the next one.',approved:'Videos you approve wait here until you post them.',posted:'Once you post a video, mark it as posted and it moves here.',binned:'Videos you turn down go here. You can bring them back.'}[on]}</Empty>}
     {idea&&<Sheet label="Add an idea" onClose={()=>setIdea(false)}><div className="sheet-pad"><NewIdea onMade={id=>{setIdea(false);load().then(()=>opener.record(id))}}/></div></Sheet>}{opener.view}</>;
 }
 
