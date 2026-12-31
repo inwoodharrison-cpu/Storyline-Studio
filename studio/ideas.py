@@ -161,7 +161,7 @@ def check_script(lines, premise=""):
         problems.append(flag)
     if _banned(" ".join(lines)):
         problems.append("remove the stock phrase " + ", ".join(_banned(" ".join(lines))))
-    if not _content(lines[0]) & _content(" ".join(lines[-1:])):
+    if not (_content(lines[0]) & _content(lines[-1]) or CARRY & set(_words(lines[-1].replace("’", "'")))):  # "it" is a callback too
         problems.append("the last line must call back to something named in line 1")
     # Naming the same thing again or saying it/they/them both carry the story on.
     linked = sum(bool(_content(lines[i]) & _content(" ".join(lines[:i])) or CARRY & set(_words(lines[i].replace("’", "'"))))
