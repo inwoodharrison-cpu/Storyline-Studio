@@ -185,6 +185,14 @@ def setup(spec,w,h,threads,filmcraft="0",fps=24,graphics="0"):
     scene.render.resolution_x=w;scene.render.resolution_y=h;scene.render.resolution_percentage=100;scene.render.image_settings.file_format="PNG";scene.render.image_settings.color_mode="RGB"
     scene.render.fps=fps;scene.frame_start=1;scene.frame_end=spec["frames"];scene.world=bpy.data.worlds.new("Poly sky ambient");scene.world.use_nodes=True
     bg=scene.world.node_tree.nodes["Background"];bg.inputs["Color"].default_value=(.23,.29,.34,1);bg.inputs["Strength"].default_value=.52
+    hdri=ROOT/"assets"/"polyhaven"/("outdoor.hdr" if loc in ("street","parking") else "indoor.hdr")
+    if hdri.is_file():
+        # Poly Haven (CC0) light and reflections; the camera still sees the plain backdrop.
+        tree=scene.world.node_tree;env=tree.nodes.new("ShaderNodeTexEnvironment");env.image=bpy.data.images.load(str(hdri))
+        lit=tree.nodes.new("ShaderNodeBackground");lit.inputs["Strength"].default_value=.55;tree.links.new(env.outputs["Color"],lit.inputs["Color"])
+        path=tree.nodes.new("ShaderNodeLightPath");blend=tree.nodes.new("ShaderNodeMixShader")
+        tree.links.new(path.outputs["Is Camera Ray"],blend.inputs["Fac"]);tree.links.new(lit.outputs["Background"],blend.inputs[1]);tree.links.new(bg.outputs["Background"],blend.inputs[2])
+        tree.links.new(blend.outputs["Shader"],tree.nodes["World Output"].inputs["Surface"])
     scene.view_settings.view_transform="AgX" if eng!="WORKBENCH" else "Standard"
     if eng!="WORKBENCH":scene.view_settings.look="AgX - Medium High Contrast";scene.view_settings.exposure=-.17
     else:
@@ -208,6 +216,15 @@ def pose_frame(shot,i,*,record_keys=False):
     s=shot["spec"];n=s["frames"];plan=s["performance"];a=shot["actor"];props=shot["props"];cam=shot["camera"];scene=shot["scene"]
     if type(i) is not int or not 0<=i<n:raise ValueError("Invalid frame")
     t=i/max(1,n-1);arc=math.sin(math.pi*t);ease=t*t*(3-2*t);scene.frame_set(i+1);action=s["action"];stage=s["scene_type"]
+    if a:
+        # Reusable body moves: walk on at the start, breathe while talking, hop on a reaction.
+        if "base_location" not in a:a["base_location"]=tuple(a.location)
+        base=Vector(a["base_location"]);sec=i/max(1,scene.render.fps);move=Vector((0,0,.010*(1+math.sin(sec*2.6))))
+        if int(s.get("shot",0))==0 and t<.35:
+            left=1-t/.35;move.x-=1.15*left*left;move.z+=.07*abs(math.sin(sec*9))*min(1,left*3)
+        elif action=="react" and t<.3:move.z+=.16*math.sin(math.pi*t/.3)
+        a.location=base+move
+        if record_keys:a.keyframe_insert(data_path="location",frame=i+1)
     if a and a.get("production_character_id")!="merv":
         from library_actor import pose_actor
         pose_actor(a,t,action, jaw=plan["jaw"][i], gesture=plan["gesture"][i], nod=plan["head_nod"][i],record_keys=record_keys)
@@ -241,14 +258,14 @@ def pose_frame(shot,i,*,record_keys=False):
     else:target=Vector((0,0,1.02));distance=3.72;lens=44;cx=.4;cz=2.05
     if a and a.get("production_character_id")!="merv":
         # Frame human proportions independently of the shorter mascot.
-        if stage=="reaction":target=Vector((a.location.x,-.10,1.33));distance=3.0-.18*ease;lens=52;cx=a.location.x+.32;cz=1.53
+        if stage=="reaction":target=Vector((a["base_location"][0],-.10,1.33));distance=3.0-.18*ease;lens=52;cx=a["base_location"][0]+.32;cz=1.53
         elif stage=="resolution":target=Vector((.02,-.02,1.10));distance=4.20-.12*ease;lens=43;cx=.25;cz=1.85
         elif props:target=Vector((.02,-.02,1.02));distance=4.65;lens=44;cx=.10;cz=1.88
-        else:target=Vector((a.location.x,-.05,1.18));distance=3.6;lens=51;cx=a.location.x+.30;cz=1.78
+        else:target=Vector((a["base_location"][0],-.05,1.18));distance=3.6;lens=51;cx=a["base_location"][0]+.30;cz=1.78
     if a:
         # Alternate the framing from scene to scene so consecutive beats read as cuts.
-        kind=int(s.get("shot",0))%5;head=Vector((a.location.x,-.08,1.55 if a.get("production_character_id")!="merv" else 1.3))
-        if kind==1:target=head;distance=2.55-.22*ease;lens=58;cx=a.location.x+.12;cz=head.z+.12
+        kind=int(s.get("shot",0))%5;head=Vector((a["base_location"][0],-.08,1.55 if a.get("production_character_id")!="merv" else 1.3))
+        if kind==1:target=head;distance=2.55-.22*ease;lens=58;cx=a["base_location"][0]+.12;cz=head.z+.12
         elif kind==2:cx=target.x-1.75+.35*ease;distance*=.92;cz+=.12
         elif kind==3:cx=target.x+1.35-.30*ease;cz=.72;distance*=.9;lens=40
         elif kind==4:distance*=1.22-.16*ease;cz+=.75;lens=38

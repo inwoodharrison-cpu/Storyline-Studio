@@ -50,6 +50,9 @@ class Queue:
                 "voice_provider": provider, "style_profile": style_profile}
         (self.folder / f"job-{attempt_id}.json").write_text(json.dumps(spec))
 
+    def busy_episodes(self):
+        return {ident for ident, job in self.jobs.items() if job.get("status") == "running"}
+
     def pending(self):
         """Specs still claimed in the database; stale files are removed."""
         running = {int(k) for k, v in self.store.render_job_state().items() if v.get("status") == "running"}

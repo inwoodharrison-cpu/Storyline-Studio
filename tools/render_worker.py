@@ -84,6 +84,27 @@ def run_job(url, password, job):
     print("Uploaded. It is ready to review on the site.", flush=True)
 
 
+def run_edit(url, password):
+    from studio.ollama_edit import model, rewrite
+    try:
+        writer = 1 if model() else 0
+    except Exception:
+        writer = 0
+    edit = request(f"{url}/api/worker/edit?writer={writer}", password)["edit"]
+    if not edit:
+        return
+    print(f"Changing episode {edit['episode_id']}: {edit['request']}", flush=True)
+    try:
+        title, scenes = rewrite(edit["title"], edit["scenes"], edit["request"])
+        payload = {"title": title, "scenes": scenes}
+    except Exception as exc:
+        payload = {"error": f"Jarvis could not make that change (is Ollama running?): {exc}"[:300]}
+    try:
+        request(f"{url}/api/worker/edit/{edit['id']}", password, json.dumps(payload).encode(), "application/json")
+    except urllib.error.HTTPError as exc:
+        print(f"The change was rejected ({exc.code}).", flush=True)
+
+
 def main(once=False):
     url, password, extra = load_config()
     os.environ["PATH"] = os.pathsep.join([*extra, os.environ.get("PATH", "")])
@@ -96,6 +117,7 @@ def main(once=False):
     print(f"Connected worker for {url} (voices: {voices}). Leave this window open.", flush=True)
     while True:
         try:
+            run_edit(url, password)
             job = request(f"{url}/api/worker/job?providers={voices}", password)["job"]
             if job:
                 run_job(url, password, job)

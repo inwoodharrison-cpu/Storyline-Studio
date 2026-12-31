@@ -50,6 +50,14 @@ if (-not $rhubarb) {
 }
 
 Write-Host "5/5 Sign in"
+New-Item -ItemType Directory -Force "$root\assets\polyhaven" | Out-Null
+# Free CC0 lighting from polyhaven.com
+foreach ($hdri in @(@('indoor','studio_small_09'), @('outdoor','kloofendal_48d_partly_cloudy_puresky'))) {
+  $target = "$root\assets\polyhaven\$($hdri[0]).hdr"
+  if (-not (Test-Path $target)) { Invoke-WebRequest "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/$($hdri[1])_1k.hdr" -OutFile $target }
+}
+if (-not (Get-Command ollama -ErrorAction SilentlyContinue)) { Write-Host "Ollama was not found. Videos still render; Jarvis free-form changes need Ollama from ollama.com" }
+elseif (-not ((ollama list) -match '\d+(\.\d+)?\s*[GM]B')) { Write-Host "Ollama has no local model. Run:  ollama pull llama3.1:8b" }
 $secure = Read-Host "Paste your site password (Railway, Variables, STUDIO_PASSWORD)" -AsSecureString
 $password = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure))
 $config = @{ url = 'https://storyline-studio-production.up.railway.app'; password = $password; path = @((Split-Path $blender), (Split-Path $ffmpeg)) }

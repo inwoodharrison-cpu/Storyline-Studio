@@ -4,12 +4,13 @@ from functools import lru_cache
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+import time
 from fastapi import FastAPI, HTTPException, Request, UploadFile, File, Form
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from studio.engine import Store, WorkflowError
 from studio.reference import analyze_local, ffprobe
-from studio import autopilot,publishing,social_queue,local_config,character_library,remote_render,production,missions,factory
+from studio import autopilot,publishing,social_queue,local_config,character_library,remote_render,production,missions,factory,jarvis
 local_config.apply()
 from studio.voice import configured as voice_configured, estimate as voice_estimate
 from studio.kokoro_voice import status as kokoro_status
@@ -87,7 +88,7 @@ def home():return HTMLResponse((WEB/"index.html").read_text(),headers={"Content-
 
 # The optional built React floor is served only inside the same local, authenticated app.
 # It never grants new permissions or publishes automatically. Vite base: /floor-assets/.
-FLOOR_CSP="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; media-src 'self' blob:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+FLOOR_CSP="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; media-src 'self' blob: data:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 FLOOR_ASSET_TYPES={".js":"text/javascript",".css":"text/css",".svg":"image/svg+xml",".png":"image/png",".jpg":"image/jpeg",".jpeg":"image/jpeg",".webp":"image/webp",".woff2":"font/woff2",".ico":"image/x-icon",".glb":"model/gltf-binary",".gltf":"model/gltf+json",".bin":"application/octet-stream"}
 
 @app.get("/floor")
@@ -248,6 +249,55 @@ def _local_renderer_tools():
     from studio.render import _has_flite
     ffmpeg=shutil.which("ffmpeg")
     return bool(ffmpeg and shutil.which("ffprobe") and shutil.which("blender")), bool(ffmpeg and _has_flite(ffmpeg))
+
+edit_queue=jarvis.Edits(DATA)
+
+def _awaiting_writer(episode):
+    # While the PC writer is connected, let it improve a draft before it is filmed.
+    return edit_queue.writer_ready() and not edit_queue.polished(episode["id"]) and not str(episode.get("idempotency_key","")).startswith("auto-edit-")
+
+def _worker_online():
+    if not remote_queue:return True
+    seen=remote_queue.last_seen_seconds()
+    return seen is not None and seen<120
+
+@app.post("/api/jarvis/command")
+def jarvis_command(payload:dict):
+    with lock:return jarvis.handle(STORE,edit_queue,payload.get("text"),payload.get("episode_id"),_worker_online())
+
+@app.post("/api/jarvis/tts")
+async def jarvis_tts(payload:dict):
+    try:audio=await jarvis.speech(payload.get("text") or "")
+    except Exception:raise HTTPException(503,"Voice is unavailable")
+    return Response(audio,media_type="audio/mpeg")
+
+@app.get("/api/worker/edit")
+def worker_edit(writer:int=0):
+    if writer:edit_queue.writer_seen_at=time.time()
+    spec=edit_queue.next()
+    if not spec and writer:
+        busy=remote_queue.busy_episodes() if remote_queue else set()
+        ident=edit_queue.candidate(STORE.state()["episodes"],busy)
+        if ident:
+            e=STORE.get_episode(ident)
+            return {"edit":{"id":f"polish-{ident}","episode_id":ident,"request":jarvis.POLISH,"title":e["title"],"scenes":e["storyboard"]["scenes"]}}
+    if not spec:return {"edit":None}
+    e=STORE.get_episode(spec["episode_id"])
+    return {"edit":{**spec,"title":e["title"],"scenes":e["storyboard"]["scenes"]}}
+
+@app.post("/api/worker/edit/{ident}")
+def worker_edit_result(ident:str,payload:dict):
+    with lock:
+        if ident.startswith("polish-"):
+            number=int(ident[7:]) if ident[7:].isdigit() else 0
+            e=STORE.get_episode(number)
+            jarvis.apply_polish(STORE,edit_queue,number,payload.get("scenes") or e["storyboard"]["scenes"])
+            return {"status":"complete"}
+        spec=edit_queue.take(ident)
+        if payload.get("error"):
+            STORE.log("writer","change_requested","blocked",str(payload["error"])[:300],spec["episode_id"])
+            return {"status":"failed"}
+        return {"status":"complete","episode_id":jarvis.apply_edit(STORE,spec["episode_id"],payload.get("title"),payload.get("scenes"),spec["request"])}
 
 @app.get("/api/factory")
 def factory_floor():
@@ -539,7 +589,7 @@ async def scheduler():
     while True:
         try:
             await asyncio.to_thread(STORE.run_due)
-            if production.enabled():await asyncio.to_thread(production.tick,STORE,narration_providers(),render)
+            if production.enabled():await asyncio.to_thread(production.tick,STORE,narration_providers(),render,_awaiting_writer)
             else:await asyncio.to_thread(run_daily)
             n+=1
             await asyncio.to_thread(social_queue.run,STORE,poll=n%30==1)

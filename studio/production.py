@@ -49,21 +49,23 @@ def draft(store):
     return f"Episode {episode['id']} is drafted."
 
 
-def next_render(store):
+def next_render(store, holds=None):
     """Oldest drafted episode without a video that has not failed twice."""
     with store.connect() as c:
         failed = dict(c.execute("SELECT episode_id,COUNT(*) FROM render_job_attempts WHERE status='failed' GROUP BY episode_id"))
         if c.execute("SELECT 1 FROM render_job_attempts WHERE status='running' LIMIT 1").fetchone():
             return None
     ready = [e["id"] for e in store.state()["episodes"]
-             if e.get("render_handoff") and not e.get("render") and not e.get("approval") and failed.get(e["id"], 0) < MAX_ATTEMPTS]
-    return min(ready) if ready else None
+             if e.get("render_handoff") and not e.get("render") and not e.get("approval") and failed.get(e["id"], 0) < MAX_ATTEMPTS
+             and not (holds and holds(e))]
+    edited = {e["id"] for e in store.state()["episodes"] if str(e.get("idempotency_key", "")).startswith("auto-edit-")}
+    return min(ready, key=lambda i: (i not in edited, i)) if ready else None
 
 
-def tick(store, providers, start_render):
+def tick(store, providers, start_render, holds=None):
     note = draft(store)
     voice = next((p for p in ("kokoro", "pocket") if p in providers), None)
-    episode_id = next_render(store)
+    episode_id = next_render(store, holds)
     if voice and episode_id:
         try:
             start_render(episode_id, {"preview": False, "voice_provider": voice, "style_profile": "low_poly"})

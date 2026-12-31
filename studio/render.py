@@ -337,6 +337,10 @@ def render_episode(storyboard,out_dir,preview=True,*,resolution=None,sample_fps=
                     from studio.lipsync import jaw_track
                     r["performance"].update(jaw=jaw_track(cues,r["performance"]["frames"],fps),mouth_animation_mode="rhubarb_phoneme_jaw",phoneme_lip_sync=True)
         caption_count=_captions(work/"captions.ass",scenes,w,h)
+        music=os.getenv("STORYLINE_MUSIC","1")=="1"
+        if music:
+            from studio.sound import mix
+            _wav_write(work/"mixed.wav",mix(full,[r["start_seconds"] for r in scenes],RATE))
         # Preserve the actual committed frames if a render is interrupted.
         # Quantities, scene direction, renderer source and quality options all
         # participate in the cache identity, preventing mismatched footage.
@@ -344,7 +348,7 @@ def render_episode(storyboard,out_dir,preview=True,*,resolution=None,sample_fps=
         visual_recipe={"width":w,"height":h,"sample_fps":fps,"scenes":[{k:r[k] for k in ("scene_type","props","location","action","character","frames","shot")} for r in scenes],
                        "source_sha256":hashlib.sha256(script.read_bytes()+script.with_name("filmcraft.py").read_bytes()+script.with_name("render_techniques.py").read_bytes()).hexdigest(),
                        "filmcraft":os.getenv("STORYLINE_FILMCRAFT","0" if preview else "1"),
-                       "engine":os.getenv("STORYLINE_RENDER_ENGINE","EEVEE"),"samples":os.getenv("STORYLINE_RENDER_SAMPLES","default")}
+                       "engine":os.getenv("STORYLINE_RENDER_ENGINE","EEVEE"),"hdri":sorted(p.name for p in (Path(__file__).resolve().parents[1]/"assets"/"polyhaven").glob("*.hdr")),"samples":os.getenv("STORYLINE_RENDER_SAMPLES","default")}
         if any(r["character"]=="dex" for r in scenes):
             native=Path(__file__).resolve().parents[1]/"assets"/"new-cast"/"Dex_character.blend"
             if not native.is_file():
@@ -381,7 +385,7 @@ def render_episode(storyboard,out_dir,preview=True,*,resolution=None,sample_fps=
         video=work/"episode.mp4"
         filters=f"fps={OUT_FPS},subtitles=captions.ass"
         _run([ffmpeg,"-hide_banner","-loglevel","error","-nostdin","-y","-threads","2","-framerate",fps,
-              "-i",str(frames/"frame_%06d.png"),"-i","episode.wav","-vf",filters,"-c:v","libx264","-preset","veryfast",
+              "-i",str(frames/"frame_%06d.png"),"-i","mixed.wav" if music else "episode.wav","-vf",filters,"-c:v","libx264","-preset","veryfast",
               "-crf","21" if preview else "18","-pix_fmt","yuv420p","-c:a","aac","-b:a","96k","-movflags","+faststart",
               "-t",f"{duration:.6f}",str(video)],cwd=work,timeout=600)
         info=_probe(ffprobe,video)
@@ -419,7 +423,7 @@ def render_episode(storyboard,out_dir,preview=True,*,resolution=None,sample_fps=
         meta={"graphics_receipts":graphics_receipts,"version":"storyline-local-render-v4","title":data["title"],"preview_mode":bool(preview),"render_backend":backend[0][0],"render_samples":int(backend[0][1]),
              "sample_fps":fps,"output_fps":OUT_FPS,"rendered_3d_frames":actual,
              "original_character":"Scene-specific cast; Dex is an adapted licensed native Blender Studio Snow rig, legacy cast uses original procedural designs", "character_ids":sorted(set(r["character"] for r in scenes)),
-             "narration":mode,"music":False,"caption_timing":caption_timing,
+             "narration":mode,"music":"original, generated in code" if music else False,"caption_timing":caption_timing,
              "caption_events":caption_count,"native_rig_attribution":"Snow Rig (CC) Blender Foundation | studio.blender.org" if any(r["character"]=="dex" for r in scenes) else None,"scene_visual_scope":"Typed procedural templates; not literal arbitrary text-to-video generation.",
              "scenes":scenes,**info}
         if style_profile=="low_poly":
