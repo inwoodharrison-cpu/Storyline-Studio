@@ -270,7 +270,7 @@ def apply_profile(scene,name="interior", *, hdri=None,keyframed=False, bloom=Tru
     scene.view_settings.view_transform="AgX"
     scene.view_settings.look=config["look"]
     report["applied"].append("AgX color transform (not ACES)")
-    if engine=="BLENDER_EEVEE_NEXT" and hasattr(scene.eevee,"use_raytracing"):
+    if engine in ("BLENDER_EEVEE","BLENDER_EEVEE_NEXT") and hasattr(scene.eevee,"use_raytracing"):
         scene.eevee.use_raytracing=True
         if hasattr(scene.eevee,"use_shadows"):scene.eevee.use_shadows=True
         if hasattr(scene.eevee,"shadow_ray_count"):scene.eevee.shadow_ray_count=4

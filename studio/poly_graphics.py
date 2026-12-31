@@ -7,7 +7,7 @@ def row(status,detail):return {"status":status,"detail":detail}
 def apply(shot,api):
     s=shot["scene"];c=shot["collection"];spec=shot["spec"];engine=s.render.engine
     r={"version":VERSION,"location":spec["location"],"effects":{k:row("Not applicable","No applicable authored surface.") for k in EFFECTS}};e=r["effects"]
-    physical=engine in ("BLENDER_EEVEE_NEXT","CYCLES");outdoor=spec["location"] in ("street","parking")
+    physical=engine in ("BLENDER_EEVEE","BLENDER_EEVEE_NEXT","CYCLES");outdoor=spec["location"] in ("street","parking")
     def mark(k,d,st="Applied"):e[k]=row(st,d)
     if physical:
         mats=[m for m in bpy.data.materials if m.name.startswith("PolySet.") and m.name.split(".")[1] in ("asphalt","concrete","tile","wood","steel","cream","olive")]

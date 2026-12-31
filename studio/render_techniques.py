@@ -42,7 +42,7 @@ def inspect_blender_scene(scene, spec: dict) -> list[dict]:
     materials = [m for m in materials if m.use_nodes and m.node_tree]
     nodes = [n for m in materials for n in m.node_tree.nodes]
     def tagged(tag): return [ob.name for ob in objects if ob.get("storyline_technique") == tag]
-    physical = scene.render.engine in ("CYCLES", "BLENDER_EEVEE_NEXT")
+    physical = scene.render.engine in ("CYCLES", "BLENDER_EEVEE", "BLENDER_EEVEE_NEXT")
     proof = {
         "displacement_mapping": [ob.name for ob in objects for mod in ob.modifiers
             if mod.type == "DISPLACE" and mod.show_render and abs(mod.strength) > 0],
@@ -52,7 +52,7 @@ def inspect_blender_scene(scene, spec: dict) -> list[dict]:
         "procedural_textures": [n.name for n in nodes if n.type in {"TEX_NOISE","TEX_VORONOI","TEX_MUSGRAVE","TEX_WAVE"} and any(o.is_linked for o in n.outputs)],
         "soft_shadows": [ob.name for ob in objects if ob.type=="LIGHT" and ob.data.type=="AREA" and ob.data.energy>0 and ob.data.size>.2] if physical else [],
         "ambient_occlusion": [n.name for n in nodes if n.type=="AMBIENT_OCCLUSION" and any(o.is_linked for o in n.outputs)] if physical else [],
-        "planar_reflections": [ob.name for ob in objects if ob.type=="LIGHT_PROBE" and ob.data.type=="PLANE"] if scene.render.engine=="BLENDER_EEVEE_NEXT" else [],
+        "planar_reflections": [ob.name for ob in objects if ob.type=="LIGHT_PROBE" and ob.data.type=="PLANE"] if scene.render.engine in ("BLENDER_EEVEE","BLENDER_EEVEE_NEXT") else [],
         "flow_maps": tagged("flow_maps"),
         "particle_systems": [ob.name for ob in objects if len(ob.particle_systems)] + tagged("particle_systems"),
         "volumetric_lighting": [n.name for n in nodes if n.type in {"VOLUME_SCATTER","PRINCIPLED_VOLUME"} and any(o.is_linked for o in n.outputs)] if physical else [],
