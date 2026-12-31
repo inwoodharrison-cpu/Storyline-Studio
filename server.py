@@ -41,7 +41,8 @@ scheduler_task=None
 # Live publishing requires explicit opt-in, approved artifacts and authenticated accounts.
 @app.middleware("http")
 async def security(request:Request,call_next):
-    if SECRET:
+    # Host health checks carry no credentials; /health exposes only version and posting state.
+    if SECRET and not (request.url.path=="/health" and request.method in ("GET","HEAD")):
         import base64
         auth=request.headers.get("authorization","")
         valid=False
