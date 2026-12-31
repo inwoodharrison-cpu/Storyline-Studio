@@ -200,8 +200,9 @@ def check(store, note_id, verdict):
         c.execute("UPDATE edit_notes SET status='not_yet' WHERE id=?", (note_id,))
         cuts = timings(store.get_episode(r["fixed_in"]))
         at = cuts[r["scene"]]["start"] if r["scene"] < len(cuts) else 0
-        c.execute("INSERT INTO edit_notes(root,episode_id,at,scene,text,change,status,created_at) VALUES(?,?,?,?,?,?,'open',?)",
-                  (r["root"], r["fixed_in"], at, r["scene"], r["text"], r["change"], utc_now()))
+        until = None if r["until"] is None else round(at + r["until"] - r["at"], 3)  # a range stays a range
+        c.execute("INSERT INTO edit_notes(root,episode_id,at,scene,text,change,status,created_at,until) VALUES(?,?,?,?,?,?,'open',?,?)",
+                  (r["root"], r["fixed_in"], at, r["scene"], r["text"], r["change"], utc_now(), until))
     return {"status": "reopened"}
 
 
@@ -384,7 +385,7 @@ def compare(before, after):
         if a["narration"] != b["narration"]:
             out.append({"scene": i, "what": "New words"})
         for k in ("staging", "view", "who"):
-            if a.get(k) != b.get(k) and b.get(k):
+            if (a.get(k) or ("front" if k == "view" else None)) != b.get(k) and b.get(k):
                 out.append({"scene": i, "what": names[k][b[k]]})
         if a.get("location") != b.get("location"):
             out.append({"scene": i, "what": f"Moved to the {b['location']}"})

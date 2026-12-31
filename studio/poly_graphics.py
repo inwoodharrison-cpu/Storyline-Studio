@@ -114,11 +114,12 @@ def complete(shot,api,r):
     def mark(k,d):e[k]=row("Applied",d)
     _scanned()
     if not outdoor:
-        x,y=-1.62,1.05
-        api.cylinder("plant pot",c,None,(x,y,.2),.22,.4,"orange",10,radius_top=.28)
+        x,y=(4.6,1.0) if shot.get("world") else (-1.62,1.05)  # in a finished room it stands by the side wall, never behind the host
+        left=-4.4 if shot.get("world") else .55
+        api.cylinder("plant pot",c,None,(x,y,.2),.22,.4,"orange",32,radius_top=.28)
         _branch(api,c,Vector((x,y,.38)),Vector((0,0,.52)),.05,3,21)
         mark("fractal_trees","Recursive branching plant");mark("alpha_masking","Leaf cards with a radial cutout")
-        v=[(.55+1.3*i/26,-.25+.9*j/18,.012) for j in range(19) for i in range(27)]
+        v=[(left+1.3*i/26,-.25+.9*j/18,.012) for j in range(19) for i in range(27)]
         f=[(j*27+i,j*27+i+1,j*27+i+28,j*27+i+27) for j in range(18) for i in range(26)]
         rug=api.mesh("displaced mat",c,None,v,f,"navy");t=bpy.data.textures.new("Woven relief",type="CLOUDS");t.noise_scale=.07
         mod=rug.modifiers.new("Woven displacement","DISPLACE");mod.texture=t;mod.strength=.03;mod.mid_level=.3;mod.direction="Z";mod.texture_coords="GLOBAL"
@@ -159,6 +160,8 @@ def _branch(api,c,a,v,r,depth,seed):
             d=(v.normalized()+Vector((j*rng.uniform(.35,.65),rng.uniform(-.28,.28),.16))).normalized()*v.length*.64
             _branch(api,c,b,d,r*.66,depth-1,seed*3+i+1)
     else:
-        api.ico("graphics leaf cluster",c,None,b,(.34,.27,.31),"leaf")
+        puff=api.ico("graphics leaf cluster",c,None,b,(.34,.27,.31),"leaf")
+        for face in puff.data.polygons:face.use_smooth=True
+        soft=puff.modifiers.new("Round","SUBSURF");soft.levels=soft.render_levels=2
         for ang in (0.,math.pi/2):
             o=api.mesh("graphics masked leaf",c,None,[(-.31,0,-.28),(.31,0,-.28),(.31,0,.28),(-.31,0,.28)],[(0,1,2,3)],"leaf",b);o.rotation_euler.z=ang;o.data.materials.clear();o.data.materials.append(_leaf())

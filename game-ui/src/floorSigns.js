@@ -40,8 +40,8 @@ export function createSigns(scene,{stations,gap}){
   const bc=canvas(1280,560),cc=canvas(900,640),bt=face(bc),ct=face(cc),frame=new THREE.MeshStandardMaterial({color:'#11162b',metalness:.6,roughness:.4}),picks=[];
   const hang=(texture,w,h,x,y,z,type)=>{const g=new THREE.Group();const back=new THREE.Mesh(new THREE.BoxGeometry(w+.16,h+.16,.1),frame),front=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:texture,toneMapped:false}));front.position.z=.06;front.userData={type};g.add(back,front);
     for(const dx of[-w*.4,w*.4]){const rod=new THREE.Mesh(new THREE.CylinderGeometry(.02,.02,2,8),frame);rod.position.set(dx,h/2+1,0);g.add(rod)}g.position.set(x,y,z);g.rotation.x=.08;scene.add(g);picks.push(front)};
-  for(const i of[0,2,4,6])hang(bt,3.9,1.71,i*gap+(i?.0:.2),4.25,-4.4,'wall');
-  hang(ct,2.5,1.78,6*gap+2.75,3.6,-3.9,'calendar');
+  for(const i of[0,2,4,6])hang(bt,3.9,1.71,i*gap+(i?.0:.2),3.75,-4.2,'wall');
+  hang(ct,2.5,1.78,6*gap+2.75,3.35,-3.7,'calendar');
   const diamond=new THREE.OctahedronGeometry(.13),green=new THREE.MeshBasicMaterial({color:'#7cf29a',toneMapped:false}),robotSigns=stations.map(()=>null),stacks=stations.map(()=>null);
   let last='',minute=-1;
   return{picks,

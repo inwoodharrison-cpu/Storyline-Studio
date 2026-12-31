@@ -685,6 +685,13 @@ def filmstrip(episode_id:int):
     r=STORE.get_episode(episode_id).get("render") or {};length=float((r.get("metadata") or {}).get("duration_seconds") or 30)
     return FileResponse(_made_from(episode_id,"strip.jpg","-vf",f"fps={20/length:.5f},scale=72:-2,tile=20x1","-frames:v","1","-q:v","5"),media_type="image/jpeg",headers={"Cache-Control":"private, max-age=86400"})
 
+@app.get("/api/episodes/{episode_id}/still.jpg")
+def still(episode_id:int,at:float=0):
+    """One frame at a moment, for the before and after pictures."""
+    r=STORE.get_episode(episode_id).get("render") or {};length=float((r.get("metadata") or {}).get("duration_seconds") or 30)
+    tenth=int(max(0,min(length-.2,at if at==at else 0))*2)*5
+    return FileResponse(_made_from(episode_id,f"still-{tenth}.jpg","-ss",f"{tenth/10:.1f}","-frames:v","1","-vf","scale=300:-2","-q:v","4"),media_type="image/jpeg",headers={"Cache-Control":"private, max-age=86400"})
+
 @app.get("/api/episodes/{episode_id}/wave.png")
 def waveform(episode_id:int):
     """The sound of the whole video, drawn as a strip."""

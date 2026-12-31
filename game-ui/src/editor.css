@@ -63,7 +63,7 @@
 .ed-stats b{display:block;font:600 22px 'Chakra Petch',sans-serif;color:#fff}
 .ed-stills{display:flex;gap:8px}
 .ed-stills figure,.ed-compare figure{margin:0;flex:1;min-width:0}
-.ed-stills video{width:100%;height:120px;object-fit:cover;border-radius:8px;background:#000}
+.ed-stills img{width:100%;height:120px;object-fit:cover;border-radius:8px;background:#000}
 .editor figcaption{font-size:13px;color:var(--dim);text-align:center}
 .ed-compare{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;padding:0 8px}
 .ed-compare figure{flex:0 1 calc(50% - 4px)}

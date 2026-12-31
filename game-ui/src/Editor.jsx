@@ -39,7 +39,7 @@ function Compare({note,d,onClose}){
     <div className="ed-row"><button onClick={()=>setPlaying(p=>!p)}>{playing?'Pause':'Play'}</button><button onClick={()=>setSound(s=>!s)}>{sound?'Mute':'Sound'}</button><button onClick={onClose}>Back to the video</button></div></div>;
 }
 
-const Still=({id,at,label})=><figure><video src={'/api/episodes/'+id+'/clip.mp4#t='+(at+.4).toFixed(2)} muted playsInline preload="metadata" aria-hidden="true"/><figcaption>{label}</figcaption></figure>;
+const Still=({id,at,label})=><figure><img src={'/api/episodes/'+id+'/still.jpg?at='+(at+.6).toFixed(1)} alt={label+' at '+clock(at)}/><figcaption>{label}</figcaption></figure>;
 
 export default function Editor({id:first,floor,onClose,onDecide,onChanged}){
   const [id,setId]=useState(first),[d,setD]=useState(null),[t,setT]=useState(0),[playing,setPlaying]=useState(false),[speed,setSpeed]=useState(0),[loud,setLoud]=useState(true),[note,setNote]=useState(''),[busy,setBusy]=useState(false);
@@ -50,7 +50,7 @@ export default function Editor({id:first,floor,onClose,onDecide,onChanged}){
   const e=floor?.episodes.find(x=>x.id===id),pulse=(floor?.episodes||[]).filter(x=>d?.versions.some(v=>v.id===x.id)||x.id===id).map(x=>[x.id,x.video,x.approval,x.notes_open,x.notes_working,x.notes_check].join()).join('|')+(floor?.episodes[0]?.id||'');
   useEffect(()=>{load()},[load,pulse]);
   useEffect(()=>{if(d&&d.id===id&&d.notes.some(n=>n.status==='check'&&n.fixed_in===id))setTab('since')},[d?.id]);
-  useEffect(()=>{setT(0);setPlaying(false);setWatch(null);setRange(null);setMarks([]);setShown([]);setLine(null)},[id]);
+  useEffect(()=>{setT(0);setPlaying(false);setWatch(null);setRange(null);setMarks([]);setShown([]);setLine(null);setNote(x=>/^Sent/.test(x)?'':x)},[id]);
   useEffect(()=>{let raf;const go=()=>{raf=requestAnimationFrame(go);const v=video.current;if(v&&!v.paused)setT(v.currentTime)};go();return()=>cancelAnimationFrame(raf)},[]);
   useEffect(()=>{if(video.current)video.current.playbackRate=SPEEDS[speed]},[speed,id,watch]);
   useEffect(()=>{const c=()=>paint(canvas.current,[...shown,...marks]);c();addEventListener('resize',c);return()=>removeEventListener('resize',c)},[shown,marks,d,watch]);
@@ -64,13 +64,13 @@ export default function Editor({id:first,floor,onClose,onDecide,onChanged}){
   const pins=[...notes.map(n=>({...n,show:n.at})),...d.notes.filter(n=>n.fixed_in===id&&n.episode_id!==id&&n.to).map(n=>({...n,show:n.to.start}))].sort((a,b)=>a.show-b.show);
   const label=(k,v)=>d.choices[k]?.[v]||v,picked=c=>Object.entries(c).map(([k,v])=>k==='line'?'New words: “'+v+'”':label(k,v));
   const list=notes.filter(n=>filter==='all'||(filter==='open'?['open','working'].includes(n.status):!['open','working'].includes(n.status)));
-  const act=async(f,after)=>{setBusy(true);setNote('');try{const j=await f();await load();after?.(j)}catch(x){setNote(x.message)}finally{setBusy(false)}};
+  const act=async(f,after)=>{setBusy(true);setNote('');try{const j=await f();after?.(j);await load()}catch(x){setNote(x.message)}finally{setBusy(false)}};
   const save=()=>act(()=>send('/api/episodes/'+id+'/notes',{at:range?Math.min(...range):t,until:range?Math.max(...range):undefined,text,marks,change:{...change,...(line!=null?{line}:{})}}),()=>{setText('');setChange({});setLine(null);setRange(null);setMarks([]);setDrawing(false);setFilter('open');setNote('Note saved.')});
   const sendBack=()=>act(()=>send('/api/episodes/'+id+'/send-back'),j=>{onChanged();if(j.episode_id){setNote('');setId(j.episode_id)}else setNote('Sent. The agents are on it.')});
   const verdict=(n,v)=>act(()=>send('/api/notes/'+n.id+'/check',{verdict:v}),()=>{onChanged();const next=checks.find(c=>c.id!==n.id);if(watch)setWatch(next||null);if(v==='not_yet'&&!next){setTab('notes');setFilter('open')}});
   const down=ev=>{if(!drawing)return;const r=canvas.current.getBoundingClientRect();stroke.current=[[(ev.clientX-r.left)/r.width,(ev.clientY-r.top)/r.height]];canvas.current.setPointerCapture(ev.pointerId)};
   const move=ev=>{if(!stroke.current)return;const r=canvas.current.getBoundingClientRect();stroke.current.push([(ev.clientX-r.left)/r.width,(ev.clientY-r.top)/r.height]);paint(canvas.current,[...marks,stroke.current])};
-  const up=()=>{if(stroke.current?.length>1)setMarks(m=>[...m,stroke.current]);stroke.current=null};
+  const up=()=>{const done=stroke.current;stroke.current=null;if(done?.length>1)setMarks(m=>[...m,done])};
   const keys=ev=>{if(/INPUT|TEXTAREA|SELECT|BUTTON/.test(ev.target.tagName)&&ev.key!=='Escape')return;if(ev.key===' '){ev.preventDefault();toggle()}else if(ev.key==='ArrowLeft')step(-1);else if(ev.key==='ArrowRight')step(1);else if(ev.key==='Escape')onClose()};
   const job=e?.render_job,running=job?.status==='running',mins=s=>s==null?'':s<90?', about a minute left':', about '+Math.round(s/60)+' min left';
   const newer=newest.id!==id?newest:null,newerE=newer&&floor?.episodes.find(x=>x.id===newer.id),newerJob=newerE?.render_job;
@@ -93,7 +93,7 @@ export default function Editor({id:first,floor,onClose,onDecide,onChanged}){
       <div className="ed-tabs" role="tablist">{[['notes','Notes'+(open.length?' '+open.length:'')],...(d.since?[['since','Since v'+d.since.n+(checks.length?' '+checks.length:'')]]:[]),['versions','Versions '+d.versions.length]].map(([k,l])=><button key={k} role="tab" aria-selected={tab===k} onClick={()=>setTab(k)}>{l}</button>)}</div>
       {note&&<p role="status" className="ed-note">{note}</p>}
       {tab==='notes'&&<>
-        {live&&d.video&&!watch&&<div className="ed-new">
+        {live&&d.video&&!watch&&<div className="ed-new" inert={busy?'':undefined}>
           <label htmlFor="ed-text">{range?'Note from '+clock(Math.min(...range))+' to '+clock(Math.max(...range)):'Note at '+clock(t)+', line '+(at+1)}</label>
           <p className="ed-line">“{d.scenes[at].line}”</p>
           <textarea id="ed-text" rows="2" value={text} onFocus={()=>video.current?.pause()} onChange={x=>setText(x.target.value)} placeholder="Say what to change, in your own words"/>
