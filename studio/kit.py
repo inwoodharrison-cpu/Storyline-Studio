@@ -133,10 +133,17 @@ def clean_dressing(row):
     return out
 
 
+ASKS = ("Send this to someone it has happened to.", "Has this ever happened to you?", "What would you have done?",
+        "Tag the person who would do this.", "Be honest, how far would you have gone?")
+
+
 def caption(episode):
-    words = re.findall(r"[a-z]{5,}", episode["title"].lower())
-    tags = ["#comedy", "#animation", "#3danimation"] + ["#" + w for w in dict.fromkeys(words)][:2]
-    hook = re.split(r"(?<=[.?!])\s", (episode.get("script") or {}).get("narration") or episode["premise"])[0]
+    """The opening line, a question people want to answer, and tags about this video."""
+    from studio.things import mentioned
+    story = (episode.get("script") or {}).get("narration") or episode["premise"]
+    hook = re.split(r"(?<=[.?!])\s", story)[0]
+    about = list(dict.fromkeys(mentioned(story)))[:2]
+    tags = ["#whattodoif", "#comedy", "#animation", "#britishhumour"] + ["#" + w.replace("_", "") for w in about]
     credits = []
     try:
         from studio.social_queue import required_credits
@@ -144,8 +151,21 @@ def caption(episode):
     except (KeyError, TypeError):
         pass
     from studio.igtools import clean
-    body = [clean(episode["title"]), clean(hook[:200]), "Send this to someone it has happened to."]
+    body = [clean(hook[:200]), ASKS[episode["id"] % len(ASKS)]]
     return "\n".join([*body, ".", " ".join(tags), *credits])[:1800]
+
+
+def best_lines(store, limit=3):
+    """Opening lines of your own most watched posts, from the views you record."""
+    init(store)
+    with store.connect() as c:
+        rows = c.execute("SELECT episode_id,SUM(views) AS seen FROM posted WHERE views>0 GROUP BY episode_id ORDER BY seen DESC LIMIT ?", (limit,)).fetchall()
+    out = []
+    for row in rows:
+        scenes = (store.get_episode(row["episode_id"]).get("storyboard") or {}).get("scenes") or []
+        if scenes:
+            out.append(f"{scenes[0]['narration']} ({row['seen']} views)")
+    return out
 
 
 def post_view(store, episode_id):

@@ -231,4 +231,9 @@ def main(once=False):
 
 
 if __name__ == "__main__":
-    main("--once" in sys.argv)
+    try:
+        main("--once" in sys.argv)
+    except SystemExit as stop:
+        # Something you need to fix, so do not keep restarting.
+        print(stop, flush=True)
+        raise SystemExit(2 if stop.code else 0) from None

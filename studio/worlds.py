@@ -132,7 +132,7 @@ class Set:
 def _kitchen(s, rng):
     wall, tile, sage, oak = _mat("f7cf86", .8), _mat("fbf6ea", .2), _mat("4f8f7a", .42), _mat("b97f4b", .45, .22, 9)
     brass, white = _mat("e8b44a", .25), _mat("fdfaf2", .35)
-    s.box((0, 3.05, 2.2), (14, .2, 4.4), wall, 0)
+    s.box((0, 3.05, 3.6), (14, .2, 7.2), wall, 0)
     for i in range(-24, 25):  # offset splash-back tiles
         for j in range(5):
             s.box((i * .26 + (j % 2) * .13, 2.93, 1.03 + j * .135), (.248, .045, .122), tile, .012)
@@ -176,7 +176,7 @@ def _kitchen(s, rng):
 
 def _shop(s, rng):
     navy, coral, cream, steel = _mat("243563", .5), _mat("ee5a47", .4), _mat("fbf1da", .5), _mat("b9c6d2", .3)
-    s.box((0, 3.3, 2.2), (14, .2, 4.4), _mat("f6c453", .8), 0)
+    s.box((0, 3.3, 3.6), (14, .2, 7.2), _mat("f6c453", .8), 0)
     goods = ("e2433a", "f6b21f", "2f8fd1", "35a866", "8a4fc4", "f27b2a", "f4f0e2", "e85a9b")
     for unit in range(-3, 4):
         x = unit * 1.22
@@ -326,7 +326,7 @@ def _sky(scene, low, high):
 
 def _bedroom(s, rng):
     wall, wood, sheet, duvet = _mat("34406f", .85), _mat("7a4e32", .45, .22, 9), _mat("f4f1ea", .8), _mat("3f7fd6", .8, .08, 6)
-    s.box((0, 3.1, 2.2), (14, .2, 4.4), wall, 0)
+    s.box((0, 3.1, 3.6), (14, .2, 7.2), wall, 0)
     s.box((-.2, 2.95, 1.0), (3.1, .18, 1.5), wood, .08)
     for x in range(-6, 7):
         s.tube((-.2 + x * .22, 2.84, 1.25), .035, .8, _mat("8f5f3f", .45))
@@ -379,7 +379,7 @@ def _field(s, rng):
 
 def _laundry(s, rng):
     wall, white, chrome = _mat("7fd1c7", .75), _mat("f6f7f8", .3), _mat("c6d0d8", .18)
-    s.box((0, 3.3, 2.2), (14, .2, 4.4), wall, 0)
+    s.box((0, 3.3, 3.6), (14, .2, 7.2), wall, 0)
     for unit in range(-3, 4):
         x = unit * .92
         s.box((x, 2.7, .55), (.88, .8, 1.1), white, .06)

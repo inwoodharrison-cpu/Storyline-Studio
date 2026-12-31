@@ -378,16 +378,18 @@ def render_episode(storyboard,out_dir,preview=True,*,resolution=None,sample_fps=
         music=os.getenv("STORYLINE_MUSIC","1")=="1"
         if music:
             from studio.sound import mix
-            _wav_write(work/"mixed.wav",mix(full,[r["start_seconds"] for r in scenes],RATE))
+            from studio.things import cues
+            seed=int(hashlib.sha256(" ".join(r["narration"] for r in scenes).encode()).hexdigest()[:8],16)
+            _wav_write(work/"mixed.wav",mix(full,[r["start_seconds"] for r in scenes],RATE,seed,cues(scenes)))
         # Preserve the actual committed frames if a render is interrupted.
         # Quantities, scene direction, renderer source and quality options all
         # participate in the cache identity, preventing mismatched footage.
         from studio.things import effects
-        for index,r in enumerate(scenes):r["shot"]=index;r["fx"]=effects(r["narration"])
+        for index,r in enumerate(scenes):r["shot"]=index;r["last"]=index==len(scenes)-1;r["fx"]=effects(r["narration"])
         # One big moment at most, and only if a line asks for one; the escalation scene wins a tie.
         climax=max((i for i,r in enumerate(scenes) if r["fx"]),key=lambda i:(scenes[i]["scene_type"]=="escalation",i),default=None)
         for index,r in enumerate(scenes):r["climax"]=index==climax
-        visual_recipe={"width":w,"height":h,"sample_fps":fps,"scenes":[{k:r[k] for k in ("scene_type","props","location","place","action","character","frames","shot","lead","set","climax","fx","narration","words") if k in r} for r in scenes],
+        visual_recipe={"width":w,"height":h,"sample_fps":fps,"scenes":[{k:r[k] for k in ("scene_type","props","location","place","action","character","frames","shot","lead","set","climax","last","fx","narration","words") if k in r} for r in scenes],
                        "source_sha256":hashlib.sha256(script.read_bytes()+script.with_name("filmcraft.py").read_bytes()+script.with_name("render_techniques.py").read_bytes()).hexdigest(),
                        "filmcraft":os.getenv("STORYLINE_FILMCRAFT","0" if preview else "1"),
                        "engine":os.getenv("STORYLINE_RENDER_ENGINE","EEVEE"),"hdri":sorted(p.name for p in (Path(__file__).resolve().parents[1]/"assets"/"polyhaven").glob("*.hdr"))+sorted(p.name for p in (Path(__file__).resolve().parents[1]/"assets"/"polyhaven"/"tex").glob("*.jpg")),"cast":os.getenv("STORYLINE_CAST","crew"),"cast_source":hashlib.sha256(script.with_name("people.py").read_bytes()+script.with_name("poly_graphics.py").read_bytes()+script.with_name("action.py").read_bytes()+script.with_name("type3d.py").read_bytes()+script.with_name("worlds.py").read_bytes()+script.with_name("backdrop.py").read_bytes()+script.with_name("shots.py").read_bytes()+script.with_name("places.py").read_bytes()+script.with_name("things.py").read_bytes()).hexdigest(),"samples":os.getenv("STORYLINE_RENDER_SAMPLES","default")}

@@ -261,14 +261,14 @@ def pose_frame(shot,i,*,record_keys=False):
         # Reusable body moves: walk on at the start, breathe while talking, hop on a reaction.
         if "base_location" not in a:a["base_location"]=tuple(a.location)
         base=Vector(a["base_location"]);sec=i/max(1,scene.render.fps);move=Vector((0,0,.010*(1+math.sin(sec*2.6))))
-        if int(s.get("shot",0))==0 and t<.35:
-            left=1-t/.35;move.x-=1.15*left*left;move.z+=.07*abs(math.sin(sec*9))*min(1,left*3)
+        if int(s.get("shot",0))==0 and t<.14:
+            left=1-t/.14;move.x-=.32*left*left;move.z+=.07*abs(math.sin(sec*9))*min(1,left*3)
         elif action=="react" and t<.3:move.z+=.16*math.sin(math.pi*t/.3)
         a.location=base+move
         if record_keys:a.keyframe_insert(data_path="location",frame=i+1)
     if a and a.get("production_character_id")=="crew":
         import people
-        walking=max(0.,1-t/.35) if int(s.get("shot",0))==0 else 0.
+        walking=max(0.,1-t/.14) if int(s.get("shot",0))==0 else 0.
         people.pose(a,t,i/max(1,scene.render.fps),action,jaw=plan["jaw"][i],gesture=plan["gesture"][i],nod=plan["head_nod"][i],walking=min(1.,walking*3),record=i+1 if record_keys else None,reach=(tuple(props[0][1]["base_location"][:2])+(max(.95,props[0][1]["base_location"][2]),) if props[0][1]["large"] else tuple(props[0][1]["base_location"])) if props else None)
     elif a and a.get("production_character_id")!="merv":
         from library_actor import pose_actor

@@ -264,7 +264,7 @@ def _learned():
         decision=(e.get("approval") or {}).get("decision")
         if decision=="approved":liked+=[s["narration"] for s in (e.get("storyboard") or {}).get("scenes",[])[:2]]
         elif decision=="rejected" and not str(e["approval"].get("notes") or "").startswith("Replaced by episode"):binned.append(f"{e['title']}: {e['premise'][:200]}")
-    return {"liked":liked[-6:],"binned":binned[-6:]}
+    return {"liked":liked[-6:],"binned":binned[-6:],"best":kit.best_lines(STORE)}
 
 def _awaiting_writer(episode):
     # An idea without a written script is never filmed from the stand-in template.

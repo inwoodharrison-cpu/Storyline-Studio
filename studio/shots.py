@@ -26,7 +26,8 @@ def choose(scene_number, seconds, has_prop):
 def frame(shot, seconds, ease, forced=None):
     """Return camera location, target, lens, roll and aperture for this moment."""
     actor, props = shot["actor"], shot["props"]
-    name = forced if forced in SHOTS else choose(int(shot["spec"].get("shot", 0)), seconds, bool(props))
+    ending = shot["spec"].get("last") and seconds > shot["spec"]["frames"] / max(1, shot["scene"].render.fps) - 1.1
+    name = forced if forced in SHOTS else "wide" if ending else choose(int(shot["spec"].get("shot", 0)), seconds, bool(props))
     angle, distance, rise, lens, tilt, aperture = SHOTS[name]
     x, y = actor["base_location"][0], actor["base_location"][1]
     head = 1.55 if actor.get("production_character_id") != "merv" else 1.3

@@ -45,7 +45,7 @@ def _show(o):
     return o
 
 
-def word(col, parent, body, size, colour=WHITE, font="LilitaOne-Regular.ttf", width=.48):
+def word(col, parent, body, size, colour=WHITE, font="LilitaOne-Regular.ttf", width=.43):
     """White extruded letters with a chunky dark rim behind them."""
     root = bpy.data.objects.new("Type." + body, None)
     col.objects.link(root)
@@ -79,11 +79,11 @@ def word(col, parent, body, size, colour=WHITE, font="LilitaOne-Regular.ttf", wi
 
 def slam(col, parent, body, plate):
     """A punch word; with a plate it becomes a solid sign that bursts into shot."""
-    root = word(col, parent, body, .105, WHITE if plate else YELLOW, "TitanOne-Regular.ttf", .46)
+    root = word(col, parent, body, .105, WHITE if plate else YELLOW, "TitanOne-Regular.ttf", .42)
     if plate:
         face = bpy.data.objects[root["layers"][0]]
         bpy.context.view_layer.update()
-        w, h = face.dimensions.x + .5, 1.45
+        w, h = face.dimensions.x + .5, max(1.45, face.dimensions.y + .6)
         x, y, z = w / 2, h / 2, .2
         v = [(sx * x, sy * y, sz * z) for sz in (-1, 1) for sy in (-1, 1) for sx in (-1, 1)]
         f = [(0, 2, 3, 1), (4, 5, 7, 6), (0, 1, 5, 4), (2, 6, 7, 3), (0, 4, 6, 2), (1, 3, 7, 5)]
@@ -97,7 +97,7 @@ def slam(col, parent, body, plate):
         bevel = block.modifiers.new("Soft edge", "BEVEL")
         bevel.width, bevel.segments = .12, 4
         _show(block)
-        root["fit"] = min(root["fit"], .5 / w)
+        root["fit"] = min(root["fit"], .44 / w)
     return root
 
 
@@ -136,6 +136,11 @@ class Titles:
         if int(spec.get("shot", 0)):
             for body, a, b, plate in plan(words, spec.get("narration", ""), fps, spec["frames"]):
                 self.slams.append((slam(col, self.hud, body, plate), a, b))
+        else:
+            from things import headline
+            body = headline(spec.get("narration", ""))
+            if body:  # readable from the first frame, before a word is spoken
+                self.slams.append((slam(col, self.hud, body, True), 0, min(spec["frames"], int(1.7 * fps))))
         self.spans = [(a, b) for _, a, b in self.slams]
 
     def update(self, i, lens, focus, near=.62):
@@ -148,7 +153,7 @@ class Titles:
             on = a <= i < b
             _visible(root, on)
             if on:
-                t = min(1, (i - a) / max(1, self.fps * .22))
+                t = min(1, (i - a) / max(1, self.fps * .22)) if a else 1
                 pop = 1 + .55 * math.sin(math.pi * t) * (1 - t) + (t - 1) ** 3
                 root.scale = (root["fit"] * max(.05, pop),) * 3
                 root.location = (0, .3, 0)
@@ -159,5 +164,5 @@ class Titles:
             if on:
                 t = min(1, (i - a) / max(1, self.fps * .12))
                 root.scale = (root["fit"] * (.7 + .3 * t + .14 * math.sin(math.pi * t)),) * 3
-                root.location = (0, .37 if lens >= 60 else -.2, 0)  # close-ups: above the head, so the mouth shows
+                root.location = (0, .325 if lens >= 60 else -.2, 0)  # close-ups: above the head, so the mouth shows
                 root.rotation_euler = (math.radians(-8), math.radians(7), 0)

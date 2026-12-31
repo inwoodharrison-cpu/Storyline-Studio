@@ -75,9 +75,11 @@ def stiffness(text):
     return problems
 
 
-def taste(liked=(), binned=()):
+def taste(liked=(), binned=(), best=()):
     """What the owner has approved and thrown away, so the writer learns their ear."""
     out = ""
+    if best:
+        out += "These openings got the most views when posted. Learn what they share, do not copy them:\n" + "\n".join(f"- {x}" for x in best) + "\n"
     if liked:
         out += "The owner approved lines like these, match how they sound:\n" + "\n".join(f"- {x}" for x in liked[-6:]) + "\n"
     if binned:

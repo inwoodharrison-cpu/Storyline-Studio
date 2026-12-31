@@ -82,10 +82,50 @@ def stage(scenes):
         elif own in NEAR.get(place, ()):
             place = own
         out.append({**scene, "props": [thing] if thing else [], "location": place})
-    # A whole story in one room gets one believable move, for the ending.
-    if len(out) >= 5 and len({s["location"] for s in out}) == 1 and place in NEAR and not place_of(out[-1].get("narration") or ""):
-        out[-1]["location"] = NEAR[place][0]
+    # The ending goes back to where it began, so the video loops into itself.
+    if len(out) >= 5:
+        last = out[-1]
+        if not place_of(last.get("narration") or ""):
+            last["location"] = out[0]["location"]
+        # A whole story in one room gets one believable move just before that.
+        if len({s["location"] for s in out}) == 1 and not place_of(out[-2].get("narration") or ""):
+            out[-2]["location"] = NEAR[out[0]["location"]][0]
     return out
+
+
+def headline(line):
+    """The opening words as a sign in the very first frame, for people scrolling with the sound off."""
+    words = re.sub(r"^what to do if\s+(?:the |a |an )?", "", str(line).strip(), flags=re.I).rstrip(".?! ").split()
+    out = []
+    for w in words:
+        if len(" ".join([*out, w])) > 21:
+            break
+        out.append(w)
+    loose = {"asks", "decides", "keeps", "the", "a", "an", "and", "but", "or", "to", "of", "in", "on", "at", "for", "with", "that", "is", "are", "says", "again", "nobody", "who", "your", "it", "there's", "you", "from", "when", "because", "while"}
+    while len(out) > 2 and out[-1].lower().replace("’", "'") in loose:
+        out.pop()
+    if len(" ".join(out)) <= 12 or len(out) < 2:
+        return " ".join(out).upper()
+    cut = min(range(1, len(out)), key=lambda i: abs(len(" ".join(out[:i])) - len(" ".join(out[i:]))))
+    return (" ".join(out[:cut]) + "\n" + " ".join(out[cut:])).upper()
+
+
+def cues(scenes):
+    """When each thing makes its noise: as it first appears, and at the big moment."""
+    out, before = [], None
+    for scene in scenes:
+        start, thing = float(scene.get("start_seconds", 0)), next(iter(scene.get("props") or []), None)
+        if thing and thing != before:
+            out.append((start + .12, thing))
+        before = thing
+    big = max((i for i, s in enumerate(scenes) if effects(s.get("narration") or "")), key=lambda i: (scenes[i].get("scene_type") == "escalation", i), default=None)
+    if big is not None:
+        moment = scenes[big]["start_seconds"] + scenes[big]["actual_seconds"] * .4
+        out += [(moment + (.5 if fx == "swarm" else 0), fx) for fx in effects(scenes[big]["narration"])]
+    for scene in scenes:  # the stamp lands just before "instead"
+        if str(scene.get("narration", "")).lower().startswith("instead") and scene["start_seconds"] > .5:
+            out.append((scene["start_seconds"], "slam"))
+    return sorted(out)
 
 
 def build(name, api, col, root):

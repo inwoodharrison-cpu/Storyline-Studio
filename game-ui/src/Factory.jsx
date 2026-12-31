@@ -40,6 +40,7 @@ function PostIt({e}){
   const record=async ev=>{ev.preventDefault();try{setInfo(await send('/api/episodes/'+e.id+'/posted',{platform:app,url,views}));setUrl('');setViews('');setNote('Saved.')}catch(x){setNote(x.message)}};
   return <div className="post-it"><h3>Post it</h3>
     <textarea rows="5" value={text} onChange={v=>setText(v.target.value)} aria-label="Caption"/>
+    <p className="muted">The voice is computer made. If the app offers an AI label, switch it on before you post.</p>
     <button className="btn primary wide" onClick={share}>Share video and copy caption</button>
     {info?.posted?.map(p=><p key={p.platform}>Posted on {APPS[p.platform]}{p.views!=null?', '+p.views+' views':''} {p.url&&<a href={p.url} target="_blank" rel="noreferrer">open</a>}</p>)}
     <form onSubmit={record}><select value={app} onChange={v=>setApp(v.target.value)} aria-label="App">{Object.entries(APPS).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select>

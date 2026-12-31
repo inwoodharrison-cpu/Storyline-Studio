@@ -51,6 +51,20 @@ class Ideas(unittest.TestCase):
         self.assertEqual({s["location"] for s in out[:3]}, {"bedroom"})
         self.assertEqual([effects(x) for x in lines[:3]], [[], [], ["break"]])
 
+    def test_first_frame_sign_sounds_and_loop(self):
+        from studio import sound
+        from studio.things import cues, headline, stage
+        self.assertEqual(headline("What to do if your alarm won't stop ringing."), "YOUR ALARM\nWON'T STOP")
+        self.assertEqual(headline("What to do if a free trial asks for your card."), "FREE TRIAL")
+        lines = ["What to do if the bus is late.", "You check your phone.", "You wait.", "Instead, pay cash.", "It costs more.", "Nothing changes."]
+        out = stage([{"narration": x, "props": [], "location": "street"} for x in lines])
+        self.assertEqual(out[0]["location"], out[-1]["location"])
+        for i, s in enumerate(out):
+            s.update(start_seconds=i * 2.0, actual_seconds=2.0)
+        heard = cues(out)
+        self.assertEqual([n for _, n in heard], ["bus", "phone", "slam", "cash"])
+        self.assertEqual(len(sound.mix(b"\0\0" * 24000 * 3, [0, 1], 24000, 9, [(0.1, "bus"), (2.9, "break")])), 24000 * 3 * 2)
+
     def test_missing_opening_line_is_restored(self):
         hook = "What to do if the bill arrives."
         rows = [{"n": i} for i in range(5)]
