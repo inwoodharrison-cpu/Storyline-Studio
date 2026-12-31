@@ -4,15 +4,20 @@ No remote calls, publishing, scraping or predictions of audience growth.
 from __future__ import annotations
 import json, re
 from pathlib import Path
-from studio.vendor.opusjake import hookscore, detect
+try:
+    from studio.vendor.opusjake import hookscore, detect
+except ImportError:  # optional third-party text heuristics, not in every copy
+    hookscore = detect = None
 
 ROOT=Path(__file__).parent/"vendor"/"opusjake"
 UPSTREAM="https://github.com/Jakeschincariol/instagram-agent-skill"
 REVISION="d03c56bb598be770c60b201f94237e5d1a4268a6"
 def check_hook(hook):
+    if hookscore is None:return {"score":None,"verdict":"unavailable","checks":{},"flags":[]}
     checks, score, verdict, flags=hookscore.run(hook)
     return {"score":round(score,1),"verdict":verdict,"checks":{k:{"score":round(v[0],1),"detail":v[1]} for k,v in checks.items()},"flags":flags}
 def review_story(scenes):
+    if detect is None:return {"source":UPSTREAM,"revision":REVISION,"available":False,"note":"OpusJake text heuristics are not installed; only structural checks ran."}
     hook=scenes[0]["narration"].strip()
     first=re.split(r'(?<=[.!?])\s+',hook,maxsplit=1)[0]
     narration=" ".join(s["narration"] for s in scenes)

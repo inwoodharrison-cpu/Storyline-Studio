@@ -735,7 +735,7 @@ def setup(stage,props,width,height,threads,location="station",action="idle",char
     engine=os.getenv("STORYLINE_RENDER_ENGINE","EEVEE").upper()
     if engine not in ("EEVEE","CYCLES","WORKBENCH"):
         raise ValueError("STORYLINE_RENDER_ENGINE must be EEVEE, CYCLES or WORKBENCH")
-    scene.render.engine={"EEVEE":"BLENDER_EEVEE_NEXT","CYCLES":"CYCLES","WORKBENCH":"BLENDER_WORKBENCH"}[engine]
+    scene.render.engine={"EEVEE":"BLENDER_EEVEE" if bpy.app.version>=(5,0,0) else "BLENDER_EEVEE_NEXT","CYCLES":"CYCLES","WORKBENCH":"BLENDER_WORKBENCH"}[engine]
     samples=int(os.getenv("STORYLINE_RENDER_SAMPLES","16" if width<=540 else "48"))
     if not 1<=samples<=256:raise ValueError("STORYLINE_RENDER_SAMPLES must be 1 to 256")
     scene.cycles.device="CPU";scene.cycles.samples=samples;scene.cycles.use_denoising=False

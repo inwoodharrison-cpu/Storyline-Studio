@@ -232,6 +232,7 @@ def _glow(scene,threshold):
     # Preserve existing compositor chains. Insert only in a direct layer to
     # Composite chain, and never stack extra glow nodes on repeated calls.
     scene.use_nodes=True
+    if not hasattr(scene,"node_tree"):return False  # Blender 5 removed the scene compositor tree
     ns=scene.node_tree.nodes;ls=scene.node_tree.links
     previous=ns.get("Filmcraft Highlight Glow")
     if previous:

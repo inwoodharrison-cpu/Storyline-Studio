@@ -294,6 +294,11 @@ def render_episode(storyboard,out_dir,preview=True,*,resolution=None,sample_fps=
                     pcm=_wav_samples(wav);r["voice_details"]=voice_meta
                 else:pcm=_tts(ffmpeg,r["narration"],work,i) if r["narration"] else b""
                 speech=len(pcm)/(2*RATE);r["speech_seconds"]=speech
+                r.pop("mouth_cues",None)
+                if pcm and style_profile=="low_poly":
+                    from studio.lipsync import mouth_cues
+                    scene_wav=work/f"lipsync_{i:02d}.wav";_wav_write(scene_wav,pcm)
+                    r["mouth_cues"]=mouth_cues(scene_wav,r["narration"],work,i)
                 if r.get("word_timing"):
                     r["caption_timing"]="provider_word_timestamps"
                 elif pcm and r["narration"] and voice_provider in ("pocket","kokoro") and os.getenv("STORYLINE_WORD_ALIGN","1")!="0":
@@ -327,6 +332,10 @@ def render_episode(storyboard,out_dir,preview=True,*,resolution=None,sample_fps=
             for r in scenes:
                 a=round(r["start_seconds"]*RATE)*2;b=round((r["start_seconds"]+r["actual_seconds"])*RATE)*2
                 r["performance"]=derive_scene_performance(r,full[a:b],sample_rate=RATE,fps=fps)
+                cues=r.pop("mouth_cues",None)
+                if cues:
+                    from studio.lipsync import jaw_track
+                    r["performance"].update(jaw=jaw_track(cues,r["performance"]["frames"],fps),mouth_animation_mode="rhubarb_phoneme_jaw",phoneme_lip_sync=True)
         caption_count=_captions(work/"captions.ass",scenes,w,h)
         # Preserve the actual committed frames if a render is interrupted.
         # Quantities, scene direction, renderer source and quality options all
@@ -413,7 +422,7 @@ def render_episode(storyboard,out_dir,preview=True,*,resolution=None,sample_fps=
              "caption_events":caption_count,"native_rig_attribution":"Snow Rig (CC) Blender Foundation | studio.blender.org" if any(r["character"]=="dex" for r in scenes) else None,"scene_visual_scope":"Typed procedural templates; not literal arbitrary text-to-video generation.",
              "scenes":scenes,**info}
         if style_profile=="low_poly":
-            meta.update(version="storyline-low-poly-v1-reconstructed",style_profile=style_profile,original_character=", ".join(sorted({r["character"] for r in scenes if r["character"]!="none"})),character_performance={"mode":"measured PCM amplitude-reactive jaw and authored poses","phoneme_lip_sync_verified":False,"creative_review_required":True})
+            meta.update(version="storyline-low-poly-v1-reconstructed",style_profile=style_profile,original_character=", ".join(sorted({r["character"] for r in scenes if r["character"]!="none"})),character_performance={"mode":"Rhubarb phoneme jaw where available, otherwise PCM amplitude jaw; authored poses","phoneme_lip_sync_verified":False,"rhubarb_scenes":sum(r["performance"]["phoneme_lip_sync"] for r in scenes),"creative_review_required":True})
             if visual_recipe.get("graphics")=="1":
                 from studio.poly_graphics_manifest import validate_graphics_report
                 reports=[];idx=0

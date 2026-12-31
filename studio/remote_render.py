@@ -1,0 +1,129 @@
+"""Hand render jobs to the owner's PC when the host has no Blender.
+
+Enabled with STUDIO_REMOTE_RENDER=1. The PC worker signs in with the same
+studio password, polls for the single pending job, renders it, and uploads
+the finished MP4. Nothing here publishes anything.
+"""
+import json, os, re, secrets, shutil, time
+from pathlib import Path
+
+from fastapi import File, Form, HTTPException, UploadFile
+
+from studio import character_library
+from studio.engine import WorkflowError
+from studio.render_job import build_story
+
+PROVIDERS = ("pocket", "kokoro", "local")
+MAX_VIDEO = 300 * 1024 * 1024
+RESULT_PATH = re.compile(r"/api/worker/job/\d+/result")
+
+
+def enabled():
+    return os.getenv("STUDIO_REMOTE_RENDER", "0") == "1"
+
+
+class Queue:
+    def __init__(self, store, data, jobs, lock):
+        self.store, self.jobs, self.lock = store, jobs, lock
+        self.folder = Path(data) / "remote-jobs"
+        self.folder.mkdir(parents=True, exist_ok=True)
+
+    def _worker(self):
+        try:
+            return json.loads((self.folder / "worker.json").read_text())
+        except (OSError, ValueError):
+            return {}
+
+    def providers(self):
+        """Voices the PC last reported. Jobs may queue while the PC is off."""
+        return [p for p in self._worker().get("providers", []) if p in PROVIDERS]
+
+    def last_seen_seconds(self):
+        seen = self._worker().get("seen")
+        return None if not seen else max(0, int(time.time() - seen))
+
+    def heartbeat(self, providers):
+        (self.folder / "worker.json").write_text(json.dumps({"seen": time.time(), "providers": providers}))
+
+    def add(self, attempt_id, episode_id, preview, provider, style_profile):
+        spec = {"attempt_id": attempt_id, "episode_id": episode_id, "preview": preview,
+                "voice_provider": provider, "style_profile": style_profile}
+        (self.folder / f"job-{attempt_id}.json").write_text(json.dumps(spec))
+
+    def pending(self):
+        """Specs still claimed in the database; stale files are removed."""
+        running = {int(k) for k, v in self.store.render_job_state().items() if v.get("status") == "running"}
+        found = []
+        for path in sorted(self.folder.glob("job-*.json")):
+            spec = json.loads(path.read_text())
+            if spec["episode_id"] in running:
+                found.append(spec)
+            else:
+                path.unlink(missing_ok=True)
+        return found
+
+    def restore(self):
+        """After a restart, keep queued jobs; interrupt any others."""
+        specs = self.pending()
+        if specs:
+            for spec in specs:
+                self.jobs[spec["episode_id"]] = {"status": "running", "voice_provider": spec["voice_provider"],
+                                                 "quality": "preview" if spec["preview"] else "full"}
+        else:
+            self.store.recover_render_jobs()
+
+    def _spec(self, attempt_id):
+        for spec in self.pending():
+            if spec["attempt_id"] == attempt_id:
+                return spec
+        raise HTTPException(404, "No such pending render job.")
+
+    def _done(self, spec, status, error=None):
+        self.store.finish_render_job(spec["attempt_id"], status)
+        (self.folder / f"job-{spec['attempt_id']}.json").unlink(missing_ok=True)
+        with self.lock:
+            self.jobs[spec["episode_id"]] = {"status": status, "quality": "preview" if spec["preview"] else "full",
+                                             **({"error": error} if error else {})}
+
+    def mount(self, app):
+        @app.get("/api/worker/job")
+        def next_job(providers: str = ""):
+            self.heartbeat([p for p in providers.split(",") if p in PROVIDERS])
+            specs = self.pending()
+            if not specs:
+                return {"job": None}
+            spec = specs[0]
+            episode = self.store.get_episode(spec["episode_id"])
+            cast = character_library.cast_for(self.store, spec["episode_id"])
+            return {"job": {**spec, "story": build_story(episode, cast, spec["style_profile"])}}
+
+        @app.post("/api/worker/job/{attempt_id}/result")
+        def result(attempt_id: int, meta: str = Form(...), video: UploadFile = File(...)):
+            spec = self._spec(attempt_id)
+            details = json.loads(meta)
+            if not isinstance(details, dict) or details.get("quality") != ("preview" if spec["preview"] else "full"):
+                raise WorkflowError("Uploaded render does not match the requested quality.")
+            folder = self.store.render_root / f"episode-{spec['episode_id']}-{secrets.token_hex(6)}"
+            folder.mkdir(parents=True, exist_ok=True)
+            target, size = folder / "episode.mp4", 0
+            try:
+                with target.open("wb") as out:
+                    while chunk := video.file.read(1024 * 1024):
+                        size += len(chunk)
+                        if size > MAX_VIDEO:
+                            raise WorkflowError("Uploaded video is too large.")
+                        out.write(chunk)
+                self.store.record_render(spec["episode_id"], target, details)
+            except Exception:
+                shutil.rmtree(folder, ignore_errors=True)
+                raise
+            self._done(spec, "complete")
+            return {"status": "complete"}
+
+        @app.post("/api/worker/job/{attempt_id}/fail")
+        def fail(attempt_id: int, payload: dict):
+            spec = self._spec(attempt_id)
+            message = str(payload.get("error", "Render failed on the PC."))[:450]
+            self.store.log("renderer", "render", "error", message, spec["episode_id"])
+            self._done(spec, "failed", message)
+            return {"status": "failed"}

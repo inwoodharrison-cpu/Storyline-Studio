@@ -180,7 +180,7 @@ def setup(spec,w,h,threads,filmcraft="0",fps=24,graphics="0"):
         if i>0 and o["large"]:o.scale=(.73,)*3
     eng=os.getenv("STORYLINE_RENDER_ENGINE","EEVEE").upper();samples=int(os.getenv("STORYLINE_RENDER_SAMPLES","16" if w<=540 else "48"))
     if eng not in ENGINE or not 1<=samples<=256:raise ValueError("Invalid renderer settings")
-    scene.render.engine=ENGINE[eng];scene.eevee.taa_render_samples=samples;scene.cycles.device="CPU";scene.cycles.samples=samples;scene.cycles.use_denoising=os.getenv("STORYLINE_CYCLES_DENOISE","0")=="1";scene.cycles.max_bounces=4;scene.cycles.use_adaptive_sampling=True;scene.cycles.adaptive_threshold=.035 if w<=540 else .015
+    scene.render.engine=ENGINE[eng] if eng!="EEVEE" or bpy.app.version<(5,0,0) else "BLENDER_EEVEE";scene.eevee.taa_render_samples=samples;scene.cycles.device="CPU";scene.cycles.samples=samples;scene.cycles.use_denoising=os.getenv("STORYLINE_CYCLES_DENOISE","0")=="1";scene.cycles.max_bounces=4;scene.cycles.use_adaptive_sampling=True;scene.cycles.adaptive_threshold=.035 if w<=540 else .015
     scene.render.threads_mode="FIXED";scene.render.threads=max(1,min(6,int(threads)))
     scene.render.resolution_x=w;scene.render.resolution_y=h;scene.render.resolution_percentage=100;scene.render.image_settings.file_format="PNG";scene.render.image_settings.color_mode="RGB"
     scene.render.fps=fps;scene.frame_start=1;scene.frame_end=spec["frames"];scene.world=bpy.data.worlds.new("Poly sky ambient");scene.world.use_nodes=True

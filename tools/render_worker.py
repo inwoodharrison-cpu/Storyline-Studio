@@ -1,0 +1,99 @@
+"""Run on the owner's PC: render jobs queued on the hosted Storyline site.
+
+Usage: python tools/render_worker.py  (reads worker-config.json beside server.py)
+"""
+import base64, json, os, shutil, sys, tempfile, time, traceback, urllib.error, urllib.request, uuid
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+CONFIG = ROOT / "worker-config.json"
+
+
+def load_config():
+    config = json.loads(CONFIG.read_text(encoding="utf-8-sig"))
+    url = config["url"].rstrip("/")
+    if not url.startswith("https://") and not url.startswith("http://127.0.0.1"):
+        raise SystemExit("The site address must start with https://")
+    return url, config["password"], config.get("path", [])
+
+
+def request(url, password, data=None, content_type=None, timeout=60):
+    headers = {"Authorization": "Basic " + base64.b64encode(f"studio:{password}".encode()).decode()}
+    if content_type:
+        headers["Content-Type"] = content_type
+    with urllib.request.urlopen(urllib.request.Request(url, data=data, headers=headers), timeout=timeout) as response:
+        return json.load(response)
+
+
+def providers():
+    found = []
+    from studio.render import _has_flite
+    for name, module in (("pocket", "studio.pocket_voice"), ("kokoro", "studio.kokoro_voice")):
+        try:
+            if __import__(module, fromlist=["status"]).status().get("configured"):
+                found.append(name)
+        except Exception:
+            pass
+    ffmpeg = shutil.which("ffmpeg")
+    if ffmpeg and _has_flite(ffmpeg):
+        found.append("local")
+    return found
+
+
+def multipart(meta, video):
+    boundary = uuid.uuid4().hex
+    head = (f'--{boundary}\r\nContent-Disposition: form-data; name="meta"\r\n\r\n{json.dumps(meta)}\r\n'
+            f'--{boundary}\r\nContent-Disposition: form-data; name="video"; filename="episode.mp4"\r\n'
+            f'Content-Type: video/mp4\r\n\r\n').encode()
+    return head + video.read_bytes() + f"\r\n--{boundary}--\r\n".encode(), f"multipart/form-data; boundary={boundary}"
+
+
+def run_job(url, password, job):
+    from studio.render_job import render_story
+    work = ROOT / "data" / "worker"
+    out = work / f"job-{job['attempt_id']}"
+    out.mkdir(parents=True, exist_ok=True)
+    print(f"Rendering episode {job['episode_id']}...", flush=True)
+    try:
+        video, meta = render_story(job["story"], out, preview=job["preview"], voice_provider=job["voice_provider"],
+                                   checkpoint_root=work / "checkpoints" / str(job["attempt_id"]),
+                                   style_profile=job["style_profile"])
+    except Exception as exc:
+        traceback.print_exc()
+        body = json.dumps({"error": f"PC render failed: {exc}"[:450]}).encode()
+        request(f"{url}/api/worker/job/{job['attempt_id']}/fail", password, body, "application/json")
+        return
+    body, content_type = multipart(meta, video)
+    request(f"{url}/api/worker/job/{job['attempt_id']}/result", password, body, content_type, timeout=900)
+    print("Uploaded. It is ready to review on the site.", flush=True)
+
+
+def main(once=False):
+    url, password, extra = load_config()
+    os.environ["PATH"] = os.pathsep.join([*extra, os.environ.get("PATH", "")])
+    missing = [t for t in ("blender", "ffmpeg", "ffprobe") if not shutil.which(t)]
+    if missing:
+        raise SystemExit("Missing on this PC: " + ", ".join(missing) + ". Run Setup-Render-Worker.bat again.")
+    voices = ",".join(providers())
+    if not voices:
+        raise SystemExit("No narration voice is installed. Run Setup-Render-Worker.bat again.")
+    print(f"Connected worker for {url} (voices: {voices}). Leave this window open.", flush=True)
+    while True:
+        try:
+            job = request(f"{url}/api/worker/job?providers={voices}", password)["job"]
+            if job:
+                run_job(url, password, job)
+        except urllib.error.HTTPError as exc:
+            if exc.code == 401:
+                raise SystemExit("Wrong password. Run Setup-Render-Worker.bat again.")
+            print(f"Site returned {exc.code}; retrying.", flush=True)
+        except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
+            print(f"Cannot reach the site ({exc}); retrying.", flush=True)
+        if once:
+            return
+        time.sleep(15)
+
+
+if __name__ == "__main__":
+    main("--once" in sys.argv)

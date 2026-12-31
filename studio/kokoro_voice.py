@@ -23,7 +23,7 @@ SAMPLE_RATE=24000
 ROOT=Path(__file__).resolve().parents[1]
 MODEL_DIR=ROOT/".kokoro-models"
 ASSETS={
-    "kokoro-v1.0.onnx":(325505369,"beb0d1848dee9a49da392cc3df26958d46cfa35d321edf434f52949153f0df3a"),
+    "kokoro-v1.0.onnx":(325532387,"7d5df8ecf7d4b1878015a32686053fd0eebe2bc377234608764cc0ef3636a6c5"),
     "kokoro-v1.0.int8.onnx":(114119327,"ae315a79b623f244700e4afb9246c46a26066782e049ba174bf3ba433970ee9c"),
     "voices-v1.0.bin":(28214398,"bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d"),
 }

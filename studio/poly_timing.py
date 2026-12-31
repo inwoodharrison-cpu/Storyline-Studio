@@ -50,7 +50,7 @@ def derive_scene_performance(s,pcm,*,sample_rate=24000,fps=24):
     r={"version":VERSION,"fps":fps,"frames":n,"jaw":[round(x,5) for x in jaw],"gesture":[round(x,5) for x in gest],"head_nod":[round(x,5) for x in nod],"audio_sha256":hashlib.sha256(pcm).hexdigest(),"audio_activity_frames":sum(x>0 for x in jaw),"mouth_animation_mode":"measured_pcm_audio_reactive","gesture_source":source,"phoneme_lip_sync":False}
     return validate_performance(r,n)
 def validate_performance(p,n):
-    if not isinstance(p,dict) or p.get("version")!=VERSION or p.get("frames")!=n or type(n) is not int or not 1<=n<=2160 or p.get("phoneme_lip_sync") is not False:raise ValueError("Invalid low-poly performance")
+    if not isinstance(p,dict) or p.get("version")!=VERSION or p.get("frames")!=n or type(n) is not int or not 1<=n<=2160 or type(p.get("phoneme_lip_sync")) is not bool:raise ValueError("Invalid low-poly performance")
     for k in ("jaw","gesture","head_nod"):
         a=p.get(k)
         if not isinstance(a,list) or len(a)!=n or any(not num(x) or not 0<=x<=1 for x in a):raise ValueError("Invalid performance channel "+k)

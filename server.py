@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from studio.engine import Store, WorkflowError
 from studio.reference import analyze_local, ffprobe
-from studio import autopilot,publishing,social_queue,local_config,character_library
+from studio import autopilot,publishing,social_queue,local_config,character_library,remote_render,production,missions
 local_config.apply()
 from studio.voice import configured as voice_configured, estimate as voice_estimate
 from studio.kokoro_voice import status as kokoro_status
@@ -36,6 +36,12 @@ app=FastAPI(title="Storyline Studio",docs_url=None,redoc_url=None)
 jobs={}
 job_paths={}
 lock=threading.RLock()
+remote_queue=remote_render.Queue(STORE,DATA,jobs,lock) if remote_render.enabled() else None
+
+def narration_providers():
+    if remote_queue:return remote_queue.providers()
+    tools_ready,local_voice=_local_renderer_tools()
+    return [p for p,ok in (("pocket",tools_ready and pocket_status().get("configured")),("kokoro",tools_ready and kokoro_status().get("configured")),("local",tools_ready and local_voice)) if ok]
 daily_lock=threading.Lock()
 scheduler_task=None
 # Live publishing requires explicit opt-in, approved artifacts and authenticated accounts.
@@ -59,7 +65,8 @@ async def security(request:Request,call_next):
         # Enforce size before JSON decoding; multipart uploads have independent limits.
         try:cl=int(request.headers.get("content-length","0"))
         except ValueError:return JSONResponse({"error":"Invalid length"},status_code=400)
-        if cl>(52*1024*1024 if request.url.path=="/api/reference-file" else 250000):
+        limit=remote_render.MAX_VIDEO+1024*1024 if remote_queue and remote_render.RESULT_PATH.fullmatch(request.url.path) else 52*1024*1024 if request.url.path=="/api/reference-file" else 250000
+        if cl>limit:
             return JSONResponse({"error":"Request too large"},status_code=413)
     response=await call_next(request)
     response.headers["Cache-Control"]="no-store"
@@ -259,13 +266,15 @@ def studio_game_state():
         episode["source_ids"]=origin.get("source_ids",[])
         episode["schedule"]=_floor_fields(origin.get("schedule"),("when","platforms","mode")) or None
     state["release_jobs"]=[_floor_fields(x,("episode_id","platform","status","updated_at")) for x in raw.get("social_jobs",[])]
-    tools_ready,local_voice=_local_renderer_tools()
     state["capabilities"]["render_styles"]=["legacy","low_poly"] if (ROOT/"studio"/"poly_scene.py").is_file() and (ROOT/"assets"/"poly-cast"/"Merv_lowpoly.blend").is_file() else ["legacy"]
-    state["capabilities"]["narration_providers"]=[p for p,ok in (("pocket",tools_ready and pocket_status().get("configured")),("kokoro",tools_ready and kokoro_status().get("configured")),("local",tools_ready and local_voice)) if ok]
+    state["capabilities"]["narration_providers"]=narration_providers()
+    if remote_queue:state["capabilities"].update(pc_worker_last_seen_seconds=remote_queue.last_seen_seconds(),render_preview=bool(remote_queue.providers()),render_full=bool(remote_queue.providers()))
     with STORE.connect() as c:
         if c.execute("SELECT 1 FROM sqlite_master WHERE name='episode_cast'").fetchone():
             casts={r["episode_id"]:r["character_id"] for r in c.execute("SELECT episode_id,character_id FROM episode_cast")}
             for episode in state["episodes"]:episode["cast_character_id"]=casts.get(episode["id"])
+    state["missions"]=missions.board(STORE,worker_seen=remote_queue.last_seen_seconds() if remote_queue else 0,social_on=social_queue.enabled())
+    state["capabilities"]["continuous_production"]=production.enabled()
     state["version"]="1.2.0"
     return state
 
@@ -401,31 +410,14 @@ def plan(episode_id:int):
 
 def do_render(episode_id,preview,voice_provider,attempt_id,style_profile="legacy"):
     try:
-        from studio.render import render_episode
+        from studio.render_job import build_story,render_story
         e=STORE.get_episode(episode_id)
         path=STORE.render_root/f"episode-{episode_id}-{secrets.token_hex(6)}"
         path.mkdir(parents=True,exist_ok=True)
         with lock:job_paths[episode_id]=path
-        story={"title":e["title"],"narration":e["script"]["narration"],"scenes":e["storyboard"]["scenes"]}
         cast=character_library.cast_for(STORE,episode_id)
-        if cast:
-            if style_profile!="low_poly":raise WorkflowError("Pinned cast requires low-poly renderer.")
-            story["scenes"]=[dict(scene,character=cast["character_id"]) if scene.get("character")!="none" else scene for scene in story["scenes"]]
-        result=render_episode(story,path,preview=preview,voice_provider=voice_provider,checkpoint_root=STORE.render_root/".checkpoints"/f"episode-{episode_id}",style_profile=style_profile)
-        video=result.get("video_path") or result.get("video") or result.get("mp4") or result.get("path") or str(path/"episode.mp4")
-        video=Path(video)
-        if not video.is_absolute():video=path/video
-        info=ffprobe(video)
-        if abs(info["width"]/info["height"]-9/16)>.02:raise ValueError("Rendered video is not vertical 9:16.")
-        full_info=result.get("info",{})
-        # Store the evidence summary, not every per-word boundary in the DB.
-        # Detailed scene timings remain beside the output in metadata.json.
-        renderer_info={k:v for k,v in full_info.items() if k!="scenes"}
-        meta={"media":info,"quality":"preview" if preview else "full","voice_provider":voice_provider,"renderer":renderer_info}
-        # Retain essential caption and QA status even if other fields are large.
-        if len(json.dumps(meta))>15000:
-            essential={k:renderer_info[k] for k in ("caption_timing","caption_events","audio_timing_report","motion_qa") if k in renderer_info}
-            meta={"media":info,"quality":meta["quality"],"voice_provider":voice_provider,"renderer":essential}
+        if cast and style_profile!="low_poly":raise WorkflowError("Pinned cast requires low-poly renderer.")
+        video,meta=render_story(build_story(e,cast,style_profile),path,preview=preview,voice_provider=voice_provider,checkpoint_root=STORE.render_root/".checkpoints"/f"episode-{episode_id}",style_profile=style_profile)
         STORE.record_render(episode_id,video,meta)
         STORE.finish_render_job(attempt_id,"complete")
         with lock:
@@ -446,22 +438,27 @@ def render(episode_id:int,payload:dict):
     style_profile=payload.get("style_profile","legacy")
     if style_profile not in ("legacy","low_poly"):raise WorkflowError("Choose a supported render style.")
     if provider not in ("local","elevenlabs","kokoro","pocket"):raise WorkflowError("Choose a narration provider.")
+    if remote_queue and provider not in remote_queue.providers():raise WorkflowError("Start the PC render worker with this voice installed first.")
     if provider=="elevenlabs" and not voice_configured():raise WorkflowError("Configure and authorise ElevenLabs first. No credits used.")
-    if provider=="pocket" and not pocket_status().get("configured"):raise WorkflowError("Install local Pocket TTS voice assets first; no paid calls made.")
-    if provider=="kokoro" and not kokoro_status()["configured"]:raise WorkflowError("Install local Kokoro voice assets first; no paid calls made.")
+    if not remote_queue and provider=="pocket" and not pocket_status().get("configured"):raise WorkflowError("Install local Pocket TTS voice assets first; no paid calls made.")
+    if not remote_queue and provider=="kokoro" and not kokoro_status()["configured"]:raise WorkflowError("Install local Kokoro voice assets first; no paid calls made.")
     if e["render"] and (preview or e["approval"] or e["render"].get("metadata",{}).get("quality")!="preview"):raise WorkflowError("This episode already has a render. Create a revised episode to render again.")
     cast=character_library.cast_for(STORE,episode_id)
     if cast and style_profile!="low_poly":raise WorkflowError("Pinned cast requires low-poly renderer.")
     if style_profile=="low_poly":
         from studio.render import normalise_storyboard
         if not e.get("storyboard"):raise WorkflowError("Plan an episode first.")
-        normalise_storyboard({"title":e["title"],"scenes":[dict(scene,character=cast["character_id"]) if cast and scene.get("character")!="none" else scene for scene in e["storyboard"]["scenes"]]},style_profile="low_poly")
+        from studio.render_job import build_story
+        normalise_storyboard(build_story(e,cast,"low_poly"),style_profile="low_poly")
     STORE.advance(episode_id,"render_handoff")
     with lock:
         if any(j["status"]=="running" for j in jobs.values()):raise WorkflowError("A rendering job is already running.")
         quality="preview" if preview else "full"
         attempt_id=STORE.start_render_job(episode_id,quality,provider)
         jobs[episode_id]={"status":"running","quality":quality,"voice_provider":provider}
+    if remote_queue:
+        remote_queue.add(attempt_id,episode_id,preview,provider,style_profile)
+        return {"status":"running","quality":quality,"style_profile":style_profile,"waiting_for":"pc_worker"}
     try:
         thread=threading.Thread(target=do_render,args=(episode_id,preview,provider,attempt_id,style_profile),daemon=True)
         thread.start()
@@ -502,6 +499,7 @@ def run_daily(force=False):
         ident=result["episode_id"];e=STORE.get_episode(ident)
         if not e["render"]:
             try:
+                from studio.render_job import build_story,DEX_ASSET
                 cast=character_library.cast_for(STORE,ident)
                 if not cast:
                     # Cast only if a real approved version exists and the planned
@@ -509,12 +507,13 @@ def run_daily(force=False):
                     if any(x["status"]=="approved" for x in character_library.list_characters(STORE)["characters"]):
                         from studio.render import normalise_storyboard
                         preferred=character_library.recommend(STORE,ident)
-                        normalise_storyboard({"title":e["title"],"scenes":[dict(s,character=preferred["id"]) if s.get("character")!="none" else s for s in e["storyboard"]["scenes"]]},style_profile="low_poly")
+                        normalise_storyboard(build_story(e,{"character_id":preferred["id"]},"low_poly"),style_profile="low_poly")
                         with lock:cast=character_library.assign(STORE,ident,preferred["id"])
                 if result.get("render_preview"):
-                    provider="pocket" if pocket_status().get("configured") else "kokoro" if kokoro_status().get("configured") else None
+                    available=narration_providers()
+                    provider=next((p for p in ("pocket","kokoro") if p in available),None)
                     if not provider:raise WorkflowError("Natural local narration unavailable; draft remains ready for review.")
-                    render(ident,{"preview":True,"voice_provider":provider,"style_profile":"low_poly" if cast else "legacy"})
+                    render(ident,{"preview":True,"voice_provider":provider,"style_profile":"low_poly" if cast or not DEX_ASSET.is_file() else "legacy"})
                     autopilot._record(STORE,result["day"],"render_started",ident,"Preview render queued for owner review.")
             except (WorkflowError,ValueError) as exc:
                 STORE.log("renderer","daily_preview","blocked",str(exc)[:400],ident)
@@ -535,11 +534,14 @@ async def scheduler():
     while True:
         try:
             await asyncio.to_thread(STORE.run_due)
-            await asyncio.to_thread(run_daily)
+            if production.enabled():await asyncio.to_thread(production.tick,STORE,narration_providers(),render)
+            else:await asyncio.to_thread(run_daily)
             n+=1
             await asyncio.to_thread(social_queue.run,STORE,poll=n%30==1)
         except Exception:pass # individual due-job failures are captured by Store
         await asyncio.sleep(30)
+
+if remote_queue:remote_queue.mount(app)
 
 @app.on_event("startup")
 async def start():
@@ -547,7 +549,7 @@ async def start():
     # One local Storyline host owns the render slot. Persisted unfinished work
     # is an interrupted attempt unless its artifact was already registered.
     if not any(j.get("status")=="running" for j in jobs.values()):
-        await asyncio.to_thread(STORE.recover_render_jobs)
+        await asyncio.to_thread(remote_queue.restore if remote_queue else STORE.recover_render_jobs)
     scheduler_task=asyncio.create_task(scheduler())
 
 @app.on_event("shutdown")
