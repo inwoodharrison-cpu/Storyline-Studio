@@ -19,6 +19,9 @@ MAX_VIDEO = 300 * 1024 * 1024
 RESULT_PATH = re.compile(r"/api/worker/job/\d+/result")
 
 
+AGENTS = ("research", "writer", "storyboard", "reviewer", "renderer", "scheduler", "publisher", "analytics")
+
+
 def enabled():
     return os.getenv("STUDIO_REMOTE_RENDER", "0") == "1"
 
@@ -30,6 +33,7 @@ class Queue:
         self.folder.mkdir(parents=True, exist_ok=True)
         self.frames = {}  # pictures filmed so far per episode, in memory only: [(frame number, jpeg)]
         self.pace = {}
+        self.desk = {}  # what each agent on the PC is doing: {agent: (words, when)}
 
     def _worker(self):
         try:
@@ -47,6 +51,14 @@ class Queue:
 
     def heartbeat(self, providers):
         (self.folder / "worker.json").write_text(json.dumps({"seen": time.time(), "providers": providers}))
+
+    def doing(self, agent, words):
+        if agent in AGENTS and isinstance(words, str):
+            self.desk[agent] = (" ".join(words.split())[:60], time.time())
+
+    def at_desk(self, within=240):
+        """Only what was reported in the last few minutes; an old report is not work."""
+        return {a: {"doing": w, "seconds": int(time.time() - t)} for a, (w, t) in self.desk.items() if time.time() - t < within}
 
     def add(self, attempt_id, episode_id, preview, provider, style_profile):
         spec = {"attempt_id": attempt_id, "episode_id": episode_id, "preview": preview,
@@ -108,9 +120,11 @@ class Queue:
             return {"job": {**spec, "story": kit.dress(self.store, story, spec["episode_id"])}}
 
         @app.post("/api/worker/alive")
-        def alive():
+        def alive(payload: dict | None = None):
             """The PC is busy writing, which can take minutes, and is still there."""
             self.heartbeat(self.providers())
+            if payload:
+                self.doing(payload.get("agent"), payload.get("doing"))
             return {"ok": True}
 
         @app.post("/api/worker/job/{attempt_id}/result")

@@ -133,6 +133,15 @@ def cues(scenes):
         if thing and thing not in heard:
             out.append((start + .12, thing))
             heard.add(thing)
+    # What has happened to it makes a noise too, once near the start and once when it gets out of hand.
+    voice = {"cry": "cry", "ill": "sneeze", "wet": "drip", "ticket": "ticket", "case": "suitcase", "tie": "type", "sprout": "leaves", "collar": "bark"}
+    signed = [s for s in scenes if s.get("sign") in voice]
+    for scene in signed[:1] + signed[4:5]:
+        out.append((float(scene.get("start_seconds", 0)) + 1.05, voice[scene["sign"]]))
+    for scene in scenes:
+        place = {"counter": "bell", "crowd": "crowd", "bath": "splash", "line": "leaves", "pot": "thud"}.get(scene.get("staging"))
+        if place:
+            out.append((float(scene.get("start_seconds", 0)) + .2, place))
     big = max((i for i, s in enumerate(scenes) if effects(s.get("narration") or "")), key=lambda i: (scenes[i].get("scene_type") == "escalation", i), default=None)
     if big is not None:
         moment = scenes[big]["start_seconds"] + scenes[big]["actual_seconds"] * .4

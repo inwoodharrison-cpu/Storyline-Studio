@@ -888,6 +888,24 @@ class Store:
                 self._event(c,"writer","idea_binned","complete","You binned this idea: -5 XP.",e["id"],xp=-5)
             return e
 
+    def reopen(self,episode_id):
+        """The owner changed their mind: the video goes back to waiting for a decision, and its XP is undone."""
+        from studio import kit,notes,social_queue
+        kit.init(self);notes.init(self);social_queue.init(self)
+        with self.connect(True) as c:
+            e=self._episode(c,episode_id)
+            if not e["approval"]:return e
+            if str(e["approval"].get("notes") or "").startswith("Replaced by episode"):raise WorkflowError("A newer version replaced this one. Change that one instead.")
+            if e["publication"] or c.execute("SELECT 1 FROM posted WHERE episode_id=?",(e["id"],)).fetchone() or c.execute("SELECT 1 FROM social_jobs WHERE episode_id=? AND status NOT IN ('failed','cancelled')",(e["id"],)).fetchone():
+                raise WorkflowError("This one has already been posted, so it stays as it is here. Delete the post in the app if you want it gone.")
+            was=e["approval"]["decision"]
+            c.execute("UPDATE episodes SET approval=NULL,schedule=NULL,status=?,revision=revision+1,updated_at=? WHERE id=?",("rendered" if e["render"] else "reviewed",utc_now(),e["id"]))
+            c.execute("DELETE FROM post_plan WHERE episode_id=?",(e["id"],))
+            # The decision's XP is taken back, so deciding again counts once.
+            c.execute("UPDATE events SET xp=0 WHERE episode_id=? AND action IN ('approval','idea_approved','idea_binned')",(e["id"],))
+            self._event(c,"owner","decision_undone","complete",f"You changed your mind; it was {was} before.",e["id"])
+            return self._episode(c,e["id"])
+
     def _daily_bonus(self,c):
         """50 XP once a UK day, when the tenth video is approved."""
         from studio.missions import BONUS_AT,BONUS_XP,approved_today

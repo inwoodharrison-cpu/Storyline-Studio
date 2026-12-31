@@ -145,6 +145,22 @@ def writers_log(message):
     path.write_text("\n".join([*old, line]) + "\n", encoding="utf8")
 
 
+CARD = threading.Lock()  # one job at a time on the graphics card: filming, or writing with the big model
+CAMERA = threading.Event()  # set while filming wants or has the card
+NOW = {}  # what the agents on this PC are doing, sent to the factory floor
+
+
+def tell(url, password):
+    """A way for the agents to say what they are doing the moment it changes."""
+    def at(agent, doing):
+        NOW.update(agent=agent, doing=doing)
+        try:
+            request(f"{url}/api/worker/alive", password, json.dumps(NOW).encode(), "application/json", timeout=20)
+        except Exception:
+            pass  # only a sign on the floor
+    return at
+
+
 def run_edit(url, password):
     """Write or change something, telling the site every minute that this PC is still at it."""
     finished = threading.Event()
@@ -152,7 +168,7 @@ def run_edit(url, password):
     def still_here():
         while not finished.wait(45):
             try:
-                request(f"{url}/api/worker/alive", password, b"{}", "application/json")
+                request(f"{url}/api/worker/alive", password, json.dumps(NOW).encode(), "application/json")
             except Exception:
                 pass
     threading.Thread(target=still_here, daemon=True).start()
@@ -160,11 +176,60 @@ def run_edit(url, password):
         _edit(url, password)
     finally:
         finished.set()
+        NOW.clear()
+
+
+def desk_work(url, password, turn):
+    """The researcher never stops: a new search and new ideas while the camera has the graphics card."""
+    from studio import ideas, trends
+    from studio.ollama_edit import quick, _taste
+    ideas.note, ideas.at = writers_log, tell(url, password)
+    job = request(f"{url}/api/worker/research", password)
+    _taste({"orders": job.get("orders")})
+    ideas.at("research", "Watching what is popular")
+    try:
+        query, seen = trends.browse(turn)
+    except Exception as exc:
+        query, seen = "", []
+        print(f"Research search failed: {exc}", flush=True)
+    ideas.at("analytics", "Comparing views")
+    words = trends.popular(trends.look())
+    if not CAMERA.is_set():
+        found = []  # the card is free again, so go back to writing
+    else:
+        found = ideas.research(quick, seen[:8], job["used"], words)
+        options = found + [(r["thing"], r["mistake"], r["world"]) for r in job["unmarked"]]
+        marks = ideas.reason(quick, options, think=False) if options and CAMERA.is_set() else [None] * len(options)
+        found = [{"thing": t, "mistake": m, "world": w, "mark": mark} for (t, m, w), mark in zip(options, marks)]
+    body = json.dumps({"ideas": found, "videos": seen[:5], "search": query}).encode()
+    new = request(f"{url}/api/worker/research", password, body, "application/json")["new"]
+    writers_log(f"Research: searched '{query}', {len(seen)} videos seen, {new} new ideas banked.")
+
+
+def office(url, password, once=False):
+    """Everyone who is not behind the camera, round the clock."""
+    turn = int(time.time() // 600)
+    while True:
+        try:
+            if not CAMERA.is_set() and CARD.acquire(timeout=1):
+                try:
+                    run_edit(url, password)
+                finally:
+                    CARD.release()
+            else:
+                turn += 1
+                desk_work(url, password, turn)
+        except Exception as exc:
+            print(f"The writers' room will try again shortly ({exc}).", flush=True)
+            time.sleep(20)
+        if once:
+            return
+        time.sleep(4)
 
 
 def _edit(url, password):
     from studio import ideas
-    ideas.note = writers_log
+    ideas.note, ideas.at = writers_log, tell(url, password)
     from studio.ollama_edit import model, rewrite
     try:
         writer = 2 if model() else 0
@@ -177,7 +242,7 @@ def _edit(url, password):
         from studio.ollama_edit import brainstorm
         try:
             print("Thinking of the next video...", flush=True)
-            idea = brainstorm(edit["used"], edit.get("learned"))
+            idea = brainstorm(edit["used"], edit.get("learned"), edit.get("bank") or ())
             from studio.trends import look
             body = json.dumps({"idea": idea, "research": look()[:5]}).encode()
             request(f"{url}/api/worker/edit/ideas", password, body, "application/json")
@@ -189,6 +254,12 @@ def _edit(url, password):
         if edit.get("idea"):
             from studio.ollama_edit import write
             title, scenes = write(edit["idea"], edit["scenes"], edit.get("learned"))
+            if edit["id"].startswith("sharpen-"):
+                from studio.ollama_edit import ask
+                old, new = (ideas.retell(ask, [s["narration"] for s in x])[0] for x in (edit["scenes"], scenes))
+                writers_log(f"Script {edit['episode_id']}: the old one got {old:.1f}, the new one {new:.1f}.")
+                if new < old + .4:
+                    title, scenes = "", []
         elif edit.get("notes"):
             from studio.ollama_edit import revise
             title, scenes = revise(edit["title"], edit["scenes"], edit["notes"])
@@ -227,17 +298,28 @@ def main(once=False):
     if not voices:
         raise SystemExit("No narration voice is installed. Run Setup-Render-Worker.bat again.")
     print(f"Connected worker for {url} (voices: {voices}). Leave this window open.", flush=True)
+    if once:
+        office(url, password, True)
+    else:
+        threading.Thread(target=office, args=(url, password), daemon=True).start()
     while True:
         try:
-            run_edit(url, password)
             job = request(f"{url}/api/worker/job?providers={voices}", password)["job"]
             if job:
                 from studio.ollama_edit import rest
-                rest()
-                run_job(url, password, job)
+                CAMERA.set()  # the writer finishes the script in hand, then the camera has the card
+                with CARD:
+                    rest()
+                    run_job(url, password, job)
+                CAMERA.clear()
+                time.sleep(20)  # let the writer in before the next video
             else:
                 try:
-                    run_preview(url, password)
+                    if CARD.acquire(blocking=False):
+                        try:
+                            run_preview(url, password)
+                        finally:
+                            CARD.release()
                 except subprocess.SubprocessError:
                     print("Could not picture a new set; will try again later.", flush=True)
         except urllib.error.HTTPError as exc:
@@ -246,6 +328,8 @@ def main(once=False):
             print(f"Site returned {exc.code}; retrying.", flush=True)
         except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
             print(f"Cannot reach the site ({exc}); retrying.", flush=True)
+        finally:
+            CAMERA.clear()
         if once:
             return
         time.sleep(15)

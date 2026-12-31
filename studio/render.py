@@ -312,9 +312,18 @@ def render_episode(storyboard,out_dir,preview=True,*,resolution=None,sample_fps=
             if words and voice_provider=="local" and not _has_flite(ffmpeg):
                 raise RenderError("Local synthetic narration unavailable; provide an original WAV or remove the narration for a silent visual proof.")
             mode={"elevenlabs":"elevenlabs_configured_voice","kokoro":"kokoro_onnx_local_cpu","pocket":"pocket_tts_local_cpu","local":"local_flite_kal16_preview_voice"}[voice_provider] if words else "silent_no_narration"
-            pieces=[]
+            pieces=[];told=None
+            if words and voice_provider=="kokoro":
+                from studio import story_voice
+                if story_voice.ready():
+                    try:
+                        spoken=[i for i,r in enumerate(scenes) if r["narration"]]
+                        told=dict(zip(spoken,story_voice.speak([scenes[i]["narration"] for i in spoken],work)));mode="storyteller_qwen3_tts_local"
+                    except Exception as exc:print(f"Using the Kokoro voice this time: {exc}",flush=True)
             for i,r in enumerate(scenes):
-                if r["narration"] and voice_provider=="elevenlabs":
+                if told and i in told:
+                    wav=told[i];pcm=_wav_samples(wav);r["voice_details"]={"provider":"storyteller_qwen3_tts_local","model":"Qwen3-TTS 1.7B Base","voice":"storyteller (invented)"}
+                elif r["narration"] and voice_provider=="elevenlabs":
                     from studio.voice import eleven_scene
                     wav,timing,cached=eleven_scene(r["narration"],work,i,
                         scenes[i-1]["narration"] if i else "",scenes[i+1]["narration"] if i+1<len(scenes) else "",ffmpeg)
@@ -390,7 +399,7 @@ def render_episode(storyboard,out_dir,preview=True,*,resolution=None,sample_fps=
         # One big moment at most, and only if a line asks for one; the escalation scene wins a tie.
         climax=max((i for i,r in enumerate(scenes) if r["fx"]),key=lambda i:(scenes[i]["scene_type"]=="escalation",i),default=None)
         for index,r in enumerate(scenes):r["climax"]=index==climax
-        visual_recipe={"width":w,"height":h,"sample_fps":fps,"scenes":[{k:r[k] for k in ("scene_type","props","location","place","action","character","frames","shot","lead","set","climax","last","staging","view","who","sign","fx","narration","words") if k in r} for r in scenes],
+        visual_recipe={"width":w,"height":h,"sample_fps":fps,"scenes":[{k:r[k] for k in ("scene_type","props","location","place","action","character","frames","shot","lead","crew","set","climax","last","staging","view","who","sign","move","fx","narration","words") if k in r} for r in scenes],
                        "source_sha256":hashlib.sha256(script.read_bytes()+script.with_name("filmcraft.py").read_bytes()+script.with_name("render_techniques.py").read_bytes()).hexdigest(),
                        "filmcraft":os.getenv("STORYLINE_FILMCRAFT","0" if preview else "1"),
                        "engine":os.getenv("STORYLINE_RENDER_ENGINE","EEVEE"),"hdri":sorted(p.name for p in (Path(__file__).resolve().parents[1]/"assets"/"polyhaven").glob("*.hdr"))+sorted(p.name for p in (Path(__file__).resolve().parents[1]/"assets"/"polyhaven"/"tex").glob("*.jpg")),"cast":os.getenv("STORYLINE_CAST","crew"),"cast_source":hashlib.sha256(script.with_name("people.py").read_bytes()+script.with_name("poly_graphics.py").read_bytes()+script.with_name("action.py").read_bytes()+script.with_name("type3d.py").read_bytes()+script.with_name("worlds.py").read_bytes()+script.with_name("backdrop.py").read_bytes()+script.with_name("shots.py").read_bytes()+script.with_name("places.py").read_bytes()+script.with_name("things.py").read_bytes()+script.with_name("gags.py").read_bytes()+script.with_name("steps.py").read_bytes()).hexdigest(),"samples":os.getenv("STORYLINE_RENDER_SAMPLES","default")}

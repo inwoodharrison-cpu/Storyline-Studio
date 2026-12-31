@@ -279,7 +279,7 @@ def pose_frame(shot,i,*,record_keys=False):
         walking=max(0.,1-t/.14) if int(s.get("shot",0))==0 and not gag else 0.
         if gag:
             sec=i/max(1,scene.render.fps)
-            people.pose(a,t,sec,"idle" if hands or gag["kind"]=="bed" else "react" if gag["kind"]=="legs" else "idle",jaw=0,gesture=plan["gesture"][i],nod=plan["head_nod"][i],walking=1. if shot.get("stage_walk") else 0.,record=i+1 if record_keys else None,hands=hands,look=look)
+            people.pose(a,t,sec,"idle",move=None if shot.get("stage_walk") or gag["kind"]=="bed" else s.get("move"),jaw=0,gesture=plan["gesture"][i],nod=plan["head_nod"][i],walking=1. if shot.get("stage_walk") else 0.,record=i+1 if record_keys else None,hands=hands,look=look)
             gag["extras"](sec,i+1 if record_keys else None)
         else:        people.pose(a,t,i/max(1,scene.render.fps),action,jaw=plan["jaw"][i],gesture=plan["gesture"][i],nod=plan["head_nod"][i],walking=min(1.,walking*3),record=i+1 if record_keys else None,reach=(tuple(props[0][1]["base_location"][:2])+(max(.95,props[0][1]["base_location"][2]),) if props[0][1]["large"] else tuple(props[0][1]["base_location"])) if props else None)
     elif a and a.get("production_character_id")!="merv":
@@ -344,7 +344,7 @@ def pose_frame(shot,i,*,record_keys=False):
     if gag:
         slam=shot.get("titles") and any(x<=i<y for _,x,y in shot["titles"].slams)
         spot,aim,lens,roll=gag["cut"](0 if slam else i/max(1,scene.render.fps));target=Vector(aim);roll=math.radians(roll)
-        cam.location=target+(Vector(spot)-target)*(1-.06*ease);near=.6;aperture=4.0
+        cam.location=target+(Vector(spot)-target)*(1-.06*ease);near=.6;aperture=4.0 if (target-cam.location).length>1.9 else 14.0  # words stay sharp in the close-ups
     elif shot.get("world") and a:
         import shots
         slam=shot.get("titles") and any(x<=i<y for _,x,y in shot["titles"].slams)

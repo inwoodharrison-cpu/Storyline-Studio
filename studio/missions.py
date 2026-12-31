@@ -23,7 +23,8 @@ DAILY_MIN, BONUS_AT, BONUS_XP = 5, 10, 50
 def approved_today(c):
     """Videos the owner approved today (UTC, which is UK time in winter)."""
     return c.execute("SELECT COUNT(DISTINCT episode_id) FROM events WHERE agent='owner' AND action='approval' "
-                     "AND message LIKE '%approved%' AND date(created_at)=date('now')").fetchone()[0]
+                     "AND message LIKE '%approved%' AND date(created_at)=date('now') "
+                     "AND episode_id IN (SELECT id FROM episodes WHERE approval LIKE '%\"approved\"%')").fetchone()[0]
 
 
 def counts(store):

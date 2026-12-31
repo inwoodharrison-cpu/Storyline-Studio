@@ -475,12 +475,16 @@ def lights(scene, col, kind):
         kind, ((1, .93, .8), (.7, .92, 1), (1, .82, .45)))
     if kind == "bedroom":
         key, fill, rim = (.72, .8, 1), (.35, .48, 1), (1, .72, .4)
-    # Big soft lamps, close to daylight: toys photographed in a light tent, not a dim room.
+    # Four named lamps, as Blender Studio lights its films. The key shapes the face, a broad soft key opens the
+    # shadows on the same side, the fill stays low so the form survives, and two rims lift the cast off the set.
     if kind != "bedroom":
-        key, fill, rim = ([c * .4 + .6 for c in lamp] for lamp in (key, fill, rim))
-    _light(col, (-2.2, -3.4, 3.4), 125, 3.2, key)
-    _light(col, (2.8, -2.8, 1.9), 70, 3.0, fill)
-    _light(col, (1.6, 1.4, 3.0), 45, 1.4, rim)
+        key, fill, rim = ([c * .65 + .35 for c in lamp] for lamp in (key, fill, rim))
+    day = .6 if outdoor else .85  # outside, the sun does half the work
+    _light(col, (-2.4, -3.1, 3.3), 150 * day, 1.5, key)
+    _light(col, (-1.0, -4.4, 2.3), 55 * day, 3.6, key)
+    _light(col, (3.1, -2.6, 1.6), 34, 3.2, fill)
+    _light(col, (2.1, 1.5, 2.7), 85, 1.0, rim)
+    _light(col, (-2.2, 1.5, 2.6), 60, 1.0, fill)
     if outdoor:
         sun = bpy.data.lights.new("world sun", "SUN")
         sun.energy, sun.angle, sun.color = (2.0 if kind in ("street", "field") else .9), .08, key

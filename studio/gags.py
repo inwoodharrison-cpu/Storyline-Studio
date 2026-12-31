@@ -6,8 +6,9 @@ import math
 import re
 
 try:
-    from studio import steps
+    from studio import moves, steps
 except ImportError:  # inside Blender the studio folder itself is on the path
+    import moves
     import steps
 
 # What the storyboard artist can choose from, in words the writer model understands.
@@ -27,10 +28,13 @@ VIEWS = {"front": "From the front", "left": "From the left", "right": "From the 
 GUESTS = {"grump": ("The grump", "an old man in a flat cap with a big white moustache"), "showman": ("The showman", "a loud man with a silver quiff and a gold bow tie"),
           "dame": ("The dame", "a woman with a tall ginger beehive, glasses and pearls"), "beanpole": ("The beanpole", "a very tall thin man with curly black hair, glasses and a red bow tie")}
 
+CROWD = ("look_around", "whisper", "arms_crossed", "phone_call", "shake_head", "point", "scratch_head", "laugh")  # what people in the background get up to
+CREW = ("lead", "research", "writer", "storyboard", "reviewer", "renderer", "scheduler", "publisher", "analytics")  # the studio's own cast
+
 
 def keep(row):
     """The parts of a storyboard line that only this module understands."""
-    return {k: row[k] for k, options in (("staging", STAGINGS), ("view", VIEWS), ("who", GUESTS), ("sign", steps.SIGNS)) if isinstance(row.get(k), str) and row[k] in options}
+    return {k: row[k] for k, options in (("staging", STAGINGS), ("view", VIEWS), ("who", {*GUESTS, *CREW}), ("sign", steps.SIGNS), ("move", moves.ACTING)) if isinstance(row.get(k), str) and row[k] in options}
 
 
 def look_from(cams, view):
@@ -208,6 +212,7 @@ def apply(shot, kind):
         """A few different people, copied to make a crowd."""
         names = ["grump", "showman", "dame", "beanpole"]
         rng.shuffle(names)
+        names = [*spec.get("crew", [])[:2], *names]  # the characters you approved come first
         if spec.get("who") in names:  # the one asked for stands at the front
             names.remove(spec["who"])
             names.insert(0, spec["who"])
@@ -263,7 +268,7 @@ def apply(shot, kind):
         lift = .5
         host.location, host.rotation_euler.z = (-.72, .55, 0), math.radians(35)
         host["base_location"] = tuple(host.location)
-        skin, shoe = people.CAST["lead"]["skin"], "33241e"
+        skin, shoe = people.CAST[spec.get("lead") or "lead"]["skin"], "33241e"
         limbs = []
         leg = people._sculpt("prop leg", col, None, (0, 0, 0), [((0, 0, .05), (0, 0, -lift + .1), .06, .045)], skin)
         foot = people._sculpt("prop shoe", col, leg, (0, 0, -lift + .06), [((0, 0, 0), (.11, 0, -.012), .055, .05)], shoe, .4, squash=(1, 1.05, .8))
@@ -285,7 +290,7 @@ def apply(shot, kind):
         cams = [((.1, -4.8, .95), (0, -.2, .98), 42, 0), ((.5, -3.1, .25), (.05, -.5, .78), 30, 0), ((1.6, -4.0, 1.5), (0, -.3, .95), 42, 4)]
     elif kind == "help":
         k = min(.78 / w, .72 / h) * (1.35 if h > 1.3 * w and h > 1.2 else 1)
-        other = person(spec.get("who") if spec.get("who") in GUESTS else rng.choice(list(GUESTS)), (.6, 0, 0), math.radians(-62))
+        other = person(spec.get("who") if spec.get("who") in {*GUESTS, *CREW} else rng.choice(list(GUESTS)), (.6, 0, 0), math.radians(-62))
         host.location, host.rotation_euler.z = (-.6, 0, 0), math.radians(62)
         host["base_location"] = tuple(host.location)
         reach = max(.12, min(.3, w * k / 2 - .02))
@@ -374,12 +379,44 @@ def apply(shot, kind):
 
     cams = look_from(cams, spec.get("view"))
 
+    from mathutils import Euler, Vector
+
+    def face():
+        """Right in on the host's deadpan face, wherever he is standing."""
+        head = people.controls(host)["head"].matrix_world
+        eye, aim = head @ Vector((.04, -1.32, .03)), head @ Vector((0, -.12, .0))
+        return tuple(eye), tuple(aim), 62, 0
+
+    def thing(side):
+        """Right in on the thing it is all about."""
+        big = max(prop.dimensions) or .5
+        at = prop.matrix_world.translation
+        away = Vector(cams[0][0]) - at
+        away.z = max(.12, away.z * .5)
+        away = away.normalized() * max(.95, big * 1.75)
+        away.rotate(Euler((0, 0, math.radians(26 * side))))
+        return tuple(at + away), tuple(at), 48, 4 * side
+
+    # Cut like the owner's reference: about once a second, jumping between the whole picture and something close.
+    size = max(prop.dimensions)
+    close = kind not in ("swarm", "giant", "pile") and .12 < size < 1.7
+    steady = [("cam", 0), ("thing", 1), ("cam", 1), ("face", 0), ("cam", 2), ("thing", -1)] if close else [("cam", 0), ("face", 0), ("cam", 1), ("cam", 2)]
+    order = [("face", 0), *steady] if not int(spec.get("shot", 0)) else steady
+    count = max(2, round(seconds / 1.02))
+    beat = seconds / count
+
     def cut(sec):
-        """A new angle about every second and a half, and back to the main one for the ending."""
-        n = int(sec / 1.45)
-        if spec.get("last") and sec > seconds - 1.1:
-            n = 0
-        return cams[n % len(cams)]
+        n = min(count - 1, int(sec / beat))
+        if n == count - 1 and count > 2:
+            what, k = "cam", 0  # every line ends on the whole picture
+        else:
+            what, k = order[n % len(order)]
+        into = sec - n * beat
+        bpy.context.view_layer.update()
+        eye, aim, lens, roll = face() if what == "face" else thing(k) if what == "thing" else cams[k % len(cams)]
+        # Every shot is already moving: a small push in that starts fast.
+        push = 1 - .07 * (1 - (1 - min(1, into / beat)) ** 2)
+        return tuple(a + (e - a) * push for e, a in zip(eye, aim)), aim, lens, roll
 
     def run(i):
         sec, t = i / fps, i / max(1, spec["frames"] - 1)
@@ -394,7 +431,7 @@ def apply(shot, kind):
         for n, p in enumerate(parts["extras"]):
             if p in parts.get("still", ()):
                 continue
-            people.pose(p, .5, sec + n * 1.7, "react" if kind == "help" else "idle", jaw=0, gesture=.2, nod=0, record=record, hands=parts["hands"].get(p))
+            people.pose(p, .5, sec + n * 1.7, "react" if kind == "help" else "idle", move=None if parts["hands"].get(p) or kind == "help" else CROWD[(n + int(spec.get("shot", 0))) % len(CROWD)], jaw=0, gesture=.2, nod=0, record=record, hands=parts["hands"].get(p))
     run(0)
     shot["gag"] = {"movers": parts.get("movers", []), "run": run, "extras": extras, "cut": cut, "kind": kind}
     shot["studio"] = True

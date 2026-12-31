@@ -90,6 +90,7 @@ WORLDS = {
                                ("hold", "PAY it. {again}", "pay|paid"))},
 }
 WHERE = {"hold": "kitchen", "help": "kitchen", "carry": "street", "crowd": "station", "giant": "street", "legs": "street", "swarm": "street", "bed": "bedroom", "pile": "street", **PLACE}
+ACTS = ("shrug", "stop", "explain", "think", "facepalm", "nod")  # what the host does on each line unless the storyboard artist picks better
 KINDS = (("Hook", "intro", "point"), ("The obvious move", "object", "react"), ("What to do instead", "inspection", "scan"),
          ("Somebody helps", "reaction", "point"), ("Too far", "escalation", "react"), ("Payoff", "resolution", "sulk"))
 COUNTER = {"a baby": "shop", "a poorly relative": "station", "a plant": "shop", "a stray dog": "station", "a house guest": "station",
@@ -146,7 +147,7 @@ def scenes(world, thing, lines):
         place = COUNTER[world] if staging == "counter" else CROWD.get(world, "station") if staging == "crowd" else FIRST[world] if i == 0 or staging == "help" else WHERE[staging]
         words = len(re.findall(r"[a-z0-9']+", line.lower()))
         out.append({"title": title, "narration": line, "visual": f"{title}: {line}"[:800], "scene_type": kind, "seconds": max(3, min(12, round(words / 2.6) + 1)),
-                    "location": place, "action": action, "props": [thing], "staging": staging, "view": views[i], "sign": w["sign"], "who": w["who"]})
+                    "location": place, "action": action, "props": [thing], "staging": staging, "view": views[i], "sign": w["sign"], "who": w["who"], "move": ACTS[i]})
     short = 22 - sum(s["seconds"] for s in out)
     for s in out:
         if short > 0:

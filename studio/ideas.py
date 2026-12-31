@@ -10,6 +10,7 @@ import random
 import re
 
 from studio import chains, igtools
+from studio.moves import ACTING, MOVES
 from studio.gags import GUESTS, STAGINGS, VIEWS
 from studio.profiles import for_storyboard
 from studio.things import mentioned
@@ -90,7 +91,7 @@ def _same_subject(one, two):
 BRIEF = """THE PROJECT
 You work for Storyline, a small studio where a team of agents makes short vertical videos for TikTok, Instagram and YouTube.
 The goal: 5 to 10 good videos a day that real people in Britain watch to the end and send to a friend. Quality beats quantity.
-Each video is 30 to 40 seconds of deadpan 'What to do if' advice, filmed as a 3D clay-toy world with the same host every time.
+Each video is 30 to 40 seconds of deadpan 'What to do if' advice, filmed as a 3D clay-toy world with one of the studio's own characters as the host.
 Your words are all the viewer gets: they are spoken aloud, shown as big 3D captions and acted out on screen.
 So every line must be clear, make sense heard once, and be something that can be shown.
 The owner reviews every video before anything is posted. Learn from what they approve and what they bin.
@@ -169,12 +170,18 @@ RULES = (
     "Weak, never do this: 'Your phone is your manager. It wants a bonus in quid. Pretend it's a broken clock. It'll ask for directions.' Four different jokes, nothing follows, nothing to film.\n")
 
 
-def research(generate, trends=(), used=()):
+def at(agent, doing):
+    """Tells the factory floor who is doing what right now. The worker replaces this."""
+
+
+def research(generate, trends=(), used=(), popular=()):
     """The researcher adds fresh mistakes to the planner's own, each tied to what it leads to."""
+    at("research", "Hunting for new ideas")
     seen = "\n".join(f"- {t['title']} ({t['views']:,} views)" for t in list(trends)[:8])
     worlds = "\n".join(f"- {w}: {v['starts']}. For example: {', '.join(list(chains.MISTAKES[w].values())[:3])}" for w, v in chains.WORLDS.items())
     reply = generate(f"{brief('research')}\nYou are the researcher. "
                      + (f"These short videos are getting watched:\n{seen}\nNotice which everyday things people laugh at. Never copy them.\n" if seen else "")
+                     + (f"Words in the titles that do best: {', '.join(popular)}.\n" if popular else "")
                      + "Find small mistakes people really make at home, at the shops or at work. Each one must be the obvious REASON for what happens to the thing.\n"
                      f"What can happen, and good mistakes for each:\n{worlds}\n"
                      f"The thing must be one of: {', '.join(chains.THINGS.values())}. Write 5 new ones, 4 to 9 words each, starting with a verb and naming the thing. "
@@ -190,12 +197,13 @@ def research(generate, trends=(), used=()):
     return out
 
 
-def reason(generate, options):
+def reason(generate, options, think=True):
     """The reviewer keeps the openings where the mistake really explains what happens."""
+    at("reviewer", f"Marking {len(options)} ideas")
     reply = generate(brief("reviewer") + "\nYou are the reviewer. These are openings for deadpan advice videos. Give each a mark from 1 to 10 for: "
                      "would a stranger see at once why the mistake led to that, and want to know what you do next?\n"
                      + "\n".join(f"{i}. If you {m} and {chains.WORLDS[w]['starts']}" for i, (_, m, w) in enumerate(options, 1))
-                     + '\nUse the whole range. Reply with JSON only: {"marks": [n, n, ...]}', think=True)
+                     + '\nUse the whole range. Reply with JSON only: {"marks": [n, n, ...]}', think=think)
     marks = reply.get("marks") if isinstance(reply.get("marks"), list) else []
     marks = [float(m) if isinstance(m, (int, float)) else 0.0 for m in marks][:len(options)]
     return marks + [5.0] * (len(options) - len(marks))
@@ -211,10 +219,11 @@ BLUEPRINT = """BLUEPRINT, from the videos the owner chose as the reference
 - The daftness is all in the situation. The sentences themselves are plain and clear."""
 
 
-def best_idea(generate, used=(), minimum=6.0, rng=None, learned="", trends=()):
+def best_idea(generate, used=(), minimum=6.0, rng=None, learned="", trends=(), bank=()):
     """The opening worth writing next, or "" if nothing fresh is left."""
     rng = rng or random.Random()
-    options = research(generate, trends, used)[:3] + chains.pick(rng, used, 5)
+    saved = [(b["thing"], b["mistake"], b["world"]) for b in bank][:5]  # the best Robin has put by
+    options = saved + chains.pick(rng, [*used, *(b["idea"] for b in bank)], 8 - len(saved)) if len(saved) >= 3 else saved + research(generate, trends, used)[:3] + chains.pick(rng, used, 5)
     if not options:
         note("No fresh openings left; the researcher will try again.")
         return ""
@@ -256,6 +265,7 @@ def plan_for(generate, premise):
 
 def retell(generate, lines):
     """The clarity test: a stranger hears it once. Returns (mark out of 10, what lost them)."""
+    at("reviewer", "Reading the new script")
     reply = generate(brief("reviewer") + "\nYou are the reviewer. You hear this advice once, on your phone, knowing nothing about it.\n"
                      + "\n".join(f"{i}. {x}" for i, x in enumerate(lines, 1))
                      + "\nAn impossible thing happening is fine; that is the show. Judge only the telling. Retell it in one sentence. Then mark, 1 to 10: "
@@ -270,12 +280,19 @@ def retell(generate, lines):
 
 def cameras(generate, lines, scenes):
     """The storyboard artist chooses where the camera stands and who else is in it. What happens is already planned."""
+    at("storyboard", "Planning the shots")
     reply = generate(f"{brief('storyboard')}\nYou are the storyboard artist. Choose where the camera stands for each line so it is easy to follow with the sound off.\n"
                      + for_storyboard()
                      + "\n".join(f"{i}. {x} [on screen: {STAGINGS[s['staging']]}]" for i, (x, s) in enumerate(zip(lines, scenes), 1))
                      + f"\nview is one of {json.dumps(VIEWS)}. Use front when two people or a whole action must be seen. Use another only when it helps, twice at most.\n"
                      f"who is the other person in the picture, one of {list(GUESTS)}, whoever suits what is said. Keep the same person all the way through.\n"
-                     'Reply with JSON only: {"views": [str, str, str, str, str, str], "who": str}')
+                     f"moves is what the host's body does on each line, each one of {json.dumps({k: MOVES[k][0] for k in ACTING})}. Pick what fits the words, and never the same one twice.\n"
+                     'Reply with JSON only: {"views": [str, str, str, str, str, str], "moves": [str, str, str, str, str, str], "who": str}')
+    acts = reply.get("moves") if isinstance(reply.get("moves"), list) else []
+    if len(acts) == len(scenes):
+        for scene, act in zip(scenes, acts):
+            if isinstance(act, str) and act in ACTING:
+                scene["move"] = act
     views = reply.get("views") if isinstance(reply.get("views"), list) else []
     if len(views) == len(scenes) and all(isinstance(v, str) and v in VIEWS for v in views) and sum(v != "front" for v in views) <= 3:
         for scene, v in zip(scenes, views):
@@ -297,6 +314,7 @@ JOB = ("Finish this sentence calmly, in a few words that make you want to hear t
 def next_line(generate, world, thing, lines, opening, learned="", after=(), why=""):
     """Five attempts at one line, checked, then the reviewer keeps the best one. after holds the lines that already follow it."""
     n, name = len(lines), chains.THINGS.get(thing, thing.replace("_", " "))
+    at("writer", f"Rewriting line {n + 1}")
     model = next(e for w, e in EXAMPLES if w == world)
     others = random.sample([e for w, e in EXAMPLES if w != world], 3)
     note_for = chains.outline(world, opening).split("\n")[n - 1].split(": ", 1)[1] if n else f"If {opening}, ..."
@@ -317,7 +335,7 @@ def next_line(generate, world, thing, lines, opening, learned="", after=(), why=
             line = spoken(igtools.clean(" ".join(str(row).split())))
             wrong = chains.check_line(world, thing, n, line, opening)
             wrong += [f"nobody says it like that: {p}" for p in stiffness(line) if n or "20 words" not in p] + [f"remove '{b}'" for b in _banned(line)]
-            same = next((c for e in [*others, model] if n and (c := chains.copied(line, e[n], 9 if n in (2, 5) else 8))), "")
+            same = next((c for e in [*others, model] if n and (c := chains.copied(line, e[n], 10))), "")
             wrong += [f"'{same}' is from another video"] if same else []
             if line in good:
                 continue
@@ -340,6 +358,7 @@ def next_line(generate, world, thing, lines, opening, learned="", after=(), why=
 def draft(generate, world, thing, opening, learned=""):
     """The whole story in one go, thought through first."""
     name = chains.THINGS.get(thing, thing.replace("_", " "))
+    at("writer", f"Writing about a {name}")
     model, other = random.sample([e for w, e in EXAMPLES if w != world], 2)  # its own world's example gets copied, so it is never shown
     reply = generate(f"{brief('writer')}{RULES}\n{HUMAN}\n{BLUEPRINT}{learned}\n"
                      "A finished script, for the voice:\n" + "\n".join(f"{i}. {x}" for i, x in enumerate(other, 1))
@@ -362,7 +381,7 @@ def faults(world, thing, lines, opening):
     out = {}
     for n, line in enumerate(lines):
         wrong = chains.check_line(world, thing, n, line, opening) + [f"nobody says it like that: {p}" for p in stiffness(line) if n or "20 words" not in p] + [f"remove '{b}'" for b in _banned(line)]
-        same = next((c for _, e in EXAMPLES if n and (c := chains.copied(line, e[n], 9 if n in (2, 5) else 8))), "")
+        same = next((c for _, e in EXAMPLES if n and (c := chains.copied(line, e[n], 10))), "")
         if same:
             wrong.append(f"'{same}' is from another video")
         if wrong:

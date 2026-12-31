@@ -1,39 +1,32 @@
-// Bolted robot arms, a code-built skyline, self-spacing carts, moving lights,
+// Bolted robot arms, self-spacing carts, moving lights,
 // flames, shattering phones and movement blur for the factory floor.
 import * as THREE from 'three';
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {ShaderPass} from 'three/addons/postprocessing/ShaderPass.js';
 
 const rand=seed=>()=>(seed=(seed*16807)%2147483647)/2147483647;
 
-function skyline(scene,end){
-  const r=rand(7),c=document.createElement('canvas');c.width=64;c.height=128;const g=c.getContext('2d');
-  g.fillStyle='#141a38';g.fillRect(0,0,64,128);
-  for(let y=6;y<124;y+=10)for(let x=6;x<58;x+=12){g.fillStyle=r()<.38?(r()<.7?'#ffd08a':'#7fe4ff'):'#222b52';g.fillRect(x,y,6,5)}
-  const map=new THREE.CanvasTexture(c);map.colorSpace=THREE.SRGBColorSpace;
-  const count=Math.ceil((end+40)/1.9),mesh=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshBasicMaterial({map,fog:false,color:'#8d95b8'}),count),m=new THREE.Matrix4();
-  for(let i=0;i<count;i++){const w=1.1+r()*1.2,h=3+r()*7;m.makeScale(w,h,1);m.setPosition(-20+i*1.9+r()*.5,h/2-.5,-12-r()*3);mesh.setMatrixAt(i,m)}
-  scene.add(mesh);
-}
-
 // A two-part arm: the joint angles are solved so the claw lands on its target.
+const lathe=(points,seg=28)=>new THREE.LatheGeometry(points.map(([r,y])=>new THREE.Vector2(r,y)),seg);
 function robotArm(scene,x,color){
-  const steel=new THREE.MeshStandardMaterial({color:'#8c96b4',metalness:.85,roughness:.3});
-  const paint=new THREE.MeshStandardMaterial({color,metalness:.45,roughness:.35});
+  const shell=new THREE.MeshStandardMaterial({color:'#e6ebf4',metalness:.15,roughness:.28}),steel=new THREE.MeshStandardMaterial({color:'#2b3246',metalness:.6,roughness:.35});
+  const paint=new THREE.MeshStandardMaterial({color,metalness:.1,roughness:.32}),line=new THREE.MeshBasicMaterial({color:new THREE.Color(color).multiplyScalar(1.4)});
   const root=new THREE.Group();root.position.set(x,0,-.02);scene.add(root);
   const add=(parent,geometry,material,px=0,py=0,pz=0)=>{const o=new THREE.Mesh(geometry,material);o.position.set(px,py,pz);o.castShadow=true;parent.add(o);return o};
-  add(root,new THREE.CylinderGeometry(.24,.3,.14,20),steel,0,.07);
-  add(root,new THREE.CylinderGeometry(.09,.12,1.3,14),paint,0,.75);
-  for(let i=0;i<6;i++)add(root,new THREE.SphereGeometry(.025,8,6),steel,Math.cos(i*1.047)*.25,.15,Math.sin(i*1.047)*.25);
+  add(root,lathe([[0,0],[.3,0],[.31,.05],[.2,.12],[.13,.2],[.1,1.2],[.14,1.3],[.14,1.42],[0,1.45]]),shell);
+  add(root,new THREE.TorusGeometry(.3,.012,8,40),line,0,.07).rotation.x=Math.PI/2;add(root,new THREE.TorusGeometry(.135,.01,8,30),line,0,1.32).rotation.x=Math.PI/2;
   const shoulder=new THREE.Group();shoulder.position.y=1.45;root.add(shoulder);
   const L1=.8,L2=.75,upper=new THREE.Group(),lower=new THREE.Group();shoulder.add(upper);
-  const link=(parent,length)=>{add(parent,new THREE.BoxGeometry(.13,.11,length),paint,0,0,length/2);add(parent,new THREE.CylinderGeometry(.085,.085,.17,16),steel).rotation.z=Math.PI/2;
-    for(const z of[length*.25,length*.75])add(parent,new THREE.SphereGeometry(.022,8,6),steel,0,.062,z)};
-  link(upper,L1);lower.position.z=L1;upper.add(lower);link(lower,L2);
+  const link=(parent,length,r)=>{const bone=add(parent,new THREE.CapsuleGeometry(r,length-.14,8,20),paint,0,0,length/2);bone.rotation.x=Math.PI/2;
+    const joint=add(parent,new THREE.CylinderGeometry(r*1.5,r*1.5,r*2.7,28),shell);joint.rotation.z=Math.PI/2;const cap=add(parent,new THREE.CylinderGeometry(r*.8,r*.8,r*2.9,24),steel);cap.rotation.z=Math.PI/2;
+    const cuff=add(parent,new THREE.CylinderGeometry(r*1.13,r*1.13,.07,22),shell,0,0,length*.3);cuff.rotation.x=Math.PI/2;
+    const cable=add(parent,new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(new THREE.Vector3(0,r*1.3,.04),new THREE.Vector3(0,r*2.5,length*.5),new THREE.Vector3(0,r*1.1,length-.05)),12,.016,6),steel);return cable};
+  link(upper,L1,.078);lower.position.z=L1;upper.add(lower);link(lower,L2,.062);
   const claw=new THREE.Group();claw.position.z=L2;lower.add(claw);
   add(claw,new THREE.SphereGeometry(.07,12,10),steel);
-  const fingers=[-1,1].map(s=>add(claw,new THREE.BoxGeometry(.035,.05,.18),steel,s*.07,0,.1));
+  const fingers=[-1,1].map(s=>add(claw,new RoundedBoxGeometry(.035,.06,.18,3,.014),shell,s*.07,0,.1));
   const v=new THREE.Vector3();
-  return(target,grip)=>{
+  const move=(target,grip)=>{
     v.copy(target).sub(root.position);v.y-=1.45;
     const flat=Math.hypot(v.x,v.z),d=Math.max(.15,Math.min(L1+L2-.02,Math.hypot(flat,v.y)));
     const bend=Math.acos(THREE.MathUtils.clamp((d*d-L1*L1-L2*L2)/(2*L1*L2),-1,1));
@@ -41,17 +34,19 @@ function robotArm(scene,x,color){
     shoulder.rotation.y=Math.atan2(v.x,v.z);upper.rotation.x=-lift;lower.rotation.x=bend;
     fingers[0].position.x=-.04-.05*grip;fingers[1].position.x=.04+.05*grip;
   };
+  return{move,root};
 }
 
 function carts(scene,end){
-  const span=end+16,list=[];
+  const span=end+16,list=[],shell=new THREE.MeshStandardMaterial({color:'#e6ebf4',metalness:.1,roughness:.3}),dark=new THREE.MeshStandardMaterial({color:'#1d2335',metalness:.4,roughness:.4});
   for(let i=0;i<5;i++){
     const g=new THREE.Group();const color=['#ff3d9a','#37d6ff','#ffc24b','#7cf29a','#b085ff'][i];
     const add=(geometry,material,x,y,z)=>{const o=new THREE.Mesh(geometry,material);o.position.set(x,y,z);o.castShadow=true;g.add(o);return o};
-    add(new THREE.BoxGeometry(.8,.2,.46),new THREE.MeshStandardMaterial({color:'#2a3154',metalness:.8,roughness:.3}),0,.2,0);
-    add(new THREE.BoxGeometry(.4,.24,.36),new THREE.MeshStandardMaterial({color,metalness:.3,roughness:.5}),-.1,.42,0);
-    for(const x of[-.28,.28])for(const z of[-.24,.24])add(new THREE.CylinderGeometry(.1,.1,.07,14),new THREE.MeshStandardMaterial({color:'#0b0d18'}),x,.1,z).rotation.x=Math.PI/2;
-    for(const z of[-.14,.14])add(new THREE.SphereGeometry(.04,8,6),new THREE.MeshBasicMaterial({color:'#fff4d0'}),.41,.22,z);
+    // A smooth little hauler: white shell, dark deck, a visor and a cargo pod in its own colour.
+    add(new RoundedBoxGeometry(.92,.26,.54,6,.12),shell,0,.24,0);add(new RoundedBoxGeometry(.66,.05,.4,3,.02),dark,-.06,.385,0);
+    add(new RoundedBoxGeometry(.42,.24,.34,5,.07),new THREE.MeshStandardMaterial({color,metalness:.1,roughness:.35}),-.14,.53,0);
+    add(new RoundedBoxGeometry(.05,.11,.36,3,.02),dark,.44,.27,0);add(new THREE.BoxGeometry(.012,.025,.26),new THREE.MeshBasicMaterial({color:'#9ff0ff'}),.468,.27,0);add(new THREE.BoxGeometry(.012,.02,.3),new THREE.MeshBasicMaterial({color:'#ff5a8c'}),-.462,.25,0);
+    for(const x of[-.27,.27])for(const z of[-.25,.25]){const w=add(new THREE.CylinderGeometry(.11,.11,.07,22),dark,x,.11,z);w.rotation.x=Math.PI/2}
     scene.add(g);list.push({g,x:i*span/5,v:.8+(i%3)*.45});
   }
   return(dt,focusX)=>{
@@ -65,7 +60,7 @@ function carts(scene,end){
   };
 }
 
-function flames(scene,x){
+function flames(scene,lights,x){
   const n=110,position=new Float32Array(n*3),age=new Float32Array(n),life=new Float32Array(n),r=rand(31);
   for(let i=0;i<n;i++){life[i]=.5+r()*.7;age[i]=r()*life[i]}
   const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.BufferAttribute(position,3));geometry.setAttribute('heat',new THREE.BufferAttribute(new Float32Array(n),1));
@@ -73,7 +68,7 @@ function flames(scene,x){
     vertexShader:'attribute float heat;varying float h;void main(){h=heat;vec4 p=modelViewMatrix*vec4(position,1.);gl_PointSize=(30.+110.*h)/-p.z*2.;gl_Position=projectionMatrix*p;}',
     fragmentShader:'varying float h;void main(){float d=length(gl_PointCoord-.5);float a=smoothstep(.5,0.,d)*h;gl_FragColor=vec4(mix(vec3(.8,.08,0.),vec3(1.,.7,.2),h),a*.55);}'});
   const points=new THREE.Points(geometry,material);points.frustumCulled=false;scene.add(points);
-  const glow=new THREE.PointLight('#ff7a1e',0,6,1.8);glow.position.set(x,1.2,-.9);scene.add(glow);
+  const glow=new THREE.PointLight('#ff7a1e',0,6,1.8);glow.position.set(x,1.2,-.9);lights.add(glow);
   return(t,dt,on)=>{
     points.visible=on;glow.intensity=on?9+Math.sin(t*23)*2+Math.sin(t*9)*1.5:0;
     if(!on)return;
@@ -110,19 +105,19 @@ export function motionBlurPass(){
     fragmentShader:'uniform sampler2D tDiffuse;uniform float smear;varying vec2 vUv;void main(){vec4 c=vec4(0.);for(int i=0;i<9;i++)c+=texture2D(tDiffuse,vUv+vec2(smear*(float(i)/8.-.5),0.));gl_FragColor=c/9.;}'});
 }
 
-export function createFx(scene,{stations,gap,colors}){
+export function createFx(scene,lights,{stations,gap,colors}){
   const end=gap*(stations-1);
-  skyline(scene,end);
-  const drive=carts(scene,end),burn=flames(scene,4*gap+1.55),shards=shatterer(scene);
-  const arms=colors.map((color,i)=>({move:robotArm(scene,i*gap+1.25,color),x:i*gap+1.25}));
-  const beacons=['#ff3b30','#2f7bff'].map(color=>{const l=new THREE.PointLight(color,0,6,1.7);scene.add(l);return l});
-  const sweep=new THREE.SpotLight('#ffffff',26,12,.42,.6,1.4);scene.add(sweep,sweep.target);
+  const drive=carts(scene,end),burn=flames(scene,lights,4*gap+1.55),shards=shatterer(scene);
+  const arms=colors.map((color,i)=>({...robotArm(scene,i*gap+1.25,color),x:i*gap+1.25}));
+  const beacons=['#ff3b30','#2f7bff'].map(color=>{const l=new THREE.PointLight(color,0,6,1.7);lights.add(l);return l});
+  const sweep=new THREE.SpotLight('#ffffff',26,12,.42,.6,1.4);lights.add(sweep,sweep.target);
   const target=new THREE.Vector3();
   return{
     burst:at=>shards.burst(at),
-    update({t,dt,focusX,filming,phones,busy}){
+    update({t,dt,focusX,filming,phones,busy,reach=99}){
       drive(dt,focusX);shards.update(dt);burn(t,dt,filming);
       arms.forEach((arm,i)=>{
+        arm.root.visible=Math.abs(arm.x-focusX)<reach;if(!arm.root.visible)return;
         // Reach for a phone within range, otherwise tap away at the belt.
         let near=null;for(const p of phones)if(Math.abs(p.g.position.x-arm.x)<1.3){near=p.g.position;break}
         if(near)target.set(near.x,near.y+.72+Math.sin(t*4+i)*.05,near.z-.05);

@@ -1,5 +1,5 @@
 """Runs on the PC: rewrite a storyboard with a free local Ollama model."""
-import json, re, urllib.request
+import json, os, re, urllib.request
 
 HOST = "http://127.0.0.1:11434"
 WRITER = "qwen3:14b"
@@ -22,9 +22,13 @@ def model():
     return max(rows, key=lambda m: m.get("size", 0))["name"]
 
 
-def _generate(prompt, think=False, **options):
-    """One JSON reply. Thinking first is slower and much better, so it is used for writing and judging stories."""
+def _generate(prompt, think=False, light=False, **options):
+    """One JSON reply. Thinking first is slower and much better, so it is used for writing and judging stories.
+    light uses only the processor, for desk work while the graphics card is filming."""
     name = model()
+    if light:
+        options.update(num_gpu=0, num_thread=max(2, (os.cpu_count() or 4) // 3), num_ctx=4096, num_predict=700)
+        think = False
     body = {"model": name, "prompt": prompt, "stream": False, "format": "json", "options": {"num_ctx": 8192, **options}}
     if name.startswith("qwen3"):
         body["think"] = bool(think)
@@ -136,11 +140,16 @@ def ask(prompt, temperature=0.9, think=False):
     return out if isinstance(out, dict) else {}
 
 
-def brainstorm(used, learned=None):
+def brainstorm(used, learned=None, bank=()):
     """A new idea that passed the writing rules, or "" when nothing was good enough."""
     from studio.ideas import best_idea
     from studio.trends import look
-    return best_idea(ask, used, learned=_taste(learned), trends=look())
+    return best_idea(ask, used, learned=_taste(learned), trends=look(), bank=bank)
+
+
+def quick(prompt, temperature=.8, think=False):
+    """Desk work that leaves the graphics card alone."""
+    return _generate(prompt, light=True, temperature=temperature)
 
 
 def _taste(learned):

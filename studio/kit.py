@@ -8,7 +8,9 @@ import random
 import re
 
 from studio.engine import WorkflowError, utc_now
-from studio.people import NAMES as CAST_NAMES
+from studio.people import NAMES, NEWCOMERS
+
+CAST_NAMES = {**NAMES, **NEWCOMERS}
 
 PLACES = ("shop", "street", "parking", "kitchen", "portrait", "station")
 THEMES = {"Morning": "morning", "Teal": "teal", "Sunset": "sunset", "Candy": "candy", "Night": "night", "Mint": "mint"}
@@ -18,7 +20,7 @@ MAX_SETS = 40
 PLATFORMS = ("tiktok", "instagram_reels", "youtube_shorts")
 
 
-LOOK = 2  # goes up when the characters are remodelled
+LOOK = 3  # goes up when the characters are remodelled
 
 
 def init(store):
@@ -30,8 +32,8 @@ def init(store):
           id INTEGER PRIMARY KEY, episode_id INTEGER NOT NULL, platform TEXT NOT NULL, url TEXT NOT NULL,
           views INTEGER, created_at TEXT NOT NULL, UNIQUE(episode_id,platform))""")
         for key, name in CAST_NAMES.items():
-            c.execute("INSERT OR IGNORE INTO kit_items(kind,key,name,recipe,status,created_at) VALUES('cast',?,?,?,'new',?)",
-                      ("cast:" + key, name, json.dumps({"lead": key, "look": LOOK}), utc_now()))
+            c.execute("INSERT OR IGNORE INTO kit_items(kind,key,name,recipe,status,created_at) VALUES('cast',?,?,?,?,?)",
+                      ("cast:" + key, name, json.dumps({"lead": key, "look": LOOK}), "approved" if key in NEWCOMERS else "new", utc_now()))  # the owner has already said yes to the newcomers
         # When the characters are remodelled, ask the PC for new pictures but keep your decisions.
         for row in c.execute("SELECT id,recipe FROM kit_items WHERE kind='cast'").fetchall():
             recipe = json.loads(row["recipe"])
@@ -117,12 +119,18 @@ def dress(store, story, episode_id):
         rows = c.execute("SELECT kind,recipe FROM kit_items WHERE status='approved' ORDER BY id").fetchall()
     leads = [json.loads(r["recipe"])["lead"] for r in rows if r["kind"] == "cast"]
     sets = [json.loads(r["recipe"]) for r in rows if r["kind"] == "set"]
-    lead = ("lead" if "lead" in leads else leads[0]) if leads else None  # one recurring host, like a series
+    # Everyone you approved gets a turn as the host. One host per video, and the others turn up in it.
+    turn = episode_id % len(leads) if leads else 0
+    lead, crew = (leads[turn], leads[turn + 1:] + leads[:turn]) if leads else (None, [])
     scenes = []
     for scene in story["scenes"]:
         scene = dict(scene)
         if lead:
             scene["lead"] = lead
+        if crew:
+            scene["crew"] = crew[:3]
+            if episode_id % 2:  # every other video, one of your characters is the other person too
+                scene["who"] = crew[0]
         matches = [s for s in sets if s["location"] == scene.get("location", "station")]
         if matches:
             pick = matches[episode_id % len(matches)]
@@ -136,6 +144,9 @@ def clean_dressing(row):
     out = {}
     if row.get("lead") in CAST_NAMES:
         out["lead"] = row["lead"]
+    crew = row.get("crew")
+    if isinstance(crew, list) and (crew := [c for c in crew if c in CAST_NAMES][:3]):
+        out["crew"] = crew
     look = row.get("set")
     if isinstance(look, dict) and look.get("theme") in THEMES.values():
         decor = look.get("decor") if isinstance(look.get("decor"), list) else []

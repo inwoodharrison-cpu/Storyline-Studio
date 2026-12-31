@@ -131,7 +131,7 @@ class Titles:
         col.objects.link(self.hud)
         self.hud.parent = camera
         words = spec.get("words") or []
-        self.words = [(word(col, self.hud, clean(w) or "…", .078), a, b) for w, a, b in words]
+        self.words = [(word(col, self.hud, clean(w) or "…", .056), a, b) for w, a, b in words]
         self.slams = []
         if int(spec.get("shot", 0)):
             for body, a, b, plate in plan(words, spec.get("narration", ""), fps, spec["frames"]):
@@ -164,5 +164,5 @@ class Titles:
             if on:
                 t = min(1, (i - a) / max(1, self.fps * .12))
                 root.scale = (root["fit"] * (.7 + .3 * t + .14 * math.sin(math.pi * t)),) * 3
-                root.location = (0, .325 if lens >= 60 else -.2, 0)  # close-ups: above the head, so the mouth shows
+                root.location = (0, -.13, 0)  # small and always in the same spot, so the eyes never hunt for it
                 root.rotation_euler = (math.radians(-8), math.radians(7), 0)

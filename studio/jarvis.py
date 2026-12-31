@@ -139,6 +139,13 @@ class Edits:
         path = self.folder / f"tries-{episode_id}"
         path.write_text(str(self.tries(episode_id) + 1))
 
+    def goes(self, episode_id):
+        path = self.folder / f"goes-{episode_id}"
+        return int(path.read_text() or 0) if path.is_file() else 0
+
+    def went(self, episode_id):
+        (self.folder / f"goes-{episode_id}").write_text(str(self.goes(episode_id) + 1))
+
     def tries(self, episode_id):
         path = self.folder / f"tries-{episode_id}"
         return int(path.read_text() or 0) if path.is_file() else 0

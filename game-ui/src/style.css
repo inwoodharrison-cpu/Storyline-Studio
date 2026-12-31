@@ -107,7 +107,6 @@ h1,h2,h3,.brand b,.map-name b{font-family:'Chakra Petch',Barlow,sans-serif;font-
  .topbar .level-header b{font-size:14px}
  .mobile-nav{grid-template-columns:repeat(5,1fr)}
  .mobile-nav button{font-size:12px;min-height:46px}
- .mobile-nav button:nth-child(2){display:none}
  .main:has(.factory3d){padding:0 10px}
  .main:has(.factory3d) footer{display:none}
 }

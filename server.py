@@ -1,5 +1,5 @@
 from __future__ import annotations
-import asyncio, hashlib, hmac, json, os, re, secrets, threading, time, shutil
+import asyncio, gzip, hashlib, hmac, json, os, re, secrets, threading, time, shutil
 from functools import lru_cache
 from datetime import datetime, timezone
 from pathlib import Path
@@ -47,6 +47,8 @@ def narration_providers():
     return [p for p,ok in (("pocket",tools_ready and pocket_status().get("configured")),("kokoro",tools_ready and kokoro_status().get("configured")),("local",tools_ready and local_voice)) if ok]
 daily_lock=threading.Lock()
 scheduler_task=None
+FINGERPRINTED=re.compile(r"/game-assets/assets/[A-Za-z0-9_.-]+-[A-Za-z0-9_-]{8}[.][a-z0-9]+")
+KEEPS=re.compile(r"/api/(?:episodes/\d+/(?:poster[.]jpg|clip[.]mp4)|reference/[a-z-]+[.]jpg)")
 # The logo files, and nothing else, load before sign-in: phones fetch an app icon without the password.
 BRAND={"/"+n for n in ("icon-48.png","icon-192.png","icon-512.png","icon-maskable-512.png","apple-touch-icon.png","favicon.ico","manifest.webmanifest")}
 # Live publishing requires explicit opt-in, approved artifacts and authenticated accounts.
@@ -74,7 +76,8 @@ async def security(request:Request,call_next):
         if cl>limit:
             return JSONResponse({"error":"Request too large"},status_code=413)
     response=await call_next(request)
-    response.headers["Cache-Control"]="no-store"
+    # Built files carry a fingerprint in their name, so a phone or PC can keep them and open instantly next time.
+    response.headers["Cache-Control"]="private, max-age=31536000, immutable" if response.status_code==200 and FINGERPRINTED.fullmatch(request.url.path) else response.headers.get("Cache-Control") if response.status_code==200 and "Cache-Control" in response.headers and KEEPS.fullmatch(request.url.path) else "no-store"
     response.headers["X-Content-Type-Options"]="nosniff"
     response.headers["Referrer-Policy"]="no-referrer"
     response.headers["X-Frame-Options"]="DENY"
@@ -92,7 +95,7 @@ def home():return HTMLResponse((WEB/"index.html").read_text(),headers={"Content-
 
 # The optional built React floor is served only inside the same local, authenticated app.
 # It never grants new permissions or publishes automatically. Vite base: /floor-assets/.
-FLOOR_CSP="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; media-src 'self' blob: data:; connect-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+FLOOR_CSP="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; media-src 'self' blob: data:; connect-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 FLOOR_ASSET_TYPES={".js":"text/javascript",".css":"text/css",".svg":"image/svg+xml",".png":"image/png",".jpg":"image/jpeg",".jpeg":"image/jpeg",".webp":"image/webp",".woff2":"font/woff2",".ico":"image/x-icon",".glb":"model/gltf-binary",".gltf":"model/gltf+json",".bin":"application/octet-stream"}
 
 @app.get("/floor")
@@ -134,12 +137,19 @@ def studio_game():
     return FileResponse(index,media_type="text/html",headers={"Content-Security-Policy":FLOOR_CSP})
 
 @app.get("/game-assets/{asset_path:path}")
-def game_asset(asset_path:str):
+def game_asset(asset_path:str,request:Request):
     if not re.fullmatch(r"assets/[A-Za-z0-9_.-]+",asset_path):raise HTTPException(404,"Asset unavailable.")
     root=(GAME/"assets").resolve();path=(GAME/asset_path).resolve()
     content_type=FLOOR_ASSET_TYPES.get(path.suffix.lower())
     if not content_type or not path.is_relative_to(root) or not path.is_file():raise HTTPException(404,"Asset unavailable.")
+    if path.suffix.lower() in (".glb",".js",".css") and "gzip" in request.headers.get("accept-encoding",""):
+        return Response(_squeezed(str(path),path.stat().st_mtime_ns),media_type=content_type,headers={"Content-Security-Policy":FLOOR_CSP,"Content-Encoding":"gzip","Vary":"Accept-Encoding"})
     return FileResponse(path,media_type=content_type,headers={"Content-Security-Policy":FLOOR_CSP})
+
+@lru_cache(maxsize=24)
+def _squeezed(path,_changed):
+    """Built files, packed once and kept: the 3D models travel at under half their size."""
+    return gzip.compress(Path(path).read_bytes(),6)
 
 @app.get("/health")
 def health():return {"ok":True,"version":"0.8.0","posting":"authorized_queue" if social_queue.enabled() else "locked","real_metrics":False}
@@ -270,6 +280,8 @@ def _local_renderer_tools():
     return bool(ffmpeg and shutil.which("ffprobe") and shutil.which("blender")), bool(ffmpeg and _has_flite(ffmpeg))
 
 edit_queue=jarvis.Edits(DATA)
+from studio.idea_bank import Bank
+bank=Bank(edit_queue.folder.parent)
 edit_queue.rewrite_old(STORE.state()["episodes"])
 
 def _own(episode):
@@ -319,12 +331,35 @@ def worker_edit(writer:int=0):
             return {"edit":spec_out}
     if not spec:
         state=STORE.state()
-        waiting=sum(production._waiting_on_owner(x) and not edit_queue.stuck(x["id"]) for x in state["episodes"])
-        if writer and waiting<production.BACKLOG and (production.agents_write() or not STORE.generate_ideas([],1)["ideas"]):
-            return {"edit":{"id":"ideas","used":[x["title"] for x in state["episodes"]][-40:],"learned":_learned(writer>1)}}
+        used=[x["title"] for x in state["episodes"]][-60:]
+        if writer and production.ahead(state["episodes"],edit_queue.stuck)<production.READY and (production.agents_write() or not STORE.generate_ideas([],1)["ideas"]):
+            return {"edit":{"id":"ideas","used":used,"learned":_learned(writer>1),"bank":bank.fresh(used)[:8]}}
+        # Everything is written: have another go at the script that has waited longest, and keep it only if it is better.
+        spare=[x for x in state["episodes"] if writer and _own(x) and x.get("storyboard") and edit_queue.polished(x["id"]) and not x.get("render") and not x.get("approval") and not (remote_queue and x["id"] in remote_queue.busy_episodes())]
+        if spare:
+            e=min(spare,key=lambda x:(edit_queue.goes(x["id"]),x["id"]));edit_queue.went(e["id"])
+            return {"edit":{"id":f"sharpen-{e['id']}","episode_id":e["id"],"request":"Try to beat this script","title":e["title"],"idea":e["premise"][:600],"scenes":e["storyboard"]["scenes"],"learned":_learned(writer>1)}}
         return {"edit":None}
     e=STORE.get_episode(spec["episode_id"])
     return {"edit":{**spec,"title":e["title"],"scenes":e["storyboard"]["scenes"]}}
+
+@app.get("/api/worker/research")
+def worker_research():
+    used=[x["title"] for x in STORE.state()["episodes"]][-60:]
+    rows=bank.fresh(used)
+    return {"used":used+[r["idea"] for r in rows],"unmarked":[r for r in rows if r.get("mark") is None][:6],"count":len(rows),"orders":notes.for_prompts(STORE)}
+
+@app.post("/api/worker/research")
+def worker_research_result(payload:dict):
+    """What the round-the-clock researcher found while the camera was busy."""
+    with lock:
+        used=[x["title"] for x in STORE.state()["episodes"]][-60:]
+        new=bank.add(payload.get("ideas"),used)
+        seen=[r for r in payload.get("videos") or [] if isinstance(r,dict) and r.get("title")][:5]
+        if seen:
+            STORE.log("research","trend_search","complete",(f"Searched YouTube Shorts for {str(payload.get('search') or 'comedy')[:60]}. Most watched: "+"; ".join(f"{str(r['title'])[:60]} ({r.get('views',0)} views)" for r in seen[:2]))[:480],details={"videos":seen})
+        if new:STORE.log("research","ideas_banked","complete",f"Put {new} new idea{'s' if new>1 else ''} in the bank for the writer.")
+    return {"new":new}
 
 @app.post("/api/worker/edit/{ident}")
 def worker_edit_result(ident:str,payload:dict):
@@ -334,11 +369,18 @@ def worker_edit_result(ident:str,payload:dict):
             if seen:
                 STORE.log("research","trend_search","complete",("Looked at what is getting watched on YouTube Shorts: "+"; ".join(f"{str(r['title'])[:60]} ({r.get('views',0)} views)" for r in seen[:3]))[:480],details={"videos":seen})
             state=STORE.state()
-            if sum(production._waiting_on_owner(x) and not edit_queue.stuck(x["id"]) for x in state["episodes"])<production.BACKLOG and payload.get("idea"):
+            if production.ahead(state["episodes"],edit_queue.stuck)<production.READY and payload.get("idea"):
                 kit.own_idea(STORE,payload["idea"])
             elif not payload.get("idea"):
                 STORE.log("reviewer","idea_check","complete","None of this round's ideas were good enough. The writer is trying again.")
             return {"status":"complete"}
+        if ident.startswith("sharpen-"):
+            number=int(ident[8:]) if ident[8:].isdigit() else 0
+            e=STORE.get_episode(number)
+            if payload.get("scenes") and not e.get("render") and not e.get("approval") and not (remote_queue and number in remote_queue.busy_episodes()):
+                jarvis.apply_polish(STORE,edit_queue,number,payload["scenes"],str(payload.get("title") or "")[:140] or None)
+                return {"status":"complete"}
+            return {"status":"kept"}
         if ident.startswith("polish-"):
             number=int(ident[7:]) if ident[7:].isdigit() else 0
             e=STORE.get_episode(number)
@@ -440,7 +482,8 @@ def factory_floor():
     return factory.view(STORE,jobs_now,worker_seen=remote_queue.last_seen_seconds() if remote_queue else 0,
         # Old pre-written scripts and ideas the writer gave up on are not work in progress.
         hidden=lambda e:not e["render"] and not e["approval"] and (production.parked(e) or edit_queue.stuck(e["id"])),
-        unwritten=lambda e:_own(e) and not edit_queue.polished(e["id"]))
+        unwritten=lambda e:_own(e) and not edit_queue.polished(e["id"]))|{
+        "desk":remote_queue.at_desk() if remote_queue else {},"bank":bank.fresh([x["title"] for x in STORE.state()["episodes"]][-60:])[:12]}
 
 @app.get("/api/game-state")
 def studio_game_state():
@@ -717,6 +760,12 @@ def waveform(episode_id:int):
 
 @app.post("/api/episodes/{episode_id}/approve")
 def approve(episode_id:int,payload:dict):return STORE.approve(episode_id,payload.get("decision"),payload.get("notes",""))
+
+@app.post("/api/episodes/{episode_id}/reopen")
+def reopen(episode_id:int):
+    """Change your mind after approving or binning."""
+    STORE.reopen(episode_id)
+    return {"status":"waiting_for_you"}
 
 @app.post("/api/episodes/{episode_id}/schedule")
 def schedule(episode_id:int,payload:dict):return STORE.schedule(episode_id,payload.get("when"),payload.get("platforms"))

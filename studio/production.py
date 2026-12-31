@@ -14,6 +14,7 @@ from studio.story_room import STORIES
 # The owner wants 5 to 10 good videos a day, so the PC writer may keep that many waiting.
 BACKLOG = int(os.getenv("STUDIO_BACKLOG", "10" if os.getenv("STUDIO_REMOTE_RENDER") == "1" else "3"))
 MAX_ATTEMPTS = 2
+READY = 12  # written scripts kept ahead of the camera, so filming never waits for the writer
 STAGES = ("research", "script", "storyboard", "review", "render_handoff")
 
 
@@ -49,7 +50,7 @@ def draft(store):
         state = store.state()
     open_episodes = [e for e in state["episodes"] if _waiting_on_owner(e)]
     unfinished = next((e for e in open_episodes if str(e.get("idempotency_key", "")).startswith("auto-") and not e.get("render_handoff")), None)
-    if not unfinished and len(open_episodes) >= BACKLOG:
+    if not unfinished and not agents_write() and len(open_episodes) >= BACKLOG:
         return f"{len(open_episodes)} episodes are waiting for your review."
     if unfinished:
         episode = unfinished
@@ -69,6 +70,16 @@ def draft(store):
     return f"Episode {episode['id']} is drafted."
 
 
+def ahead(episodes, stuck=lambda i: False):
+    """How many scripts are written or being written and not filmed yet."""
+    return sum(not e.get("render") and _waiting_on_owner(e) and not stuck(e["id"]) for e in episodes)
+
+
+def unwatched(episodes):
+    """Finished videos waiting for the owner."""
+    return sum(bool(e.get("render")) and not e.get("approval") for e in episodes)
+
+
 def next_render(store, holds=None):
     """Oldest drafted episode without a video that has not failed twice."""
     with store.connect() as c:
@@ -79,6 +90,8 @@ def next_render(store, holds=None):
              if e.get("render_handoff") and not e.get("render") and not e.get("approval") and not parked(e) and failed.get(e["id"], 0) < MAX_ATTEMPTS
              and not (holds and holds(e))]
     edited = {e["id"] for e in store.state()["episodes"] if str(e.get("idempotency_key", "")).startswith("auto-edit-")}
+    if unwatched(store.state()["episodes"]) >= BACKLOG:
+        ready = [i for i in ready if i in edited]  # the owner's own changes are always filmed
     return min(ready, key=lambda i: (i not in edited, i)) if ready else None
 
 

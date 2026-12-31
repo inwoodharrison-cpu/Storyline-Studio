@@ -1,5 +1,29 @@
-"""Original music bed and scene sounds made in code, so there is nothing to license."""
-import array, math, random
+"""Original music bed and scene sounds, so there is nothing to license.
+
+assets/sfx holds effects rendered with Earshot (MIT; what it renders is free for any use). A thing
+without a file there falls back to the simple sounds built below.
+"""
+import array, math, random, wave
+from functools import lru_cache
+from pathlib import Path
+
+SFX = Path(__file__).resolve().parents[1] / "assets" / "sfx"
+SAME = {"receipt": "cash", "price_tag": "cash", "bank_card": "checkout", "car": "bus", "crisps": "paper", "shopping_bag": "paper", "letter": "paper", "parcel": "paper", "clipboard": "paper",
+        "milk": "mug", "vending_machine": "toaster", "cloud": "storm_cloud"}
+
+
+@lru_cache(maxsize=64)
+def recorded(name, rate):
+    """The library sound as samples, or None."""
+    path = SFX / f"{SAME.get(name, name)}.wav"
+    if not path.is_file():
+        return None
+    with wave.open(str(path), "rb") as f:
+        if f.getframerate() != rate or f.getnchannels() != 1 or f.getsampwidth() != 2:
+            return None
+        found = array.array("h")
+        found.frombytes(f.readframes(f.getnframes()))
+    return [v * .8 for v in found]
 
 # Each tune: bass notes, seconds per step, and the little answer on top. One per video, picked by its story.
 TUNES = (
@@ -58,7 +82,9 @@ def _join(rate, *parts):
 
 
 def effect(name, rate):
-    """The noise a thing makes, built from tones and hiss."""
+    """The noise a thing makes: from the library, or built from tones and hiss."""
+    if (found := recorded(name, rate)) is not None:
+        return found
     r = rate
     if name == "alarm_clock":
         return _tone(r, .75, [(1900, 2600), (2350, 2200)], 1.2, lambda t: 1 if int(t * 26) % 2 else .15)

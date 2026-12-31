@@ -12,3 +12,4 @@ editors/
 Finished videos/
 .venv312/
 .whisperx-venv/
+.voice-env/
