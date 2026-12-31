@@ -38,6 +38,12 @@ class Cycle(unittest.TestCase):
         self.assertEqual(ideas.research(lambda *a, **k: {"mistakes": rows}, (), used),
                          [("bin", "leave the bin at a bus stop", "a stray dog"), ("phone", "leave your phone in the fridge", "a poorly relative")])
 
+    def test_outcomes_are_understood(self):
+        from studio import ideas
+        for said, world in ((1, "a baby"), ("2", "a poorly relative"), ("it catches a cold", "a poorly relative"), ("Follows you home", "a stray dog"), ("house guest", "a house guest"),
+                            ("gets a parking ticket", "a parked car"), ("it is soaked", "the washing"), (99, None), ("explodes", None), ("", None)):
+            self.assertEqual(ideas._outcome(said), world)
+
     def test_an_opening_is_said_once(self):
         from studio import ideas
         for said, kept in (("You leave the fridge door open, and the baby starts crying", "leave the fridge door open"), ("if you throw the onion in the bin and it starts crying", "throw the onion in the bin")):

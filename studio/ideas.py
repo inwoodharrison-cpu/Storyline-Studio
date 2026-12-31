@@ -215,28 +215,42 @@ def tidy(mistake):
     return said[:1].lower() + said[1:]
 
 
+def _outcome(said):
+    """Which world a reply means: its number, its name, or what happens in it, in the model's own words."""
+    names = list(chains.WORLDS)
+    low = str(said).strip(" .\"'").lower()
+    if m := re.match(r"(?:no\.? ?|#)?(\d+)\b", low):
+        return names[int(m[1]) - 1] if 1 <= int(m[1]) <= len(names) else None
+    for w in names:
+        if low and (w in low or w.split(" ", 1)[1] in low or chains.WORLDS[w]["starts"] in low):
+            return w
+    words = _content(low)
+    best = max(names, key=lambda w: len(words & _content(w + " " + chains.WORLDS[w]["starts"])))
+    return best if words & _content(best + " " + chains.WORLDS[best]["starts"]) else None
+
+
 def research(generate, trends=(), used=(), popular=()):
     """The researcher adds fresh mistakes to the planner's own, each tied to what it leads to."""
     at("research", "Hunting for new ideas")
     seen = "\n".join(f"- {t['title']} ({t['views']:,} views)" for t in list(trends)[:8])
-    worlds = "\n".join(f"- {w}: {v['starts']}. For example: {', '.join(list(chains.MISTAKES[w].values())[:3])}" for w, v in chains.WORLDS.items())
+    worlds = "\n".join(f"{i}. {v['starts']}, like {w}. For example: {', '.join(list(chains.MISTAKES[w].values())[:3])}" for i, (w, v) in enumerate(chains.WORLDS.items(), 1))
     reply = generate(f"{brief('research')}\nYou are the researcher. "
                      + (f"These short videos are getting watched:\n{seen}\nNotice which everyday things people laugh at. Never copy them.\n" if seen else "")
                      + (f"Words in the titles that do best: {', '.join(popular)}.\n" if popular else "")
                      + "Find small mistakes people really make at home, at the shops or at work. Each one must be the obvious REASON for what happens to the thing.\n"
                      f"What can happen, and good mistakes for each:\n{worlds}\n"
                      f"The thing must be one of: {', '.join(chains.THINGS.values())}. Write 5 new ones, 4 to 9 words each, starting with a verb and naming the thing. "
-                     'Reply with JSON only: {"mistakes": [{"mistake": "leave ...", "world": "one of the names above"}]}')
+                     'Reply with JSON only: {"mistakes": [{"mistake": "leave ...", "number": 3}]}, where number is the one from the list above that the mistake leads to.')
     out, turned = [], []
     offered = reply.get("mistakes") if isinstance(reply.get("mistakes"), list) else []
     for r in offered[:5]:
         r = r if isinstance(r, dict) else {}
-        world = str(r.get("world", "")).strip(" .").lower()
-        world = next((w for w in chains.WORLDS if w == world or w.split(" ", 1)[1] == world or world.startswith(w)), None)
+        meant = next((r[k] for k in ("number", "world", "outcome", "happens") if r.get(k) not in (None, "")), "")
+        world = _outcome(meant)
         mistake = tidy(r.get("mistake", ""))
         thing = _named(mistake)
         idea = chains.premise(mistake, world) if world else ""
-        why = ("no such outcome" if not world else "no object we have" if not thing else "too long or short" if not 3 <= len(_words(mistake)) <= 12
+        why = (f"no such outcome ({str(meant)[:40]})" if not world else "no object we have" if not thing else "too long or short" if not 3 <= len(_words(mistake)) <= 12
                else "done before" if any(_same_subject(idea, u) for u in [*used, *(chains.premise(m, w) for _, m, w in out)]) else "")
         if why:
             turned.append(f"'{mistake[:50]}' {why}")
