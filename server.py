@@ -38,6 +38,7 @@ with STORE.connect(True) as c:c.execute("UPDATE character_builds SET status='int
 app=FastAPI(title="Storyline Studio",docs_url=None,redoc_url=None)
 jobs={}
 job_paths={}
+from studio import signin
 lock=threading.RLock()
 remote_queue=remote_render.Queue(STORE,DATA,jobs,lock) if remote_render.enabled() else None
 
@@ -55,16 +56,15 @@ BRAND={"/"+n for n in ("icon-48.png","icon-192.png","icon-512.png","icon-maskabl
 @app.middleware("http")
 async def security(request:Request,call_next):
     # Host health checks carry no credentials; /health exposes only version and posting state.
-    if SECRET and not (request.url.path in {"/health",*BRAND} and request.method in ("GET","HEAD")):
-        import base64
-        auth=request.headers.get("authorization","")
-        valid=False
-        if auth.startswith("Basic "):
-            try:
-                user,pw=base64.b64decode(auth[6:]).decode().split(":",1)
-                valid=hmac.compare_digest(user,"studio") and hmac.compare_digest(pw,SECRET)
-            except (ValueError,UnicodeError):pass
-        if not valid:return JSONResponse({"error":"Sign in to your studio."},status_code=401,headers={"WWW-Authenticate":'Basic realm="Storyline Studio"'})
+    remember=False
+    if SECRET and request.url.path=="/sign-in":return await signin.answer(request,SECRET)
+    if SECRET and not (request.url.path in {"/health",*BRAND,signin.FONT} and request.method in ("GET","HEAD")):
+        remembered=signin.known(request,SECRET)
+        if not remembered and not signin.basic(request,SECRET):
+            if request.method=="GET" and "text/html" in request.headers.get("accept",""):return signin.page(request.url.path)
+            return JSONResponse({"error":"Sign in to your studio."},status_code=401)
+        # Anyone already signed in the old way is remembered, so they are not asked again.
+        remember=not remembered and "text/html" in request.headers.get("accept","")
     if request.method not in ("GET","HEAD","OPTIONS"):
         origin=request.headers.get("origin")
         if origin and origin!=str(request.base_url).rstrip("/"):
@@ -81,6 +81,7 @@ async def security(request:Request,call_next):
     response.headers["X-Content-Type-Options"]="nosniff"
     response.headers["Referrer-Policy"]="no-referrer"
     response.headers["X-Frame-Options"]="DENY"
+    if remember:signin.remember(response,request,SECRET)
     return response
 
 @app.exception_handler(WorkflowError)
