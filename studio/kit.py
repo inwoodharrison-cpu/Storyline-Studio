@@ -215,7 +215,7 @@ def own_idea(store, idea):
     idea = " ".join(str(idea or "").split())
     if not 8 <= len(idea) <= 600:
         raise WorkflowError("Describe the idea in a sentence or two.")
-    title = re.split(r"(?<=[.?!])\s", idea)[0][:80].rstrip(".")
+    title = re.split(r"(?<=[.?!])\s", idea)[0][:140].rstrip(".")
     ids = [s["id"] for s in store.state()["sources"][:10]]
     episode = store.create_episode({"title": title, "premise": idea, "source_ids": ids,
                                     "idempotency_key": "auto-own-" + hashlib.sha256(idea.encode()).hexdigest()[:16]})

@@ -125,6 +125,18 @@ class EditWindow(unittest.TestCase):
             _, out = ollama_edit.revise("t", scenes(), [{"scene": 4, "text": "make this line funnier"}])
         self.assertEqual(out[4], {**scenes()[4], "narration": "It'll be home by midnight wearing somebody else's magnets."})
 
+    def test_old_scripts_are_rewritten_once(self):
+        own = self.store.create_episode({"title": "Old", "premise": "My toaster wants carrying.", "source_ids": [], "custom_storyboard": {"scenes": scenes()}, "idempotency_key": "auto-own-1"})
+        for stage in jarvis.STAGES:
+            self.store.advance(own["id"], stage)
+        mark = self.edits.folder / f"polished-{own['id']}"
+        mark.write_text("done")
+        self.assertEqual((self.edits.rewrite_old(self.store.state()["episodes"]), mark.exists()), (1, False))
+        jarvis.apply_polish(self.store, self.edits, own["id"], [{**s, "sign": "cry"} for s in scenes()], "What to do if it cries")
+        done = self.store.get_episode(own["id"])
+        self.assertEqual((done["title"], done["storyboard"]["scenes"][0]["sign"]), ("What to do if it cries", "cry"))
+        self.assertEqual(self.edits.rewrite_old(self.store.state()["episodes"]), 0)
+
     def test_unchanged_scenes_are_reused(self):
         root = Path(self.folder.name)
         recipe = {"width": 540, "scenes": [{"narration": n, "frames": 3} for n in "abc"], "poly_scene_performance_sha256": ["1", "2", "3"]}

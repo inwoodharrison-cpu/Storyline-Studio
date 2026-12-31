@@ -9,43 +9,15 @@ import json
 import random
 import re
 
-from studio import igtools
-from studio.gags import GUESTS, STAGINGS, VIEWS, choose, keep
+from studio import chains, igtools
+from studio.gags import GUESTS, STAGINGS, VIEWS
 from studio.profiles import for_storyboard
-from studio.things import WORDS, mentioned, stage
+from studio.things import mentioned
 
 def note(message):
     """Say what the writers' room is doing. The PC worker replaces this to keep a log."""
 
 
-# One ordinary thing doing one impossible thing. That single picture is the whole idea.
-STARS = ("fridge", "bus", "alarm clock", "toaster", "sandwich", "parcel", "vending machine", "phone", "umbrella", "wheelie bin", "mug of tea",
-         "front door", "shopping trolley", "self-checkout", "loaf of bread", "onion", "banana", "warning cone", "storm cloud", "car", "milk carton", "house keys")
-TWISTS = (
-    ("is asleep in your bed", "bedroom"),
-    ("has grown legs and left the house", "street"),
-    ("has grown to the size of your house overnight", "street"),
-    ("has turned into two hundred of them while you slept", "bedroom"),
-    ("follows you to work and will not go home", "station"),
-    ("has been made your new manager", "station"),
-    ("has moved in and wants to pay rent", "kitchen"),
-    ("insists on being carried everywhere", "street"),
-    ("is being claimed by somebody who says it is theirs", "shop"),
-    ("has a queue of people outside waiting to meet it", "street"),
-    ("is on your doorstep again after you threw it away", "street"),
-    ("has eaten your dinner and is asking about pudding", "kitchen"),
-)
-# How the calm voice deals with it.
-ENGINES = (
-    "give advice as if the council printed a leaflet about it",
-    "worry about manners and what the neighbours think, never about the impossible part",
-    "treat it like a tricky house guest",
-    "treat it like a problem at work with forms and shifts",
-    "treat it like a pet everybody else already knows how to look after",
-)
-LOCATIONS = ("shop", "street", "parking", "kitchen", "portrait", "station", "bedroom", "field", "laundry")
-ACTIONS = ("point", "react", "sulk", "scan", "weigh", "label", "conveyor")
-PROPS = tuple(WORDS)
 # Phrases that mark a script as machine filler.
 BANNED = ("ever wondered", "have you ever wondered", "in a world", "meet ", "little did", "chaos ensues", "hilarious",
           "journey", "buckle up", "picture this", "imagine a world", "whimsical", "quirky", "mayhem", "shenanigans",
@@ -89,13 +61,8 @@ def taste(liked=(), binned=(), best=()):
     return out
 
 
-BEATS = (("Hook", "intro", "point"), ("The obvious move", "object", "point"), ("The mistake", "reaction", "react"),
-         ("What to do instead", "inspection", "scan"), ("Too far", "escalation", "react"), ("Payoff", "resolution", "sulk"))
 STOP = set("the a an and or but to of in on at is it its you your i my me he she they them his her that this with for as "
            "be was are now so then just not no if when until have has had get got one all".split())
-
-
-CARRY = {"it", "it's", "they", "they're", "them", "he", "he's", "she", "she's", "him", "her"}
 
 
 def _words(text):
@@ -119,68 +86,11 @@ def _same_subject(one, two):
     return bool(a and b) and len(a & b) / min(len(a), len(b)) >= .6
 
 
-def check_premise(premise, used=()):
-    """Reasons an idea is not good enough; empty means it may be judged."""
-    problems = []
-    words = _words(premise)
-    if not 12 <= len(words) <= 100:
-        problems.append("tell it in 12 to 100 words")
-    if _banned(premise):
-        problems.append("remove the stock phrase " + ", ".join(_banned(premise)))
-    mine = _content(premise)
-    for old in used:
-        other = _content(old)
-        if mine and other and (len(mine & other) / len(mine | other) > .34 or _same_subject(premise, old)):
-            problems.append("too close to an earlier video")
-            break
-    return problems
-
-
-def check_script(lines, premise=""):
-    """The shape of a script that holds attention, checked line by line."""
-    problems = []
-    if not isinstance(lines, list) or len(lines) != len(BEATS) or not all(isinstance(x, str) and x.strip() for x in lines):
-        return [f"give exactly {len(BEATS)} non-empty lines"]
-    counts = [len(_words(x)) for x in lines]
-    if counts[0] > 14:
-        problems.append("line 1 is the hook: 14 words at most")
-    if max(counts) > 28:
-        problems.append("keep every line under 28 words")
-    if not 50 <= sum(counts) <= 125:
-        short = [str(i) for i, n in enumerate(counts, 1) if n < 9]
-        problems.append(f"the script is {sum(counts)} words and must be 50 to 125"
-                        + (f"; say more in lines {', '.join(short)}, 10 to 16 words each" if sum(counts) < 50 and short else ""))
-    # The series format: the viewer knows the shape before the first joke lands.
-    if not lines[0].lower().startswith("what to do if"):
-        problems.append("line 1 must start with 'What to do if'")
-    if not lines[1].lower().startswith(("don't", "don’t", "do not", "never")):
-        problems.append("line 2 must start with 'Don't' and warn against the obvious move")
-    if not lines[3].lower().startswith("instead"):
-        problems.append("line 4 must start with 'Instead,'")
-    for flag in igtools.hook_score(lines[0])[1]:
-        problems.append(flag)
-    if _banned(" ".join(lines)):
-        problems.append("remove the stock phrase " + ", ".join(_banned(" ".join(lines))))
-    if not (_content(lines[0]) & _content(lines[-1]) or CARRY & set(_words(lines[-1].replace("’", "'")))):  # "it" is a callback too
-        problems.append("the last line must call back to something named in line 1")
-    # Naming the same thing again or saying it/they/them both carry the story on.
-    linked = sum(bool(_content(lines[i]) & _content(" ".join(lines[:i])) or CARRY & set(_words(lines[i].replace("’", "'"))))
-                 for i in range(1, len(lines)))
-    if linked < 3:
-        problems.append("each turn must follow from the one before, not start a new joke")
-    problems += list(dict.fromkeys(stiffness(". ".join(lines))))
-    if sum(bool(mentioned(x)) for x in lines) < 2:
-        problems.append("name things we can film in at least two lines, such as phone, fridge, door, receipt, bus or keys")
-    if len({x.strip().lower() for x in lines}) != len(lines):
-        problems.append("do not repeat a line")
-    return problems
-
-
 # What every model-driven agent is told before it works.
 BRIEF = """THE PROJECT
 You work for Storyline, a small studio where a team of agents makes short vertical videos for TikTok, Instagram and YouTube.
 The goal: 5 to 10 good videos a day that real people in Britain watch to the end and send to a friend. Quality beats quantity.
-Each video is 30 to 40 seconds of deadpan 'What to do if' comedy, filmed as a 3D clay-toy world with the same host every time.
+Each video is 30 to 40 seconds of deadpan 'What to do if' advice, filmed as a 3D clay-toy world with the same host every time.
 Your words are all the viewer gets: they are spoken aloud, shown as big 3D captions and acted out on screen.
 So every line must be clear, make sense heard once, and be something that can be shown.
 The owner reviews every video before anything is posted. Learn from what they approve and what they bin.
@@ -198,174 +108,121 @@ def brief(agent):
 
 # Worked examples of the shape; they pass the same checks as everything else.
 EXAMPLES = (
-    ("What to do if you wake up with a bus parked in your bedroom.",
-     "Don't get on it. That's exactly how they get you to work.",
-     "And don't ring the bell, or everyone on board gets off in your bed.",
-     "Instead, stand by the wardrobe and ask them all for the right change.",
-     "By Sunday you'll have forty regulars and a complaint about the toilet.",
-     "The bus is running on time now. The only one running late is you."),
-    ("What to do if your fridge has grown legs and left the house.",
-     "Don't chase it. A fridge can smell panic, and it's got all your cheese.",
-     "Don't put up posters either. Strangers will bring you three different fridges.",
-     "Instead, leave the back door open and put one magnet on the step.",
-     "It'll be home by midnight, with two smaller fridges it won't discuss.",
-     "Buy more milk, and never ask the fridge who the father is."),
+    ("a poorly relative", ("If you leave your toaster by an open window and it catches a cold, that's your week gone.",
+     "Don't take it back to the shop. They'll only say it was fine when it left.",
+     "Instead, put it to bed with a hot water bottle and take its temperature every hour.",
+     "Then ring the doctor's. The receptionist will say, 'Is this the toaster again?' and offer you a week on Thursday.",
+     "By Wednesday there'll be twelve visitors round the bed with grapes, and nobody's had any toast.",
+     "Give it some soup, start it on plain white bread, and shut that window.")),
+    ("a baby", ("If you slam the fridge door and it starts crying, you've only got yourself to blame.",
+     "Don't turn its light off and leave it to cry. That's how you got here.",
+     "Instead, put it in a pram and push it round the block until it nods off.",
+     "Somebody in the chemist will lean over and ask, 'Aww, how old?' Say nine, and out of warranty.",
+     "By Sunday you'll have met eleven other parents, all pushing fridges, and you'll go for coffee.",
+     "Get it home, tuck it up in bed, and close the door quietly this time.")),
+    ("a stray dog", ("If you say hello to a wheelie bin and it follows you home, that's on you.",
+     "Don't carry it back. It knows the way to your house now, and it'll be there before you.",
+     "Instead, put it on a lead and walk it twice a day, three times if it's had fish.",
+     "Take it to the vet. She'll lift the lid, have a look and say, 'What have you been feeding him?'",
+     "By Thursday it'll be chasing the postman down the road, and he'll want a word with you.",
+     "It sleeps on your bed now, so have the edge, and next time just nod.")),
+    ("a plant", ("If you put your mug of tea down on the lawn and it starts growing leaves, leave it a minute.",
+     "Don't pull it up by the handle. You'll snap it, and then you've got two.",
+     "Instead, move it into a big pot and water it every evening, milk first.",
+     "Ask at the garden centre. A man in shorts will look at it and say, 'It wants more light, that.'",
+     "By Friday it'll be taller than the house, and next door will mention their patio.",
+     "You'll get about thirty little ones come up, so do the neighbours, and use a coaster next time.")),
+    ("a house guest", ("If you take in next door's parcel and it moves in with a suitcase, you should've left a card.",
+     "Don't ask how long it's staying. It'll only want to know if you need the room.",
+     "Instead, lay it a place at the table, and let it have the good chair.",
+     "You'll hear the bath running at seven. It'll call through the door, 'Shan't be long,' and use all the hot water.",
+     "By Saturday it'll have six friends round, and they'll have finished the biscuits.",
+     "It's got your bed now, so take the sofa, and next time let it go back to the depot.")),
+    ("your new boss", ("If you leave your sandwich at work overnight and it's sat in your chair the next morning, just say good morning.",
+     "Don't laugh in front of the team. Two of them have already made it a coffee.",
+     "Instead, knock on the office door, take a notepad, and ask how it likes things done.",
+     "Reception will be no help. She'll say, 'Well, he's better than the last one.'",
+     "By Thursday it'll have hired nine more, all cheese, and you'll be on lates.",
+     "You'll still have to carry it home every night, so get it a nice box and don't mention lunch.")),
+    ("the washing", ("If you leave the toaster out in the rain and it's soaked through, don't plug it in, obviously.",
+     "Don't wring it out either. That's how you end up with a long thin one.",
+     "Instead, peg it on the line by both corners and wait for a bit of a breeze.",
+     "If that doesn't work, try the dry cleaner's. He'll hold it up to the light and say, 'Thursday. No promises.'",
+     "By Thursday it'll come back four sizes too big, and it'll only do whole loaves.",
+     "Read the label before you start, and bring it in when it looks like rain.")),
+    ("a parked car", ("If you put your fridge down on a double yellow line and it gets a parking ticket, that's sixty quid.",
+     "Don't grab it and run. They've seen you, and you won't get far with a fridge.",
+     "Instead, stand next to it and tell the warden you were only five minutes. He'll nod and keep writing.",
+     "Ring the council. A woman will say, 'Is it a large fridge or a small fridge?' and put you on hold.",
+     "By Monday there'll be fourteen people in the queue with theirs, and one of them's brought a tent.",
+     "Pay it within two weeks, it's half price, and next time use the car park.")),
 )
 RULES = (
-    "You write very short deadpan comedy videos for a British audience. How they work:\n"
-    "1. ONE ordinary thing is doing ONE impossible thing, right now, in the viewer's own life. You can see it at a glance.\n"
-    "2. Nobody is surprised. You give calm, practical advice as if this happens to everybody. The impossible part is never explained.\n"
-    "3. Line 2 starts with 'Don't' and warns against the obvious move, for a reason that is daft but follows perfectly.\n"
-    "4. Line 3 warns against the next obvious move, or says what that would cost you. Same thing, same problem.\n"
-    "5. Line 4 starts with 'Instead,' and gives one small, specific, sensible-sounding job to do.\n"
-    "6. Line 5 is what that leads to: it works far too well, with an exact number or a day of the week.\n"
-    "7. Line 6 is a flat last instruction or fact about the same thing. It turns the start on its head. Never explain the joke.\n"
-    "Every line follows from the last and is something you could photograph. Full spoken sentences, 9 to 16 words.\n"
-    "Weak (never write like this): 'The till beeps. You pay. It beeps again. You are still paying.' Nothing impossible, nothing to look at.\n"
-    "Strong:\n" + " / ".join(EXAMPLES[0]) + "\nStrong:\n" + " / ".join(EXAMPLES[1])
-    + "\nLearn the shape and the voice. Never reuse their subject, their lines or their jokes, and do not end on \"you're not this now, you're that\".\n")
+    "You write very short deadpan advice videos for a British audience. How they work:\n"
+    "1. You make one small, ordinary mistake with one thing. Because of it, that thing starts behaving like something else.\n"
+    "2. From then on you simply treat it like that something else. Every line is the next sensible step. That is the whole joke.\n"
+    "3. Every line is something you could film: somebody doing something with their hands, in a place, with the thing in the picture.\n"
+    "4. Nobody is surprised. You sound like a calm person who has done this before. Never explain the joke or say it is strange.\n"
+    "5. The funny part is the ordinary detail: what a receptionist says, which day, how many, what the neighbours do, warranty, the right change.\n"
+    "6. One thing, one problem, start to finish. No new objects with their own jokes, no puns, no morals, no feelings about life.\n"
+    "7. A stranger must be able to retell it in one sentence.\n"
+    "Weak, never do this: 'Your phone is your manager. It wants a bonus in quid. Pretend it's a broken clock. It'll ask for directions.' Four different jokes, nothing follows, nothing to film.\n")
 
 
-# The writer may only lean on things the studio can actually put on screen.
-SHOW = ("We can only film the host and these things, so build the story on them and name them: "
-        + ", ".join(sorted(k.replace("_", " ") for k in WORDS)) + ". Other people can appear as a crowd, a queue or one person arguing over the thing. No animals.")
-
-
-def research(generate, trends=()):
-    """The researcher turns what people are watching into fresh impossible situations to film."""
-    seen = "\n".join(f"- {t['title']} ({t['views']:,} views)" for t in list(trends)[:12])
+def research(generate, trends=(), used=()):
+    """The researcher adds fresh mistakes to the planner's own, each tied to what it leads to."""
+    seen = "\n".join(f"- {t['title']} ({t['views']:,} views)" for t in list(trends)[:8])
+    worlds = "\n".join(f"- {w}: {v['starts']}. For example: {', '.join(list(chains.MISTAKES[w].values())[:3])}" for w, v in chains.WORLDS.items())
     reply = generate(f"{brief('research')}\nYou are the researcher. "
-                     + (f"These short videos are getting watched:\n{seen}\nWork out what feelings they tap into. Never copy their jokes or titles.\n" if seen else "")
-                     + "List 4 situations where ONE ordinary thing does ONE impossible thing in somebody's normal British day. "
-                     "It must be funny as a single photograph, and simple enough to say in one breath. "
-                     "For example: a fridge has grown legs and left, a bus is parked in your bedroom. Think of new ones.\n"
-                     f"The thing must be one of {list(STARS)}. For each pick a place from {list(LOCATIONS)}.\n"
-                     'Reply with JSON only: {"moments": [{"moment": "your ... has ...", "location": str}]}')
+                     + (f"These short videos are getting watched:\n{seen}\nNotice which everyday things people laugh at. Never copy them.\n" if seen else "")
+                     + "Find small mistakes people really make at home, at the shops or at work. Each one must be the obvious REASON for what happens to the thing.\n"
+                     f"What can happen, and good mistakes for each:\n{worlds}\n"
+                     f"The thing must be one of: {', '.join(chains.THINGS.values())}. Write 5 new ones, 4 to 9 words each, starting with a verb and naming the thing. "
+                     'Reply with JSON only: {"mistakes": [{"mistake": "leave ...", "world": "one of the names above"}]}')
     out = []
-    rows = reply.get("moments") if isinstance(reply.get("moments"), list) else []
-    for r in rows[:4]:
-        if isinstance(r, dict) and 4 <= len(_words(r.get("moment", ""))) <= 24 and r.get("location") in LOCATIONS and mentioned(r["moment"]):
-            out.append((" ".join(str(r["moment"]).split()), r["location"], (mentioned(r["moment"])[0],)))
+    for r in (reply.get("mistakes") if isinstance(reply.get("mistakes"), list) else [])[:5]:
+        if not isinstance(r, dict) or r.get("world") not in chains.WORLDS:
+            continue
+        mistake = re.sub(r"^(?:if )?you\s+", "", " ".join(str(r.get("mistake", "")).split()).strip(" .").lower())
+        thing = next((t for t, name in chains.THINGS.items() if name in mistake), None)
+        if thing and 3 <= len(_words(mistake)) <= 11 and not re.search(r"\band\b", mistake) and not any(_same_subject(chains.premise(mistake, r["world"]), u) for u in used):
+            out.append((thing, mistake, r["world"]))
     return out
 
 
-def situations(rng, used, count):
-    """Things and twists put together, skipping anything already filmed."""
-    out, stars, twists = [], list(STARS), list(TWISTS)
-    rng.shuffle(stars)
-    rng.shuffle(twists)
-    for i, star in enumerate(stars):
-        twist, place = twists[i % len(twists)]
-        moment = f"your {star} {twist}"
-        if len(out) < count and not any(_same_subject(moment, old) for old in used):
-            out.append((moment, place, tuple(mentioned(star)[:1])))
-    return out
-
-
-def shots(generate, lines):
-    """The storyboard artist chooses what is on screen for each line."""
-    reply = generate(f"{brief('storyboard')}\nYou are the storyboard artist. For each line choose what the viewer sees so the joke reads with the sound off.\n"
-                     + for_storyboard()
-                     + "\n".join(f"{i}. {x}" for i, x in enumerate(lines, 1))
-                     + f"\nPlace from {list(LOCATIONS)}, up to 2 props from {list(PROPS)}, action from {list(ACTIONS)}. "
-                       "Show the thing each line names. Change place only when the story moves.\n"
-                       "Then choose how it is staged. Use a different one for every line, whichever makes that line funniest:\n"
-                     + "\n".join(f"- {k}: {v}" for k, v in STAGINGS.items())
-                     + "\nChoose view, where the camera stands, to suit the line; use at least three different ones. " + f"view from {list(VIEWS)}. "
-                     + "Low makes a thing look huge, above shows a crowd or a mess, close is for the host's deadpan face.\n"
-                     + "When the staging is help, crowd or pile, choose who the other person is: " + f"who from {list(GUESTS)}, matching their profile to the line."
-                     + '\nReply with JSON only: {"shots": [{"location": str, "props": [str], "action": str, "staging": str, "view": str, "who": str or null}]}')
-    rows = reply.get("shots")
-    return rows if isinstance(rows, list) and len(rows) == len(lines) and all(isinstance(r, dict) for r in rows) else []
-
-
-def propose(generate, used=(), count=6, rng=None, learned="", trends=()):
-    """Candidate ideas from different moments and comic rules, filtered by check_premise."""
-    rng = rng or random.Random()
-    out = []
-    fresh = research(generate, trends)
-    for moment, place, props in fresh + situations(rng, used, max(2, count - len(fresh) // 2)):
-        engine = rng.choice(ENGINES)
-        reply = generate(f"{brief('writer')}{RULES}\n{HUMAN}{learned}\nThe impossible situation, use exactly this: {moment}\nHow to handle it: {engine}\n{SHOW}\n"
-                         'Reply with JSON only: {"idea": "the whole story in 40 to 80 words, starting with What to do if, as calm advice to you: do not do this because, do not do that either, instead do this, what it leads to, flat ending"}')
-        idea = " ".join(str(reply.get("idea", "")).split())[:600]
-        problems = check_premise(idea, used) if idea else ["nothing written"]
-        note(f"Idea: {idea}" + (f" [dropped: {'; '.join(problems)}]" if problems else ""))
-        if not problems:
-            out.append({"idea": idea, "location": place, "props": list(props)})
-    return out
+def reason(generate, options):
+    """The reviewer keeps the openings where the mistake really explains what happens."""
+    reply = generate(brief("reviewer") + "\nYou are the reviewer. These are openings for deadpan advice videos. Give each a mark from 1 to 10 for: "
+                     "would a stranger see at once why the mistake led to that, and want to know what you do next?\n"
+                     + "\n".join(f"{i}. If you {m} and {chains.WORLDS[w]['starts']}" for i, (_, m, w) in enumerate(options, 1))
+                     + '\nUse the whole range. Reply with JSON only: {"marks": [n, n, ...]}', think=True)
+    marks = reply.get("marks") if isinstance(reply.get("marks"), list) else []
+    marks = [float(m) if isinstance(m, (int, float)) else 0.0 for m in marks][:len(options)]
+    return marks + [5.0] * (len(options) - len(marks))
 
 
 # How a video is built, taken from the owner's reference. Format only: every joke must be our own.
-BLUEPRINT = """BLUEPRINT, from the profile and video the owner chose as the reference
-- The first frame already shows the impossible thing. No greeting, no setup.
-- The thing is big, physical and in the way. The host grabs it, hugs it, carries it, argues over it. He never just stands beside it.
-- Every line is a completely new picture: a different size, a different number of them, different people, a different angle.
-- Sizes go wrong on purpose: as big as a house, two hundred of them, a crowd, a heap of people.
-- The host's face stays deadpan. Only his eyebrows react.
-- The voice is a calm expert. The dafter it gets, the more reasonable it sounds.
-- Exact, odd details and ordinary British things: a traffic warden, the right change, Thursday, a complaint form.
-- It is always the SAME thing and the SAME problem, getting further out of hand.
-- The last line is a flat instruction or fact that sounds sensible and is not.
-- 25 to 40 seconds spoken."""
+BLUEPRINT = """BLUEPRINT, from the videos the owner chose as the reference
+- Line 1 is an accident anybody could have, and one impossible result you can see.
+- Every line is a physical action on that same thing. If you cannot film it, do not write it.
+- Somebody ordinary reacts and says something short and normal.
+- It gets out of hand with an exact number and a named day.
+- The last line is a flat, practical reminder that goes back to the mistake.
+- The daftness is all in the situation. The sentences themselves are plain and clear."""
 
 
-def _sensible(reply):
-    """A reader must be able to follow it; anything marked under 7 is thrown out."""
-    try:
-        return float(reply.get("makes_sense", 10)) >= 7
-    except (TypeError, ValueError):
-        return False
-
-
-def follows(generate, lines):
-    """A second, stricter read of the finished script. Returns what is wrong, or ""."""
-    reply = generate(brief("reviewer") + "\nYou are the reviewer. Read this script as someone hearing it once who knows nothing about it.\n"
-                     + "\n".join(f"{i}. {x}" for i, x in enumerate(lines, 1))
-                     + "\nDoes every line clearly happen because of the one before, about the same problem? "
-                       "Could you explain the story to a friend? Be harsh. "
-                       'Reply with JSON only: {"makes_sense": n from 1 to 10, "confusing": "the line that loses you and why"}')
-    if _sensible(reply):
+def best_idea(generate, used=(), minimum=6.0, rng=None, learned="", trends=()):
+    """The opening worth writing next, or "" if nothing fresh is left."""
+    rng = rng or random.Random()
+    options = research(generate, trends, used)[:3] + chains.pick(rng, used, 5)
+    if not options:
+        note("No fresh openings left; the researcher will try again.")
         return ""
-    return "the story does not make sense: " + str(reply.get("confusing") or "lines do not follow each other")[:200]
-
-
-def judge(generate, idea):
-    """The local model marks it as a tired viewer would. Lowest score counts most."""
-    reply = generate(brief("reviewer") + "\nYou are the reviewer. You are scrolling your phone, bored and hard to impress. Score this video idea from 1 to 10.\n"
-                     f"Idea: {idea}\nReply with JSON only: "
-                     '{"makes_sense": n, "relatable": n, "surprising": n, "easy_to_picture": n, "would_send_to_a_friend": n}'
-                     "\nMost ideas are a 5. Give 8 or more only when you laughed, and take marks off for repeating, rambling or an ending that goes nowhere.")
-    if not _sensible(reply):
-        return 0.0
-    try:
-        scores = [max(1, min(10, float(reply[k]))) for k in ("relatable", "surprising", "easy_to_picture", "would_send_to_a_friend")]
-    except (KeyError, TypeError, ValueError):
-        return 0.0
-    return sum(scores) / 4 * .6 + min(scores) * .4
-
-
-def best_idea(generate, used=(), minimum=7.5, rng=None, learned="", trends=()):
-    """One idea worth filming, or "" so that nothing weak is made."""
-    ranked = []
-    for c in propose(generate, used, rng=rng, learned=learned, trends=trends):
-        score = judge(generate, c["idea"])
-        note(f"Reviewer scored {score:.1f}: {c['idea']}")
-        ranked.append((score, c["idea"]))
-    ranked.sort(reverse=True)
-    top = [idea for score, idea in ranked if score >= minimum][:3]
-    if len(top) > 1:
-        # Marks bunch together, so the best few are compared side by side.
-        reply = generate(brief("reviewer") + "\nYou are the reviewer. Only one of these gets filmed. Which is funniest, easiest to follow and has the best last line?\n"
-                         + "\n".join(f"{i}. {x}" for i, x in enumerate(top, 1)) + '\nReply with JSON only: {"best": number, "why": "one short sentence"}')
-        pick = str(reply.get("best", 1))
-        chosen = top[int(pick) - 1] if pick.isdigit() and 1 <= int(pick) <= len(top) else top[0]
-        note(f"Reviewer picked: {chosen[:90]} because {str(reply.get('why', ''))[:160]}")
-        return chosen
-    if top:
-        return top[0]
-    note(f"No idea reached {minimum}; the writer will try again.")
-    return ""
+    ranked = sorted(zip(reason(generate, options), range(len(options))), reverse=True)
+    for mark, i in ranked:
+        note(f"Opening {mark:.0f}/10: {chains.premise(*options[i][1:])}")
+    mark, best = ranked[0]
+    return chains.premise(*options[best][1:]) if mark >= minimum else ""
 
 
 CONTRACT = {"yard": "garden", "trash": "rubbish", "sidewalk": "pavement", "i am": "I'm", "do not": "don't", "does not": "doesn't", "did not": "didn't", "it is": "it's", "cannot": "can't",
@@ -379,80 +236,174 @@ def spoken(line):
     return line
 
 
-def _open_with(premise, lines, rows):
-    """Put the story's own opening line back when the writer skipped it."""
-    hook = re.split(r"(?<=[.?!])\s", premise.strip())[0]
-    if not lines or not hook.lower().startswith("what to do if") or len(_words(hook)) > 14 or lines[0].lower().startswith("what to do if"):
-        return lines, rows
-    if len(lines) == len(BEATS) - 1:
-        return [hook, *lines], [rows[0], *rows]
-    if len(lines) == len(BEATS) and lines[3].lower().startswith("instead"):
-        # Keep "Instead" on line 4: fold the first two lines together.
-        return [hook, lines[0].rstrip() + " " + lines[1], *lines[2:]], rows
-    if len(lines) == len(BEATS) and lines[2].lower().startswith("instead"):
-        # Everything is one line early, so the last two share the ending.
-        return [hook, *lines[:4], lines[4].rstrip() + " " + lines[5]], [rows[0], *rows[:5]]
-    return lines, rows
+def plan_for(generate, premise):
+    """Which plan an idea belongs to. The owner's own ideas are matched by the writer."""
+    found = chains.plan(premise)
+    if found:
+        return found, chains.hook(premise)
+    reply = generate(f"{brief('writer')}\nThe owner's idea: {premise}\nTurn it into one opening. Keep the owner's subject.\n"
+                     f"thing is one of {json.dumps(chains.THINGS)}\nworld is what it then behaves like, one of:\n"
+                     + "\n".join(f"- {w}: {v['starts']}" for w, v in chains.WORLDS.items())
+                     + '\nReply with JSON only: {"thing": "the short name", "world": str, "mistake": "4 to 10 words starting with a verb and naming the thing, the reason it happens"}')
+    world = reply.get("world") if reply.get("world") in chains.WORLDS else "a house guest"
+    thing = reply.get("thing") if reply.get("thing") in chains.THINGS else next(iter(mentioned(premise)), "parcel")
+    mistake = re.sub(r"^(?:if )?you\s+", "", " ".join(str(reply.get("mistake", "")).split()).strip(" ."))
+    mistake = mistake[:1].lower() + mistake[1:]
+    if not 3 <= len(_words(mistake)) <= 13:
+        mistake = f"turn your back on the {chains.THINGS.get(thing, thing.replace('_', ' '))}"
+    return (world, thing), f"you {mistake} and {chains.WORLDS[world]['starts']}"
+
+
+def retell(generate, lines):
+    """The clarity test: a stranger hears it once. Returns (mark out of 10, what lost them)."""
+    reply = generate(brief("reviewer") + "\nYou are the reviewer. You hear this advice once, on your phone, knowing nothing about it.\n"
+                     + "\n".join(f"{i}. {x}" for i, x in enumerate(lines, 1))
+                     + "\nAn impossible thing happening is fine; that is the show. Judge only the telling. Retell it in one sentence. Then mark, 1 to 10: "
+                       "clear (does each line follow from the one before, about the same thing?), filmable (could you film every line?), funny (would you send it to a friend?). Be harsh.\n"
+                       'Reply with JSON only: {"retell": str, "clear": n, "filmable": n, "funny": n, "weakest": "the number of the weakest line and what is wrong with it"}', think=True)
+    try:
+        clear, filmable, funny = (max(1.0, min(10.0, float(reply[k]))) for k in ("clear", "filmable", "funny"))
+    except (KeyError, TypeError, ValueError):
+        return 0.0, "the reviewer could not follow it"
+    return min(clear, filmable) * .6 + funny * .4, str(reply.get("weakest") or "")[:200]
+
+
+def cameras(generate, lines, scenes):
+    """The storyboard artist chooses where the camera stands and who else is in it. What happens is already planned."""
+    reply = generate(f"{brief('storyboard')}\nYou are the storyboard artist. Choose where the camera stands for each line so it is easy to follow with the sound off.\n"
+                     + for_storyboard()
+                     + "\n".join(f"{i}. {x} [on screen: {STAGINGS[s['staging']]}]" for i, (x, s) in enumerate(zip(lines, scenes), 1))
+                     + f"\nview is one of {json.dumps(VIEWS)}. Use front when two people or a whole action must be seen. Use another only when it helps, twice at most.\n"
+                     f"who is the other person in the picture, one of {list(GUESTS)}, whoever suits what is said. Keep the same person all the way through.\n"
+                     'Reply with JSON only: {"views": [str, str, str, str, str, str], "who": str}')
+    views = reply.get("views") if isinstance(reply.get("views"), list) else []
+    if len(views) == len(scenes) and all(isinstance(v, str) and v in VIEWS for v in views) and sum(v != "front" for v in views) <= 3:
+        for scene, v in zip(scenes, views):
+            scene["view"] = v
+    if isinstance(reply.get("who"), str) and reply["who"] in GUESTS:
+        for scene in scenes:
+            scene["who"] = reply["who"]
+    return scenes
+
+
+JOB = ("Finish this sentence calmly, in a few words that make you want to hear the rest. Keep the first part exactly.",
+       "Start with Don't. Warn against the obvious move and give a short reason that sounds sensible.",
+       "Start with Instead. One sensible job, with one small detail that belongs to this thing.",
+       "Somebody ordinary says one short, normal sentence in 'single quotation marks', as if this comes up every week.",
+       "Start with By and a day. It has got out of hand, with an exact number, and somebody ordinary minds a bit.",
+       "The flat ending: where that leaves you, then a short bit of advice that goes back to how it started.")
+
+
+def next_line(generate, world, thing, lines, opening, learned="", after=(), why=""):
+    """Five attempts at one line, checked, then the reviewer keeps the best one. after holds the lines that already follow it."""
+    n, name = len(lines), chains.THINGS.get(thing, thing.replace("_", " "))
+    model = next(e for w, e in EXAMPLES if w == world)
+    others = random.sample([e for w, e in EXAMPLES if w != world], 3)
+    note_for = chains.outline(world, opening).split("\n")[n - 1].split(": ", 1)[1] if n else f"If {opening}, ..."
+    story = "\n".join(f"{i}. {x}" for i, x in enumerate(lines, 1)) or "(nothing yet)"
+    ahead = "\nWhat comes after it, already written:\n" + "\n".join(f"{i}. {x}" for i, x in enumerate(after, n + 2)) if after else ""
+    good, faults = [], [why] if why else []
+    for heat in (.9, 1.0, 1.1, 1.2):
+        reply = generate(f"{brief('writer')}{RULES}\n{HUMAN}{learned}\n"
+                         f"You are writing about a {name}. It is treated like {world}; nobody finds that odd and nobody says so.\nThe script so far:\n{story}{ahead}\n\n"
+                         f"Now line {n + 1}. {JOB[n]}\nWhat happens in it (notes, capitals must appear in ordinary letters): {note_for}\n"
+                         f"How that line went in other videos, for the tone only:\n" + "\n".join(f"- {e[n]}" for e in [*others, model])
+                         + f"\n\nWrite five different versions for the {name}. Think what is particular to a {name}: its parts, its noises, what people do with it, what they say about it. "
+                           "Follow straight on from the line before. 12 to 20 words, one or two plain sentences, easy to say aloud. Do not reuse the sentences above.\n"
+                         + (f"The last ones were turned down: {'; '.join(dict.fromkeys(faults))[:400]}.\n" if faults else "")
+                         + 'Reply with JSON only: {"options": [str, str, str, str, str]}', temperature=heat)
+        faults = []
+        for row in (reply.get("options") if isinstance(reply.get("options"), list) else [])[:6]:
+            line = spoken(igtools.clean(" ".join(str(row).split())))
+            wrong = chains.check_line(world, thing, n, line, opening)
+            wrong += [f"nobody says it like that: {p}" for p in stiffness(line) if n or "20 words" not in p] + [f"remove '{b}'" for b in _banned(line)]
+            same = next((c for e in [*others, model] if n and (c := chains.copied(line, e[n], 9 if n in (2, 5) else 8))), "")
+            wrong += [f"'{same}' is from another video"] if same else []
+            if line in good:
+                continue
+            if wrong:
+                faults += wrong
+            else:
+                good.append(line)
+        if len(good) >= 3 or (good and heat > .95):
+            break
+    if not good:
+        raise RuntimeError(f"line {n + 1} would not come right: " + "; ".join(dict.fromkeys(faults))[:300])
+    if len(good) == 1:
+        return good[0]
+    pick = generate(f"{brief('reviewer')}\nYou are the reviewer. The script so far:\n{story}\nWhich of these is the best line {n + 1}? It must follow on, be clear the first time you hear it, "
+                    "and make you smile because the detail is so ordinary. Prefer the plainest wording.\n" + "\n".join(f"{i}) {x}" for i, x in enumerate(good, 1))
+                    + '\nReply with JSON only: {"best": number}').get("best")
+    return good[int(pick) - 1] if isinstance(pick, (int, float)) and 1 <= int(pick) <= len(good) else good[0]
+
+
+def draft(generate, world, thing, opening, learned=""):
+    """The whole story in one go, thought through first."""
+    name = chains.THINGS.get(thing, thing.replace("_", " "))
+    model = next(e for w, e in EXAMPLES if w == world)
+    other = random.choice([e for w, e in EXAMPLES if w != world])
+    reply = generate(f"{brief('writer')}{RULES}\n{HUMAN}\n{BLUEPRINT}{learned}\n"
+                     "A finished script, for the voice:\n" + "\n".join(f"{i}. {x}" for i, x in enumerate(other, 1))
+                     + "\n\nThe same kind of story as yours, about a different thing:\n" + "\n".join(f"{i}. {x}" for i, x in enumerate(model, 1))
+                     + f"\n\nWrite a new one about a {name}, at least as good. Before you write, think about: what is particular to a {name} (its parts, noises, what people do and say about it); "
+                       "what would really happen at each step if this were an ordinary week; and which small detail makes each line funny while staying completely clear. "
+                       "Try several versions of each line in your head and keep the plainest one that still makes you smile. Do not reuse the jokes above.\n"
+                       f"You treat it like {world}, and never say so. Nobody finds it odd, so never say what it is or is not.\n"
+                       f"Line 1: starts 'If {opening},' and finishes calmly.\n{chains.outline(world, opening)}\n"
+                       "Those are notes; words in capitals must appear, in ordinary letters. Line 2 starts with Don't. Line 3 starts with Instead. "
+                       "In line 4 somebody says one short normal sentence in 'single quotation marks'. Line 5 starts with By and a day. "
+                       f"12 to 20 words a line, one or two plain sentences. Say {name} or it.\n"
+                       'When you are done thinking, reply with JSON only: {"lines": [str, str, str, str, str, str]}', temperature=.8, think=True)
+    rows = reply.get("lines") if isinstance(reply.get("lines"), list) else []
+    return [spoken(igtools.clean(" ".join(str(r).split()))) for r in rows][:6]
+
+
+def faults(world, thing, lines, opening):
+    """{line number: what is wrong with it}"""
+    out = {}
+    for n, line in enumerate(lines):
+        wrong = chains.check_line(world, thing, n, line, opening) + [f"nobody says it like that: {p}" for p in stiffness(line) if n or "20 words" not in p] + [f"remove '{b}'" for b in _banned(line)]
+        same = next((c for _, e in EXAMPLES if n and (c := chains.copied(line, e[n], 9 if n in (2, 5) else 8))), "")
+        if same:
+            wrong.append(f"'{same}' is from another video")
+        if wrong:
+            out[n] = "; ".join(wrong)
+    return out
 
 
 def write(generate, premise, tries=4, learned=""):
-    """A six-beat script for the premise that passes every check, with camera and prop choices."""
-    # Think it through as the person first; the script is then written from those thoughts.
-    thoughts = generate(f"{brief('writer')}\n{HUMAN}\nThis is happening to you: {premise}\nWhat actually goes through your head, moment by moment? "
-                        'Reply with JSON only: {"thoughts": [str, str, str, str, str, str]}').get("thoughts")
-    thoughts = " / ".join(str(t) for t in thoughts[:8])[:900] if isinstance(thoughts, list) else ""
-    feedback = ""
+    """Draft the whole story, repair the lines that break a rule, then compare drafts and film the better one."""
+    (world, thing), opening = plan_for(generate, premise)
+    drafts, trouble = [], ""
     for _ in range(tries):
-        reply = generate(
-            f"{brief('writer')}{RULES}\n{HUMAN}\n{BLUEPRINT}{learned}\n{SHOW}\nTurn this story into the spoken script. Keep its events and its ending, only tighten them: {premise}\n"
-            f"What a calm person would worry about, use it: {thoughts}\n"
-            "Six lines in order, 9 to 16 words each: 1 starts 'What to do if' and names the problem (under 14 words), 2 starts 'Don't' and warns against the obvious move, "
-            "3 warns against the next move, 4 starts 'Instead,' with one small odd job, 5 it works far too well, 6 flat ending that names the same thing as line 1.\n"
-            f"For each line also pick a place from {list(LOCATIONS)}, up to 2 props from {list(PROPS)}, "
-            f"and an action from {list(ACTIONS)}.\n"
-            "Also give two other ways of saying line 1.\n"
-            'Reply with JSON only: {"title": "under 8 words", "hooks": [str, str], "scenes": [{"narration": str, "location": str, "props": [str], "action": str}]}'
-            + (f"\nYour last attempt was sent back: {feedback}.\nIt read: {' / '.join(lines)}\nWrite a different, clearer script that fixes this. Do not reuse those lines." if feedback else ""))
-        rows = reply.get("scenes")
-        rows = rows if isinstance(rows, list) and all(isinstance(r, dict) for r in rows) else []
-        lines = [igtools.clean(" ".join(str(r.get("narration", "")).split())) for r in rows]
-        lines, rows = _open_with(premise, lines, rows)
-        lines = [spoken(x) for x in lines]
-        if len(lines) == len(BEATS):
-            # The opening line decides whether anyone stays, so take the strongest wording.
-            others = reply.get("hooks") if isinstance(reply.get("hooks"), list) else []
-            hooks = [lines[0]] + [igtools.clean(h) for h in others if isinstance(h, str) and h.strip()]
-            usable = [h for h in hooks if not check_script([h] + lines[1:])]
-            if usable:
-                lines[0] = max(usable, key=lambda h: igtools.hook_score(h)[0])
-        problems = check_script(lines, premise)
-        if not problems:
-            confusing = follows(generate, lines)
-            problems = [confusing] if confusing else []
-        if not problems:
-            scenes = []
-            chosen = shots(generate, lines)
-            if chosen:
-                rows = [{**row, **{k: v for k, v in shot.items() if v}} for row, shot in zip(rows, chosen)]
-            for (name, kind, action), row, line in zip(BEATS, rows, lines):
-                props = [p for p in (row.get("props") if isinstance(row.get("props"), list) else []) if p in PROPS][:2]
-                scenes.append({"title": name, "narration": line, "visual": f"{name}: {line}"[:800], "scene_type": kind,
-                               "seconds": max(3, min(12, round(len(_words(line)) / 2.6) + 1)),
-                               "location": row.get("location") if row.get("location") in LOCATIONS else "station",
-                               "action": row.get("action") if row.get("action") in ACTIONS else action,
-                               "props": props, **keep(row)})
-            scenes = choose(stage(scenes))  # the set and the object on screen follow what is said
-            # A script has to last at least twenty seconds to be accepted.
-            short = 22 - sum(s["seconds"] for s in scenes)
-            for s in scenes:
-                if short <= 0:
-                    break
-                add = min(short, 2)
-                s["seconds"] += add
-                short -= add
-            title = " ".join(str(reply.get("title", "")).split())[:80] or premise[:60]
-            note(f"Script passed: {title} | " + " / ".join(lines))
-            return title, scenes
-        feedback = "; ".join(problems)
-        note("Script sent back: " + feedback + " | " + " / ".join(lines))
-    raise RuntimeError("No script passed the writing rules: " + feedback)
+        lines = draft(generate, world, thing, opening, learned)
+        if len(lines) != 6:
+            trouble = "the draft did not have six lines"
+            continue
+        note("Draft: " + " / ".join(lines))
+        try:
+            for n, why in faults(world, thing, lines, opening).items():
+                lines[n] = next_line(generate, world, thing, lines[:n], opening, learned, after=lines[n + 1:], why=why)
+                note(f"Line {n + 1} rewritten ({why[:120]}): {lines[n]}")
+        except RuntimeError as exc:
+            trouble = str(exc)
+            note(f"Draft dropped: {trouble}")
+            continue
+        problems = chains.check(world, thing, lines, opening)
+        if problems:
+            trouble = "; ".join(problems)
+            note(f"Draft dropped: {trouble}")
+            continue
+        mark, weak = retell(generate, lines)
+        note(f"Script marked {mark:.1f}: " + " / ".join(lines) + f" | weakest: {weak}")
+        drafts.append((mark, lines))
+        if mark >= 8 or len(drafts) == 2:
+            break
+    if not drafts:
+        raise RuntimeError("No script passed the writing rules: " + trouble)
+    mark, lines = max(drafts, key=lambda d: d[0])
+    if mark < 5.5:
+        raise RuntimeError(f"The best script only got {mark:.1f} out of 10.")
+    title = f"What to do if {opening}"[:140]
+    note(f"Script passed: {title} | " + " / ".join(lines))
+    return title, cameras(generate, lines, chains.scenes(world, thing, lines))

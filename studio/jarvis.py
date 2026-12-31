@@ -72,13 +72,13 @@ POLISH = ("Make every line funnier and punchier, open with a stronger hook and e
           "Keep the same story, the same number of scenes, and keep each line short.")
 
 
-def apply_polish(store, edits, episode_id, scenes):
+def apply_polish(store, edits, episode_id, scenes, title=None):
     """Improve an unfilmed episode in place; fall back to the original lines if the new ones fail."""
     old = store.get_episode(episode_id)
     (edits.folder / f"polished-{episode_id}").write_text("done")
     for attempt in (scenes, old["storyboard"]["scenes"]):
         try:
-            new = store.revise_episode(episode_id, {"custom_storyboard": {"scenes": attempt}})
+            new = store.revise_episode(episode_id, {**({"title": title} if title and attempt is scenes else {}), "custom_storyboard": {"scenes": attempt}})
             for stage in STAGES:
                 new = store.advance(episode_id, stage)
                 if stage == "review" and not new["review"]["passed"]:
@@ -119,6 +119,20 @@ class Edits:
 
     def polished(self, episode_id):
         return (self.folder / f"polished-{episode_id}").exists()
+
+    def rewrite_old(self, episodes):
+        """Unfilmed scripts from before the story planner go back to the writer, once. Returns how many."""
+        done, count = self.folder / "planned-scripts", 0
+        if done.exists():
+            return 0
+        for e in episodes:
+            scenes = (e.get("storyboard") or {}).get("scenes") or []
+            if str(e.get("idempotency_key", "")).startswith("auto-own-") and not e.get("render") and not e.get("approval") and scenes and not any(s.get("sign") for s in scenes):
+                for name in (f"polished-{e['id']}", f"tries-{e['id']}"):
+                    (self.folder / name).unlink(missing_ok=True)
+                count += 1
+        done.write_text("done")
+        return count
 
     def failed(self, episode_id):
         """Count a script the writer could not get right."""

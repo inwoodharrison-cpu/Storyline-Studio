@@ -96,8 +96,20 @@ def stage(scenes):
     return out
 
 
+SIGNS = (("cry", "WON'T STOP CRYING"), ("cold", "HAS A COLD"), ("leaves", "IS GROWING LEAVES"), ("follow", "FOLLOWED YOU HOME"),
+         ("suitcase", "HAS MOVED IN"), ("chair", "IS YOUR NEW BOSS"), ("soaked", "IS SOAKED"), ("ticket", "GOT A TICKET"))
+
+
 def headline(line):
     """The opening words as a sign in the very first frame, for people scrolling with the sound off."""
+    # "If you slam the fridge door and it starts crying, ..." -> YOUR FRIDGE / STARTS CRYING
+    plan = re.match(r"^(?:what to do )?if you (.+?) and (?:it|it's|it’s) ?(.+?)(?:[,.?!]|$)", str(line).strip(), flags=re.I)
+    named = mentioned(plan[1]) if plan else []
+    if named:
+        result = next((sign for word, sign in SIGNS if word in plan[2].lower()), " ".join(plan[2].split()[:3]).upper())
+        said = {"bin": "WHEELIE BIN", "alarm_clock": "ALARM CLOCK", "shopping_bag": "SHOPPING", "mug": "TEA", "milk": "MILK", "vending_machine": "VENDING MACHINE", "door": "FRONT DOOR"}
+        name = said.get(named[0], named[0].replace("_", " ").upper())
+        return ("YOUR " + name if len(name) < 11 else name) + "\n" + result
     words = re.sub(r"^what to do if\s+(?:the |a |an )?", "", str(line).strip(), flags=re.I).rstrip(".?! ").split()
     out = []
     for w in words:

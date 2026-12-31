@@ -270,6 +270,7 @@ def _local_renderer_tools():
     return bool(ffmpeg and shutil.which("ffprobe") and shutil.which("blender")), bool(ffmpeg and _has_flite(ffmpeg))
 
 edit_queue=jarvis.Edits(DATA)
+edit_queue.rewrite_old(STORE.state()["episodes"])
 
 def _own(episode):
     return str(episode.get("idempotency_key","")).startswith("auto-own-")
@@ -345,7 +346,7 @@ def worker_edit_result(ident:str,payload:dict):
                 STORE.log("writer","script_polish","blocked",str(payload.get("error") or "No script yet.")[:300],number)
                 edit_queue.failed(number)
                 return {"status":"waiting"}
-            jarvis.apply_polish(STORE,edit_queue,number,payload.get("scenes") or e["storyboard"]["scenes"])
+            jarvis.apply_polish(STORE,edit_queue,number,payload.get("scenes") or e["storyboard"]["scenes"],str(payload.get("title") or "")[:120] if _own(e) else None)
             return {"status":"complete"}
         spec=edit_queue.take(ident)
         if payload.get("error"):

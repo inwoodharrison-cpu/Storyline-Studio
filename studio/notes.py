@@ -14,7 +14,9 @@ AGENTS = {"research": "research", "script": "writer", "storyboard": "storyboard"
           "render": "renderer", "approval": "scheduler", "publish": "publisher"}
 WRITERS_ROOM = ("research", "writer", "storyboard", "reviewer")  # these read their orders before every job
 STAGED = {"hold": "He holds it up", "carry": "He carries it", "giant": "As big as a house", "legs": "It grows legs",
-          "help": "Argue over it", "crowd": "A crowd stares", "swarm": "Dozens of them", "bed": "Tucked up in bed", "pile": "A heap of people"}
+          "help": "Argue over it", "crowd": "A crowd stares", "swarm": "Dozens of them", "bed": "Tucked up in bed", "pile": "A heap of people",
+          "line": "On the washing line", "bath": "In the bath", "pram": "In a pram", "lead": "On a lead", "counter": "Over a counter", "dinner": "Sat down to dinner",
+          "desk": "Behind a desk", "pot": "In a flowerpot", "parked": "Getting a ticket", "sick": "Ill in bed"}
 
 
 def init(store):

@@ -5,6 +5,11 @@ Learned from the owner's reference: every line is a new picture with one clear, 
 import math
 import re
 
+try:
+    from studio import steps
+except ImportError:  # inside Blender the studio folder itself is on the path
+    import steps
+
 # What the storyboard artist can choose from, in words the writer model understands.
 STAGINGS = {
     "hold": "he holds the thing up in both hands, close to us",
@@ -25,7 +30,7 @@ GUESTS = {"grump": ("The grump", "an old man in a flat cap with a big white mous
 
 def keep(row):
     """The parts of a storyboard line that only this module understands."""
-    return {k: row[k] for k, options in (("staging", STAGINGS), ("view", VIEWS), ("who", GUESTS)) if isinstance(row.get(k), str) and row[k] in options}
+    return {k: row[k] for k, options in (("staging", STAGINGS), ("view", VIEWS), ("who", GUESTS), ("sign", steps.SIGNS)) if isinstance(row.get(k), str) and row[k] in options}
 
 
 def look_from(cams, view):
@@ -51,6 +56,7 @@ def look_from(cams, view):
     return out
 
 
+STAGINGS.update(steps.KINDS)
 ORDER = ("hold", "help", "carry", "crowd", "giant", "swarm", "legs", "pile", "bed")
 CUES = (
     ("bed", r"bed|asleep|sleeps?|tuck\w*|pillow|duvet"),
@@ -177,6 +183,7 @@ def apply(shot, kind):
                 col.objects.unlink(o)
         _backdrop(col, SHADES[(int(spec.get("shot", 0)) + len(spec.get("narration", ""))) % len(SHADES)])
     (w, d, h), mid = _size(prop)
+    dressed = steps.dress(col, scene, prop, _tree(prop), (w, d, h), mid, spec["sign"]) if spec.get("sign") in steps.SIGNS else None
     parts = {"host": host, "extras": []}
     fps = max(1, scene.render.fps)
     seconds = spec["frames"] / fps
@@ -341,6 +348,9 @@ def apply(shot, kind):
                 people.controls(p)["leg_L"].rotation_euler.x = .5 * math.sin(sec * 6 + n)
             return {"L": (-hx, -.18, z - .03), "R": (hx, -.18, z - .03)}, (0, 0)
         cams = [((0, -5.2, 1.5), (0, 0, 1.18), 42, 0), ((1.4, -3.4, .7), (0, 0, 1.25), 35, 4), ((-.5, -2.7, 2.3), (0, 0, 1.75), 42, 0)]
+    elif kind in steps.KINDS:
+        update, cams = steps.build(kind, {"col": col, "host": host, "prop": prop, "place": place, "person": person, "box": _box, "parts": parts,
+                                          "w": w, "d": d, "h": h, "rng": rng, "seconds": seconds, "spec": spec, "shot": shot})
     else:  # bed: him and it, tucked up together, seen from above
         lift = .5
         _box(col, "bed base", (0, .1, .2), (1.9, 2.5, .34), "8a5a38", .06)
@@ -375,6 +385,8 @@ def apply(shot, kind):
         sec, t = i / fps, i / max(1, spec["frames"] - 1)
         parts["hands"] = {}
         hands, look = update(i, sec, t)
+        if dressed:
+            dressed(sec)
         host.rotation_euler = turn_rest
         return hands, look, sec, t
 

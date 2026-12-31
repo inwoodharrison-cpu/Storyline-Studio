@@ -22,13 +22,35 @@ def model():
     return max(rows, key=lambda m: m.get("size", 0))["name"]
 
 
-def _generate(prompt, **options):
-    """One JSON reply, with room for the whole brief and no hidden thinking text."""
+def _generate(prompt, think=False, **options):
+    """One JSON reply. Thinking first is slower and much better, so it is used for writing and judging stories."""
     name = model()
     body = {"model": name, "prompt": prompt, "stream": False, "format": "json", "options": {"num_ctx": 8192, **options}}
     if name.startswith("qwen3"):
-        body["think"] = False
+        body["think"] = bool(think)
+    if think and name.startswith("qwen3"):
+        body.pop("format")  # forcing JSON from the first word would stop it thinking
+        body["options"].update(num_ctx=12288, num_predict=6000)
+        said = str(_call("/api/generate", body).get("response") or "")
+        found = _json_in(said)
+        if found is not None:
+            return found
+        body.update(think=False, format="json")
+        body["options"].pop("num_predict")
     return json.loads(_call("/api/generate", body)["response"])
+
+
+def _json_in(said):
+    """The last complete JSON object in a reply that may have words round it."""
+    said = said.split("</think>")[-1]
+    for start in (m.start() for m in re.finditer(r"\{", said)):
+        try:
+            found, _ = json.JSONDecoder().raw_decode(said[start:])
+        except ValueError:
+            continue
+        if isinstance(found, dict):
+            return found
+    return None
 
 
 def rest():
@@ -60,7 +82,7 @@ def reword(title, scenes, number, asks):
     """New words for one line. Asks for several and takes the first usable one that is really different."""
     from studio.ideas import HUMAN, RULES, brief, spoken
     old = scenes[number]["narration"]
-    start = {0: "It must start with 'What to do if'.", 1: "It must start with 'Don't'.", 3: "It must start with 'Instead,'."}.get(number, "")
+    start = {0: "It must start with 'If you'.", 1: "It must start with 'Don't'."}.get(number, "")
     story = "\n".join(f"{i}. {s['narration']}" for i, s in enumerate(scenes, 1))
     for heat in (.8, 1.0, 1.1):
         reply = _generate(brief("writer") + RULES + HUMAN + f"\nThe owner wants line {number + 1} of this finished script rewritten.\n{story}\n"
@@ -70,7 +92,7 @@ def reword(title, scenes, number, asks):
                           'Reply with JSON only: {"options": [str, str, str]}', temperature=heat)
         for line in reply.get("options") if isinstance(reply.get("options"), list) else []:
             line = spoken(" ".join(str(line).split()))
-            begins = {0: "what to do if", 1: ("don't", "never"), 3: "instead"}.get(number)
+            begins = {0: ("if ", "what to do if"), 1: ("don't", "never")}.get(number)
             if 4 <= len(line.split()) <= 26 and line.lower().strip(".") != old.lower().strip(".") and (not begins or line.lower().startswith(begins)):
                 return line
     return None
@@ -109,8 +131,8 @@ def revise(title, scenes, notes):
     return title, out
 
 
-def ask(prompt, temperature=0.9):
-    out = _generate(prompt, temperature=temperature)
+def ask(prompt, temperature=0.9, think=False):
+    out = _generate(prompt, think=think, temperature=temperature)
     return out if isinstance(out, dict) else {}
 
 

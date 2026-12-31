@@ -1,47 +1,56 @@
 import random
 import unittest
 
-from studio import ideas
-
-GOOD = ["What to do if the self checkout says unexpected item.",
-        "Don't move the banana. Don't argue with the checkout either.",
-        "Because now the item is you, and it wants you weighed.",
-        "Instead, climb on the scales and accept eighty nine pence a kilo.",
-        "Your wife gets charged nine pounds for taking the item home.",
-        "She gets a refund. The unexpected item is still on the shelf."]
+from studio import chains, ideas
 
 
 class Ideas(unittest.TestCase):
-    def test_good_script_passes(self):
-        self.assertEqual(ideas.check_script(GOOD), [])
+    def test_examples_pass_their_own_rules(self):
+        things = {"a poorly relative": "toaster", "a baby": "fridge", "a stray dog": "bin", "a plant": "mug", "a house guest": "parcel", "your new boss": "sandwich", "the washing": "toaster", "a parked car": "fridge"}
+        for world, lines in ideas.EXAMPLES:
+            self.assertEqual(chains.check(world, things[world], list(lines), chains.hook(lines[0].split(",")[0])), [], world)
 
-    def test_filler_is_rejected(self):
-        self.assertTrue(ideas.check_premise("Meet Bob, whose toaster comes alive one morning and hilarious chaos ensues for everyone."))
-        self.assertTrue(ideas.check_script(["Ever wondered what happens next?"] * 6))
+    def test_muddled_script_is_rejected(self):
+        old = ["What to do if your phone has been made your new manager.", "Don't say yes to the meeting. That's how they get you to work late.",
+               "Don't ask for a raise, or it'll demand a bonus in quid.", "Instead, set it on silent and pretend it's a broken clock.",
+               "By Thursday it'll forget your name and start asking for directions.", "The only thing it's good for now is telling the time."]
+        self.assertGreater(len(chains.check("your new boss", "phone", old, "you leave your phone in a meeting")), 4)
+
+    def test_every_plan_can_be_filmed(self):
+        from studio.engine import Store
+        from studio.gags import STAGINGS
+        from studio.things import NEAR, WORDS, mentioned
+        self.assertEqual(set(chains.MISTAKES), set(chains.WORLDS))
+        for thing, mistake, world in chains.openings():
+            premise = chains.premise(mistake, world)
+            self.assertIn(thing, WORDS)
+            self.assertEqual(chains.plan(premise), (world, thing), premise)
+            self.assertLessEqual(len(chains.hook(premise).split()), 21, premise)
+            out = chains.scenes(world, thing, [f"If {chains.hook(premise)}."] + ["Something happens to it on Tuesday afternoon again."] * 5)
+            Store._validate_scenes(out)
+            self.assertTrue(all(s["staging"] in STAGINGS and s["location"] in NEAR for s in out))
+            self.assertEqual(len({s["staging"] for s in out}), 6, world)
 
     def test_written_english_is_rejected(self):
         self.assertTrue(ideas.stiffness("However, I did not expect this."))
         self.assertEqual(ideas.stiffness("So now I'm arguing with a till. I'm losing."), [])
 
-    def test_repeat_is_rejected(self):
-        premise = "The self checkout accuses a man of being an unexpected item and charges his wife for him."
-        self.assertIn("too close to an earlier video", ideas.check_premise(premise, [premise]))
+    def test_openings_do_not_repeat(self):
+        used = ["What to do if you slam the fridge door and it starts crying"]
+        for seed in range(20):
+            got = chains.pick(random.Random(seed), used, 5)
+            self.assertTrue(got)
+            self.assertTrue(all(t != "fridge" and w != "a baby" for t, _, w in got))
+            self.assertEqual(len({w for _, _, w in got}), len(got))
 
-    def test_nothing_weak_is_made(self):
-        def model(prompt):
-            if "Score this" in prompt:
-                return {"relatable": 3, "surprising": 3, "easy_to_picture": 3, "would_send_to_a_friend": 3}
-            return {"idea": "A parcel marked delivered starts paying rent on the doorstep and asks for its own front door key."}
-        self.assertEqual(ideas.best_idea(model, rng=random.Random(1)), "")
+    def test_weak_openings_are_not_written(self):
+        self.assertEqual(ideas.best_idea(lambda p, **_: {"marks": [3] * 8}, rng=random.Random(1)), "")
+        best = ideas.best_idea(lambda p, **_: {"marks": [3, 9, 4, 5, 5]} if "marks" in p else {}, rng=random.Random(1))
+        self.assertIsNotNone(chains.plan(best))
 
-    def test_examples_pass_their_own_rules(self):
-        for lines in ideas.EXAMPLES:
-            self.assertEqual(ideas.check_script(list(lines)), [])
-
-    def test_same_moment_is_not_filmed_twice(self):
-        old = ["What to do if the group chat decides who pays the bill"]
-        self.assertTrue(ideas.check_premise("What to do if the group chat decides who pays the bill. You suggest a completely different game and everyone leaves the country.", old))
-        self.assertEqual(ideas.check_premise("What to do if the fridge is empty again. You close it, wait a minute, and open it as if it owes you money.", old), [])
+    def test_researcher_can_only_add_what_can_be_filmed(self):
+        rows = [{"mistake": "you Leave the fridge at your mum's.", "world": "a stray dog"}, {"mistake": "lose your hat", "world": "a baby"}, {"mistake": "kick the bin", "world": "a dragon"}, "no"]
+        self.assertEqual(ideas.research(lambda p, **_: {"mistakes": rows}), [("fridge", "leave the fridge at your mum's", "a stray dog")])
 
     def test_picture_follows_the_words(self):
         from studio.things import effects, stage
@@ -65,32 +74,38 @@ class Ideas(unittest.TestCase):
         self.assertEqual([n for _, n in heard], ["bus", "phone", "slam", "cash"])
         self.assertEqual(len(sound.mix(b"\0\0" * 24000 * 3, [0, 1], 24000, 9, [(0.1, "bus"), (2.9, "break")])), 24000 * 3 * 2)
 
-    def test_every_line_is_staged_differently(self):
-        from studio.gags import STAGINGS, choose
-        from studio.things import stage
-        out = choose(stage([{"narration": x, "props": [], "location": "kitchen"} for x in ideas.EXAMPLES[1]]))
-        kinds = [s["staging"] for s in out]
-        self.assertEqual(len(set(kinds)), 6)
-        self.assertTrue(set(kinds) <= set(STAGINGS))
-        self.assertEqual(kinds[0], "legs")
-        self.assertEqual(len(ideas.situations(random.Random(1), ["What to do if your fridge has grown legs"], 6)), 6)
+    def test_sign_names_the_problem(self):
+        from studio.things import headline
+        self.assertEqual(headline("If you slam the fridge door and it starts crying, that's your evening gone."), "YOUR FRIDGE\nWON'T STOP CRYING")
+        self.assertEqual(headline("If you leave the wheelie bin on a double yellow line and it gets a parking ticket, stay calm."), "WHEELIE BIN\nGOT A TICKET")
 
-    def test_missing_opening_line_is_restored(self):
-        hook = "What to do if the bill arrives."
-        rows = [{"n": i} for i in range(5)]
-        lines, new = ideas._open_with(hook + " You pay.", ["a", "b", "Instead, c", "d", "e"], rows)
-        self.assertEqual((lines[0], len(lines), len(new)), (hook, 6, 6))
-        self.assertEqual(ideas._open_with(hook, [hook, "b"], rows[:2])[0], [hook, "b"])
+    def test_writer_drafts_repairs_and_keeps_the_better_one(self):
+        first = ["If you slam the front door and it starts crying, well done, the whole street heard that.", "Don't stand there ringing the bell at it. It's upset, it's not deaf.",
+                 "Instead, lift it into a pram and do two laps of the estate until the letterbox stops.", "Somebody in the chemist will ask, 'Is he sleeping through?' Say yes, on the latch.",
+                 "By Sunday you'll know nine other parents with doors, and there'll be a group chat.", "Lay it down in bed, tuck it up, and next time let it close by itself."]
+        better = [*first[:5], "Lay it in bed, oil both hinges, and next time use the handle."]
+        replies = [{"lines": ["Nope."]}, {"lines": first}, {"clear": 8, "filmable": 8, "funny": 4}, {"lines": [*better[:2], "Cheer it up somehow.", *better[3:]]},
+                   {"options": ["Sing to it.", "It's not a baby, it's a door."]}, {"options": [first[2]]}, {"clear": 9, "filmable": 9, "funny": 9},
+                   {"views": ["close", "front", "front", "front", "above", "front"], "who": "dame"}]
+        title, scenes = ideas.write(lambda prompt, **_: replies.pop(0), chains.premise("slam the front door", "a baby"))
+        self.assertEqual(title, "What to do if you slam the front door and it starts crying")
+        self.assertEqual([s["narration"] for s in scenes], better)
+        self.assertEqual([s["staging"] for s in scenes], ["hold", "help", "pram", "counter", "crowd", "bed"])
+        self.assertEqual((scenes[0]["view"], scenes[0]["sign"], scenes[3]["who"]), ("close", "cry", "dame"))
 
-    def test_writer_retries_then_returns_six_beats(self):
-        replies = [{"thoughts": ["Oh no."]}, {"scenes": []}, {"title": "Unexpected item", "scenes": [
-            {"narration": line, "location": "shop", "props": ["checkout", "dragon"], "action": "fly"} for line in GOOD]}, {"makes_sense": 9}, {"shots": []}]
-        title, scenes = ideas.write(lambda prompt: replies.pop(0), "self checkout")
-        self.assertEqual(len(scenes), 6)
-        self.assertEqual(scenes[0]["props"], ["checkout"])
-        self.assertGreaterEqual(sum(s["seconds"] for s in scenes), 20)
-        from studio.engine import Store
-        Store._validate_scenes(scenes)
+    def test_reply_is_found_after_thinking(self):
+        from studio.ollama_edit import _json_in
+        self.assertEqual(_json_in('<think>{"lines": 1} hmm</think>Here:\n```json\n{"lines": ["a {b}"]}\n```'), {"lines": ["a {b}"]})
+        self.assertIsNone(_json_in("sorry"))
+
+    def test_planning_notes_never_reach_the_script(self):
+        world, good = ideas.EXAMPLES[1]
+        lazy = [*good[:5], "Tuck it up in bed, and do not repeat the mistake from line 1."]
+        self.assertGreaterEqual(len(chains.check(world, "fridge", lazy, "you slam the fridge door and it starts crying")), 1)
+
+    def test_owner_idea_gets_a_plan(self):
+        found, opening = ideas.plan_for(lambda p, **_: {"thing": "phone", "world": "a plant", "mistake": "Drop your phone in the soup"}, "my phone fell in the soup")
+        self.assertEqual((found, opening), (("a plant", "phone"), "you drop your phone in the soup and it starts growing leaves"))
 
 
 if __name__ == "__main__":
