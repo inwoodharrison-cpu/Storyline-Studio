@@ -50,8 +50,8 @@ def view(store, jobs, worker_seen=None, limit=25, hidden=lambda e: False, unwrit
                 "writing": bool(not e["render"] and not e["approval"] and unwritten(row)),
                 "needs_ok": bool(e["storyboard"] and not unwritten(row) and needs_ok({**row, "render": e["render"], "approval": e["approval"]})),
                 "sources": [{k: s.get(k) for k in ("title", "url", "notes")} for s in (e["research"] or {}).get("source_receipts", [])],
-                "script": (e["script"] or {}).get("narration"),
-                "scenes": [{k: s.get(k) for k in ("title", "narration", "visual", "seconds", "location", "screen")} for s in (e["storyboard"] or {}).get("scenes", [])],
+                "script": None if not e["render"] and unwritten(row) else (e["script"] or {}).get("narration"),
+                "scenes": [{k: s.get(k) for k in ("title", "narration", "visual", "seconds", "location", "screen")} for s in ([] if not e["render"] and unwritten(row) else (e["storyboard"] or {}).get("scenes", []))],  # nobody sees a placeholder
                 "checks": (e["review"] or {}).get("checks", []),
                 "render_job": {k: job.get(k) for k in ("status", "error", "stage", "frames_total", "frames_rendered", "pictures", "seconds_left")} if job else None,
                 "video": bool(e["render"]),
