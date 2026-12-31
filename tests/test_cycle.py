@@ -2,7 +2,7 @@
 import json, tempfile, unittest
 from pathlib import Path
 
-from studio import kit, missions, production, trends
+from studio import kit, missions, notes, production, trends
 from studio.engine import Store, WorkflowError
 from studio.idea_bank import Bank
 from studio.people import NEWCOMERS
@@ -69,7 +69,14 @@ class Cycle(unittest.TestCase):
         self.assertEqual(xp(), before)
         self.store.approve(e["id"], "approved")
         self.assertEqual(xp(), before + 20)
+        self.assertEqual(missions.counts(self.store)["scheduler"], 0)
+        notes.plan(self.store, e["id"], "2027-01-02")
+        self.assertEqual(missions.counts(self.store)["scheduler"], 1)
         kit.mark_posted(self.store, e["id"], "tiktok", "")
+        self.assertEqual([missions.counts(self.store)[k] for k in ("scheduler", "publisher", "analytics")], [1, 1, 0])
+        kit.mark_posted(self.store, e["id"], "tiktok", "", 1200)
+        self.assertEqual(missions.counts(self.store)["analytics"], 1)
+        self.assertEqual(missions.label("writer", 1), "Write a script")
         with self.assertRaises(WorkflowError):
             self.store.reopen(e["id"])
 

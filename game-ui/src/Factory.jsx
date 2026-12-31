@@ -9,9 +9,6 @@ import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
 import {Reflector} from 'three/addons/objects/Reflector.js';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
-import '@fontsource/chakra-petch/600.css';
-import '@fontsource/barlow/400.css';
-import '@fontsource/barlow/600.css';
 import {createFx,motionBlurPass} from './factoryFx.js';
 import{createBin}from'./binFx.js';
 import{createSigns}from'./floorSigns.js';
@@ -235,19 +232,19 @@ function Thumb({e}){
 const short=t=>String(t||'').replace(/^what to do if\s+/i,'').replace(/^./,c=>c.toUpperCase());
 // Each phone on the belt is a real video screen: the picture, its progress and what to do next.
 function drawPhone(g,e,stationIndex,photo){
-  const W=360,H=640,color=STATIONS[stationIndex][3],face="'Chakra Petch', sans-serif",text='Barlow, sans-serif';
+  const W=360,H=640,color=STATIONS[stationIndex][3],face="'Mona Sans Variable', sans-serif",text="'Mona Sans Variable', sans-serif";
   const round=(x,y,w,h,r)=>{g.beginPath();g.roundRect(x,y,w,h,r)};
   g.clearRect(0,0,W,H);g.save();round(0,0,W,H,38);g.clip();
   const pw=photo&&(photo.videoWidth||photo.width),ph=photo&&(photo.videoHeight||photo.height);
   if(photo&&pw){const k=Math.max(W/pw,H/ph),w=pw*k,h=ph*k;g.drawImage(photo,(W-w)/2,(H-h)/2,w,h)}
   else{g.fillStyle='#151d45';g.fillRect(0,0,W,H);const glow=g.createRadialGradient(W*.5,H*.36,10,W*.5,H*.36,H*.55);glow.addColorStop(0,color);glow.addColorStop(1,'#151d4500');g.globalAlpha=.75;g.fillStyle=glow;g.fillRect(0,0,W,H);g.globalAlpha=1;
-    g.fillStyle='#ffffff';g.textAlign='center';g.font='600 190px '+face;g.fillText(String(e.id),W/2,H*.44)}
+    g.fillStyle='#ffffff';g.textAlign='center';g.font='750 expanded 190px '+face;g.fillText(String(e.id),W/2,H*.44)}
   const shade=g.createLinearGradient(0,H*.45,0,H);shade.addColorStop(0,'#080c2000');shade.addColorStop(.5,'#080c20d9');shade.addColorStop(1,'#080c20');g.fillStyle=shade;g.fillRect(0,H*.45,W,H*.55);
   // Story bars: one per stop on the line, filled as far as it has got.
   for(let i=0;i<8;i++){g.fillStyle=i<=stationIndex?color:'#ffffff55';round(20+i*40.6,20,35,7,4);g.fill()}
   g.textAlign='left';g.font='600 27px '+text;const said=status(e),wide=g.measureText(said).width+36;g.fillStyle='#080c20d0';round(18,42,wide,46,23);g.fill();g.fillStyle='#fff';g.fillText(said,36,74);
   if(e.video&&!e.approval){g.fillStyle='#ffffffee';g.beginPath();g.arc(W/2,H*.42,50,0,7);g.fill();g.fillStyle='#0a0f26';g.beginPath();g.moveTo(W/2-15,H*.42-24);g.lineTo(W/2+27,H*.42);g.lineTo(W/2-15,H*.42+24);g.fill()}
-  g.font='600 39px '+face;const lines=[];let line='';for(const w of short(e.title).split(' ')){const next=line?line+' '+w:w;if(g.measureText(next).width>W-44&&line){lines.push(line);line=w}else line=next}lines.push(line);
+  g.font='750 36px '+face;const lines=[];let line='';for(const w of short(e.title).split(' ')){const next=line?line+' '+w:w;if(g.measureText(next).width>W-44&&line){lines.push(line);line=w}else line=next}lines.push(line);
   const shown=lines.slice(0,4);if(lines.length>4)shown[3]+='…';
   g.fillStyle='#fff';shown.forEach((l,i)=>g.fillText(l,22,H-66-(shown.length-1-i)*43));
   const j=e.render_job;
@@ -390,7 +387,7 @@ function Scene({data,crew,focus,floor,wide,paused,selected,onPick,onReady}){
       for(const[id,p] of phones)if(!seen.has(id))drop(id,p);
       STATIONS.forEach(([k],i)=>{signs.say(i,doing(d,k));signs.more(i,Math.max(0,(count[i]||0)-3))});
       const done=d.episodes.find(e=>e.video&&!e.approval)||d.episodes.find(e=>e.video);
-      if(done&&done.id!==screenId){screenId=done.id;video.src='/api/episodes/'+done.id+'/video';video.play().catch(()=>{});panel.material.map=videoTexture;panel.material.needsUpdate=true;panel.userData={type:'episode',id:done.id};if(!pick.includes(panel))pick.push(panel)}
+      if(done&&done.id!==screenId){screenId=done.id;video.src='/api/episodes/'+done.id+'/video';video.play().catch(()=>{});const id=done.id,put=m=>{if(screenId!==id)return;panel.material.map=m;panel.material.needsUpdate=true};video.onplaying=()=>put(videoTexture);new THREE.TextureLoader().load(poster(done),t=>{t.colorSpace=THREE.SRGBColorSpace;if(panel.material.map!==videoTexture||video.readyState<3)put(t)});panel.userData={type:'episode',id:done.id};if(!pick.includes(panel))pick.push(panel)}
     };
 
     camera.layers.enable(1);{const skip=o=>o.traverse(x=>x.layers.set(1));skip(motes);ground.children.forEach(o=>{if(o.material===beam)skip(o)});signs.picks.forEach(o=>skip(o.parent))}
@@ -580,3 +577,5 @@ export default function Factory({onDecide,crew,visit:asked}){
     {editor&&createPortal(<Editor key={editor} id={editor} floor={data} onClose={()=>{setEditor(null);load()}} onDecide={decide} onChanged={load}/>,document.body)}
   </div>;
 }
+
+export {Episode,Kit,NewIdea,PostDay,Ring,STATIONS,Thumb,poster,send,short,status,total};

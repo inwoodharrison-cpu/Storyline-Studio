@@ -16,5 +16,8 @@ for name in ("factory-world", "studio-workers"):
     found = next((src / "assets").glob(f"{name}-*.glb"), None)
     if found:
         html = html.replace("</head>", f'<link rel="preload" as="fetch" crossorigin href="./assets/{found.name}"/></head>')
+font = next((src / "assets").glob("mona-sans-latin-standard-normal-*.woff2"), None)
+if font:
+    html = html.replace("</head>", f'<link rel="preload" as="font" type="font/woff2" crossorigin href="./assets/{font.name}"/></head>')
 (dst / "index.html").write_text(html.replace("./assets/","/game-assets/assets/"),encoding="utf-8")
 print("Game built and installed. Local data and past asset files retained.")

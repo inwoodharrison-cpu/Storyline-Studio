@@ -3,7 +3,7 @@ import * as THREE from 'three';
 
 const canvas=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c};
 const face=c=>{const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;return t};
-const HEAD="'Chakra Petch', sans-serif",BODY='Barlow, sans-serif';
+const HEAD="'Mona Sans Variable', sans-serif",BODY="'Mona Sans Variable', sans-serif";
 const fit=(g,s,w)=>{s=String(s||'');if(g.measureText(s).width<=w)return s;while(s&&g.measureText(s+'…').width>w)s=s.slice(0,-1);return s+'…'};
 
 export const VERBS={idea_approved:'approved',idea_binned:'binned',script_polish:'script written',render_recorded:'filmed',posted_by_owner:'posted',change_requested:'sent back',owner_instruction:'new instruction',idea_received:'new idea',trend_search:'looked at trends',idea_check:'checked ideas',approval:'decided',retry_requested:'trying again',daily_bonus:'daily bonus',storyboard:'storyboarded',review:'checked',research:'researched'};
@@ -11,12 +11,12 @@ export const VERBS={idea_approved:'approved',idea_binned:'binned',script_polish:
 function drawBoard(g,W,H,d,stations,count,next){
   const back=g.createLinearGradient(0,0,W,H);back.addColorStop(0,'#111a40');back.addColorStop(1,'#070b1d');g.fillStyle=back;g.fillRect(0,0,W,H);
   const now=new Date(),L=52,split=430;g.textAlign='left';
-  g.fillStyle='#fff';g.font='600 132px '+HEAD;g.fillText(now.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}),L-6,150);
+  g.fillStyle='#fff';g.font='750 expanded 132px '+HEAD;g.fillText(now.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}),L-6,150);
   g.font='400 34px '+BODY;g.fillStyle='#aeb9dc';g.fillText(now.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'}),L,204);
   // the line itself: eight stops joined up, lit where there is work
   const x0=split+70,step=(W-L-x0-20)/7,y=112;g.fillStyle='#ffffff22';g.fillRect(x0,y-2,step*7,4);
   stations.forEach(([,name,,color],i)=>{const x=x0+i*step,n=count[i];g.fillStyle=n?color:'#1c2650';g.beginPath();g.arc(x,y,n?41:28,0,7);g.fill();g.textAlign='center';
-    if(n){g.fillStyle='#0a0f26';g.font='600 46px '+HEAD;g.fillText(n,x,y+16)}g.fillStyle=n?'#fff':'#8f9bc8';g.font='600 22px '+BODY;g.fillText(fit(g,name.replace('Your approval','You').replace('Quality check','Checks'),step-4),x,y+84)});
+    if(n){g.fillStyle='#0a0f26';g.font='750 expanded 46px '+HEAD;g.fillText(n,x,y+16)}g.fillStyle=n?'#fff':'#8f9bc8';g.font='600 22px '+BODY;g.fillText(fit(g,name.replace('Your approval','You').replace('Quality check','Checks'),step-4),x,y+84)});
   g.textAlign='left';g.fillStyle='#ffffff1c';g.fillRect(L,244,W-L*2,2);
   g.fillStyle='#aeb9dc';g.font='400 30px '+BODY;g.fillText('Next post',L,302);g.fillStyle=next?'#ffd21f':'#fff';g.font='600 38px '+BODY;
   const words=String(next||'Nothing planned yet').replace(/^Next post:\s*/i,'').split(' ');let row='',rows=[];for(const w of words){const t=row?row+' '+w:w;if(g.measureText(t).width>split-L-20&&row){rows.push(row);row=w}else row=t}rows.push(row);rows.slice(0,3).forEach((t,i)=>g.fillText(t.replace(/^./,c=>c.toUpperCase()),L,350+i*46));
@@ -27,7 +27,7 @@ function drawBoard(g,W,H,d,stations,count,next){
 
 function drawCalendar(g,W,H,d){
   const now=new Date(),y=now.getFullYear(),m=now.getMonth(),first=(new Date(y,m,1).getDay()+6)%7,days=new Date(y,m+1,0).getDate(),rows=Math.ceil((first+days)/7),cw=W/7,ch=(H-92)/rows;
-  g.fillStyle='#f4f6ff';g.fillRect(0,0,W,H);g.fillStyle='#0a0f26';g.fillRect(0,0,W,84);g.fillStyle='#ffd21f';g.font='600 54px '+HEAD;g.textAlign='left';g.fillText(now.toLocaleDateString('en-GB',{month:'long'}),24,60);
+  g.fillStyle='#f4f6ff';g.fillRect(0,0,W,H);g.fillStyle='#0a0f26';g.fillRect(0,0,W,84);g.fillStyle='#ffd21f';g.font='750 expanded 54px '+HEAD;g.textAlign='left';g.fillText(now.toLocaleDateString('en-GB',{month:'long'}),24,60);
   const iso=k=>y+'-'+String(m+1).padStart(2,'0')+'-'+String(k).padStart(2,'0');
   for(let k=1;k<=days;k++){const i=first+k-1,x=i%7*cw,top=90+Math.floor(i/7)*ch;g.strokeStyle='#c3cbe8';g.strokeRect(x,top,cw,ch);if(k===now.getDate()){g.fillStyle='#dfe6ff';g.fillRect(x+1,top+1,cw-2,ch-2)}
     g.fillStyle='#4a578c';g.font='600 22px '+BODY;g.fillText(k,x+8,top+24);

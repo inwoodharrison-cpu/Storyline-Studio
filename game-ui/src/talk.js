@@ -27,7 +27,7 @@ export function topics(d){
 export function createBubble(scene,color){
   const W=640,H=250,c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d'),t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;
   const s=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,depthTest:false,toneMapped:false}));s.center.set(.5,0);s.renderOrder=20;s.visible=false;scene.add(s);let said='',size=0;
-  const write=text=>{if(text===said)return;said=text;g.clearRect(0,0,W,H);g.font='600 42px Barlow, sans-serif';g.textAlign='center';
+  const write=text=>{if(text===said)return;said=text;g.clearRect(0,0,W,H);g.font="600 42px 'Mona Sans Variable', sans-serif";g.textAlign='center';
     const rows=[];let row='';for(const w of text.split(' ')){const n=row?row+' '+w:w;if(g.measureText(n).width>W-90&&row){rows.push(row);row=w}else row=n}rows.push(row);if(rows.length>3){rows.length=3;rows[2]=rows[2].replace(/\W*$/,'…')}
     const w=Math.min(W-8,Math.max(...rows.map(r=>g.measureText(r).width))+76),h=rows.length*50+40,x=(W-w)/2,y=H-28-h;
     g.fillStyle='#f7f9ff';g.beginPath();g.roundRect(x,y,w,h,34);g.fill();g.beginPath();g.moveTo(W/2-20,H-32);g.lineTo(W/2+20,H-32);g.lineTo(W/2,H-2);g.fill();g.fillStyle=color;g.beginPath();g.roundRect(x+26,y+h-13,w-52,6,3);g.fill();

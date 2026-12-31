@@ -91,7 +91,10 @@ async def value_error(request,exc):return JSONResponse({"error":str(exc)},status
 
 app.mount("/static",StaticFiles(directory=WEB),name="static")
 @app.get("/")
-def home():return HTMLResponse((WEB/"index.html").read_text(),headers={"Content-Security-Policy":"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'"})
+def home():
+    # The studio is the site. The old plain page only shows where the studio has not been built.
+    if (GAME/"index.html").is_file():return Response(status_code=307,headers={"Location":"/game"})
+    return HTMLResponse((WEB/"index.html").read_text(),headers={"Content-Security-Policy":"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'"})
 
 # The optional built React floor is served only inside the same local, authenticated app.
 # It never grants new permissions or publishes automatically. Vite base: /floor-assets/.
@@ -126,7 +129,7 @@ def favicon():return FileResponse(ROOT/"assets"/"brand"/"favicon.ico",media_type
 @app.get("/manifest.webmanifest")
 def manifest():
     icon=lambda n,s,**k:{"src":f"/{n}.png","sizes":f"{s}x{s}","type":"image/png",**k}
-    return JSONResponse({"name":"Storyline","short_name":"Storyline","description":"Your AI video studio","start_url":"/game","scope":"/","display":"standalone","background_color":"#0a0f26","theme_color":"#0a0f26",
+    return JSONResponse({"name":"Storyline","short_name":"Storyline","description":"Your AI video studio","start_url":"/game","scope":"/","display":"standalone","background_color":"#2a0d78","theme_color":"#2a0d78",
         "icons":[icon("icon-192",192),icon("icon-512",512),icon("icon-maskable-512",512,purpose="maskable")]},media_type="application/manifest+json")
 
 @app.get("/game")
@@ -477,9 +480,9 @@ def reference_sheet(name:str):
 def order_remove(ident:int):return notes.drop_order(STORE,ident)
 
 @app.get("/api/factory")
-def factory_floor():
+def factory_floor(all:bool=False):
     jobs_now=_workflow_state(floor_only=True)["render_jobs"]
-    return factory.view(STORE,jobs_now,worker_seen=remote_queue.last_seen_seconds() if remote_queue else 0,
+    return factory.view(STORE,jobs_now,worker_seen=remote_queue.last_seen_seconds() if remote_queue else 0,limit=500 if all else 25,
         # Old pre-written scripts and ideas the writer gave up on are not work in progress.
         hidden=lambda e:not e["render"] and not e["approval"] and (production.parked(e) or edit_queue.stuck(e["id"])),
         unwritten=lambda e:_own(e) and not edit_queue.polished(e["id"]))|{

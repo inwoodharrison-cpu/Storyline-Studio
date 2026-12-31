@@ -14,7 +14,7 @@ export const ROOMS=[
   {key:'analytics',title:'Analytics Centre',name:'',job:'Analytics agent',color:'#48e0c2'}];
 export const called=r=>r.name||r.job;
 
-const HEAD="'Chakra Petch', sans-serif",BODY='Barlow, sans-serif',W=960,H=560;
+const HEAD="'Mona Sans Variable', sans-serif",BODY="'Mona Sans Variable', sans-serif",W=960,H=560;
 const cut=(g,s,w)=>{s=String(s||'');if(g.measureText(s).width<=w)return s;while(s&&g.measureText(s+'…').width>w)s=s.slice(0,-1);return s+'…'};
 const wrap=(g,s,w,most)=>{const out=[];let line='';for(const word of String(s||'').split(' ')){const next=line?line+' '+word:word;if(g.measureText(next).width>w&&line){out.push(line);line=word}else line=next}out.push(line);if(out.length>most){out.length=most;out[most-1]=cut(g,out[most-1]+' …',w)}return out};
 const short=t=>String(t||'').replace(/^what to do if\s+/i,'').replace(/^./,c=>c.toUpperCase());
@@ -50,13 +50,13 @@ export function screen(g,W,H,color){
 function drawRoom(g,room,d,crew){
   const a=crew?.agents?.find(x=>x.name===room.key),m=crew?.missions?.find(x=>x.agent===room.key),[big,what,part]=HERO[room.key](d),live=d.desk?.[room.key]?.doing,L=48,mid=392;
   screen(g,W,H,room.color);g.textAlign='left';
-  g.fillStyle='#fff';g.font='600 42px '+HEAD;g.fillText(cut(g,room.title,W-330),L,78);
+  g.fillStyle='#fff';g.font='750 expanded 42px '+HEAD;g.fillText(cut(g,room.title,W-330),L,78);
   g.textAlign='right';g.fillStyle='#aeb9dc';g.font='400 29px '+BODY;g.fillText(called(room)+', level '+(a?.level||1),W-L,76);g.textAlign='left';
   g.fillStyle='#ffffff1c';g.fillRect(L,108,W-L*2,2);
   // left: the number
   if(part!=null){g.lineWidth=20;g.lineCap='round';g.strokeStyle='#ffffff1f';g.beginPath();g.arc(L+118,256,104,0,7);g.stroke();g.strokeStyle=room.color;g.beginPath();g.arc(L+118,256,104,-Math.PI/2,-Math.PI/2+Math.max(.02,part)*Math.PI*2);g.stroke();
-    g.fillStyle='#fff';g.textAlign='center';g.font='600 '+(String(big).length>3?58:66)+'px '+HEAD;g.fillText(String(big),L+118,277);g.textAlign='left'}
-  else{let size=190;g.fillStyle=room.color;do{g.font='600 '+size+'px '+HEAD;size-=10}while(g.measureText(String(big)).width>mid-L-30&&size>60);g.fillText(String(big),L-6,300)}
+    g.fillStyle='#fff';g.textAlign='center';g.font='750 expanded '+(String(big).length>3?50:62)+'px '+HEAD;g.fillText(String(big),L+118,277);g.textAlign='left'}
+  else{let size=190;g.fillStyle=room.color;do{g.font='750 expanded '+size+'px '+HEAD;size-=10}while(g.measureText(String(big)).width>mid-L-30&&size>60);g.fillText(String(big),L-6,300)}
   g.fillStyle='#fff';g.font='400 31px '+BODY;wrap(g,what,mid-L-24,2).forEach((t,i)=>g.fillText(t,L,(part!=null?414:356)+i*36));
   // right: what is behind it
   const list=lines[room.key](d).slice(0,4),x=mid+28,w=W-L-x;
@@ -87,7 +87,7 @@ export function createLift(scene,root){
   for(const o of[...root.children])(o.name.startsWith('cab')?cab:all).add(o);
   for(const[f,text]of[[0,'Up to the studio'],[1,'Down to the factory']]){
     const c=document.createElement('canvas');c.width=512;c.height=128;const g=c.getContext('2d'),t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;
-    const paint=()=>{g.fillStyle='#0a0f26';g.fillRect(0,0,512,128);g.fillStyle='#37d6ff';g.fillRect(0,118,512,10);g.fillStyle='#fff';g.font='600 50px '+HEAD;g.textAlign='center';g.fillText(text,256,78);t.needsUpdate=true};paint();document.fonts?.ready.then(paint);
+    const paint=()=>{g.fillStyle='#0a0f26';g.fillRect(0,0,512,128);g.fillStyle='#37d6ff';g.fillRect(0,118,512,10);g.fillStyle='#fff';g.font='750 expanded 50px '+HEAD;g.textAlign='center';g.fillText(text,256,78);t.needsUpdate=true};paint();document.fonts?.ready.then(paint);
     const sign=new THREE.Mesh(new THREE.PlaneGeometry(1.9,.475),new THREE.MeshBasicMaterial({map:t,toneMapped:false}));sign.position.set(0,f*RISE+3.3,1.02);all.add(sign);
     const zone=new THREE.Mesh(new THREE.BoxGeometry(2.2,3.6,2),new THREE.MeshBasicMaterial({visible:false}));zone.position.set(0,f*RISE+1.8,0);zone.userData={type:'floor',to:1-f};all.add(zone);picks.push(zone)}
   return{picks,x,update(y){cab.position.y=y}};

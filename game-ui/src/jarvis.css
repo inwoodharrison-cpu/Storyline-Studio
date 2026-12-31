@@ -1,17 +1,21 @@
-.story-jarvis{display:inline-flex;align-items:center;position:relative;flex-shrink:0}
-.jarvis-launch{display:flex;align-items:center;gap:7px;border:1px solid #394269;background:#141b39;color:#d2d9f2;border-radius:8px;padding:8px 10px;font:inherit;font-size:12px;font-weight:650;cursor:pointer;white-space:nowrap}
-.jarvis-launch:hover,.jarvis-launch:focus-visible{border-color:#fa4f96;color:#fff}
-.jarvis-launch i{width:6px;height:6px;border-radius:50%;background:#5968a4}.jarvis-launch.jarvis-active i{background:#fb589c;box-shadow:0 0 8px #fb589c6b}
-.jarvis-panel{position:fixed;right:18px;top:72px;width:min(350px,calc(100vw - 24px));max-height:calc(100dvh - 96px);overflow:auto;box-sizing:border-box;z-index:1200;color:#dae0f4;background:#121933;border:1px solid #3a446c;border-radius:12px;padding:13px;box-shadow:0 22px 64px #0009;text-align:left;font-size:13px}
-.jarvis-panel header{display:flex;align-items:center;gap:5px;position:relative;padding:0 0 12px;border-bottom:1px solid #233064}
-.jarvis-panel button{font:inherit;cursor:pointer;line-height:1.2}
-.jarvis-panel button:disabled{opacity:.45;cursor:default}
-.jarvis-name{display:flex;align-items:center;gap:9px;flex:1}.jarvis-name b{display:block;font-size:16px;color:#dae0f4}.jarvis-name small{display:block;font-size:8px;color:#738bd7;margin-top:3px;letter-spacing:.08em}
-.jarvis-signal{width:24px;height:24px;border:1px solid #4b578a;border-radius:50%;background:radial-gradient(circle,#44507e 0 22%,#192247 24% 50%,#26346b 52% 57%,#131a36 59%);flex:none}.jarvis-signal.on{border-color:#fa3386;background:radial-gradient(circle,#fb6ca8 0 22%,#1f2a57 24% 50%,#e00661 52% 57%,#131a36 59%)}
-.jarvis-icon,.jarvis-send{width:31px;height:31px;padding:0;display:grid;place-items:center;border:1px solid #3a446c;border-radius:7px;background:#182146;color:#dae0f4}
-.jarvis-status{display:flex;align-items:center;justify-content:space-between;font-size:11px;color:#6d85d4;padding-top:10px}.jarvis-status b{color:#fb62a2;font-weight:650}
-.jarvis-dialog{background:#0d1124;border:1px solid #1f2a58;border-radius:8px;padding:10px;margin:9px 0;min-height:45px;max-height:135px;overflow:auto;line-height:1.5;color:#dce2f5}.jarvis-dialog p{margin:0}.jarvis-dialog .jarvis-heard{font-size:11px;color:#6d85d4;padding-bottom:7px;margin-bottom:7px;border-bottom:1px solid #233064}
-.jarvis-panel form{margin:0;display:flex;gap:7px}.jarvis-panel input{min-width:0;flex:1;box-sizing:border-box;border:1px solid #384167;color:#dae0f4;background:#0d1124;padding:8px 9px;border-radius:7px;font:inherit;outline:none}.jarvis-panel input:focus{border-color:#fa4f96}.jarvis-panel input::placeholder{color:#6d85d4}
-.jarvis-send{background:#fa438f;color:#0f1429;border-color:#fb599d;width:37px;height:37px}.jarvis-session{display:flex;align-items:center;justify-content:center;gap:7px;width:100%;border:1px solid #3a446c;padding:8px 10px;border-radius:7px;margin-top:9px;background:#182146;color:#dae0f4}.jarvis-note{display:block;font-size:10px;line-height:1.4;color:#6d85d4;margin-top:9px}
-.jarvis-confirm{margin-bottom:9px;border:1px solid #a97150;border-radius:7px;padding:9px;color:#ffd6ba;background:#182146}.jarvis-confirm>div{display:flex;gap:6px;margin-top:7px}.jarvis-confirm button{display:flex;gap:4px;align-items:center;border:1px solid #4e5b91;background:#151d3d;color:#dce2f5;padding:6px 9px;border-radius:5px}.jarvis-confirm button:first-child{background:#fa438f;color:#0f142a;border-color:#fb599d}
-@media(max-width:700px){.jarvis-launch{padding:7px;gap:3px}.jarvis-launch span{display:none}.jarvis-panel{top:auto;bottom:calc(76px + env(safe-area-inset-bottom,0px));right:12px;max-height:calc(100dvh - 150px)}}
+/* Jarvis, opened from the top bar on any page. */
+.story-jarvis{display:inline-flex}
+.jarvis-launch{display:flex;align-items:center;gap:9px;min-height:44px;padding:0 16px 0 7px;border-radius:22px;background:rgb(255 255 255/.08);font-weight:600;transition:background .16s}
+.jarvis-launch:hover{background:rgb(255 255 255/.17)}
+.jarvis-launch svg,.jarvis-launch>i:last-child{display:none}
+.jarvis-launch:before,.jarvis-signal{content:'';width:30px;height:30px;border-radius:50%;background:conic-gradient(from 20deg,#37d6ff,#b085ff,#ff3d9a,#ffc24b,#7cf29a,#37d6ff);box-shadow:inset 0 0 9px #fff9}
+.jarvis-active:before,.jarvis-signal.on{animation:orb 1.6s ease-in-out infinite}
+@keyframes orb{50%{transform:scale(1.14);box-shadow:inset 0 0 9px #fff9,0 0 0 7px rgb(176 133 255/.25)}}
+.jarvis-panel{position:fixed;z-index:120;top:calc(var(--bar) + 4px);right:16px;width:min(400px,calc(100vw - 24px));max-height:calc(100dvh - 100px);overflow:auto;padding:18px 20px 20px;border-radius:24px;background:#1f1552;box-shadow:0 24px 70px rgb(2 4 16/.7);display:grid;gap:14px}
+.jarvis-panel header{display:flex;align-items:center;gap:6px}
+.jarvis-name{flex:1;display:flex;align-items:center;gap:12px}.jarvis-name b{display:block;font:750 expanded 20px/1.2 var(--head)}.jarvis-name small{color:var(--dim);font-size:14.5px}
+.jarvis-signal{width:42px;height:42px}
+.jarvis-icon{display:grid;place-items:center;width:44px;height:44px;border-radius:50%}.jarvis-icon:hover{background:rgb(255 255 255/.12)}
+.jarvis-dialog{font-size:17px;line-height:1.45}.jarvis-heard{color:var(--dim);margin-bottom:8px}
+.jarvis-confirm{padding:14px;border-radius:16px;background:#2a2347}.jarvis-confirm>div{display:flex;gap:8px;margin-top:10px}
+.jarvis-confirm button{display:flex;align-items:center;gap:7px;min-height:44px;padding:0 16px;border-radius:13px;background:rgb(255 255 255/.12);font-weight:600}.jarvis-confirm button:first-child{background:#7cf29a;color:#06210f}
+.jarvis-panel form{position:relative}.jarvis-panel form input{padding-right:54px;border-radius:23px}
+.jarvis-panel .jarvis-send{position:absolute;right:4px;top:4px;display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:#fff;color:#0e0829}
+.jarvis-session{display:flex;align-items:center;justify-content:center;gap:9px;min-height:46px;border-radius:14px;background:rgb(255 255 255/.09);font-weight:600}.jarvis-session:hover{background:rgb(255 255 255/.17)}
+.jarvis-note{color:var(--dim);font-size:14px;line-height:1.4}
+@media(max-width:950px){.jarvis-launch{padding:0 7px}.jarvis-launch span{display:none}.jarvis-panel{right:12px}}

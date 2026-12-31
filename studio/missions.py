@@ -5,16 +5,21 @@ invents progress; a blocked mission says what it is waiting for.
 """
 TARGETS = (1, 3, 5, 10, 20, 35, 50, 75, 100, 150, 250, 500)
 
+# One, then many.
 MISSIONS = {
-    "research": "Gather {n} source observations to make the videos sharper",
-    "writer": "Write {n} episode scripts",
-    "storyboard": "Storyboard {n} episodes shot by shot",
-    "reviewer": "Quality-check {n} scripts before they are filmed",
-    "renderer": "Deliver {n} finished videos for review",
-    "scheduler": "Schedule {n} approved videos for release",
-    "publisher": "Publish {n} approved videos to socials",
-    "analytics": "Record results for {n} posts to improve the next ones",
+    "research": ("Study one thing that works", "Study {n} things that work"),
+    "writer": ("Write a script", "Write {n} scripts"),
+    "storyboard": ("Storyboard a video shot by shot", "Storyboard {n} videos shot by shot"),
+    "reviewer": ("Check a script before filming", "Check {n} scripts before filming"),
+    "renderer": ("Film a video", "Film {n} videos"),
+    "scheduler": ("Pick a posting day for a video", "Pick a posting day for {n} videos"),
+    "publisher": ("Get the first video posted", "Get {n} videos posted"),
+    "analytics": ("Get the views for one post", "Get the views for {n} posts"),
 }
+
+
+def label(agent, n):
+    return MISSIONS[agent][n > 1].format(n=n)
 
 
 DAILY_MIN, BONUS_AT, BONUS_XP = 5, 10, 50
@@ -28,6 +33,9 @@ def approved_today(c):
 
 
 def counts(store):
+    from studio import kit, notes
+    kit.init(store)
+    notes.init(store)
     with store.connect() as c:
         def one(sql):
             return c.execute(sql).fetchone()[0]
@@ -41,9 +49,11 @@ def counts(store):
             "storyboard": done("storyboard", "storyboard"),
             "reviewer": done("reviewer", "review"),
             "renderer": done("renderer", "render_recorded"),
-            "scheduler": done("scheduler", "schedule"),
-            "publisher": one("SELECT COUNT(*) FROM social_jobs WHERE status='published'"),
-            "analytics": one("SELECT COUNT(*) FROM metric_posts"),
+            # Posting by hand counts the same as posting through a connected account.
+            "scheduler": one("SELECT COUNT(*) FROM (SELECT episode_id FROM post_plan UNION SELECT episode_id FROM posted "
+                             "UNION SELECT episode_id FROM events WHERE agent='scheduler' AND action='schedule' AND status='complete')"),
+            "publisher": one("SELECT COUNT(*) FROM (SELECT episode_id FROM social_jobs WHERE status='published' UNION SELECT episode_id FROM posted)"),
+            "analytics": one("SELECT COUNT(DISTINCT episode_id) FROM posted WHERE views IS NOT NULL") + one("SELECT COUNT(*) FROM metric_posts"),
         }
 
 
@@ -51,7 +61,7 @@ def board(store, *, worker_seen=None, social_on=False):
     waiting = {
         "renderer": "" if worker_seen is not None and worker_seen < 120 else "Waiting for the render worker on your PC.",
         "scheduler": "Waiting for you to approve a video.",
-        "publisher": "" if social_on else "Waiting for you to connect Instagram and TikTok and allow posting.",
+        "publisher": "" if social_on else "Waiting for you to post an approved video.",
         "analytics": "Waiting for the first published post.",
     }
     with store.connect() as c:
@@ -63,7 +73,7 @@ def board(store, *, worker_seen=None, social_on=False):
     for agent, count in counts(store).items():
         passed = [t for t in TARGETS if count >= t]
         target = next((t for t in TARGETS if count < t), TARGETS[-1])
-        rows.append({"agent": agent, "label": MISSIONS[agent].format(n=target), "progress": min(count, target),
+        rows.append({"agent": agent, "label": label(agent, target), "progress": min(count, target),
                      "target": target, "completed_missions": len(passed),
                      "blocker": waiting.get(agent, "") if count < target else ""})
     return rows
