@@ -146,7 +146,9 @@ def run_edit(url, password):
     if edit["id"] == "ideas":
         from studio.ollama_edit import brainstorm
         try:
-            body = json.dumps({"idea": brainstorm(edit["used"], edit.get("learned"))}).encode()
+            idea = brainstorm(edit["used"], edit.get("learned"))
+            from studio.trends import look
+            body = json.dumps({"idea": idea, "research": look()[:5]}).encode()
             request(f"{url}/api/worker/edit/ideas", password, body, "application/json")
         except Exception as exc:
             print(f"Could not think of a new idea yet: {exc}", flush=True)

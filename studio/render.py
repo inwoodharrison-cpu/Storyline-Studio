@@ -425,7 +425,7 @@ def render_episode(storyboard,out_dir,preview=True,*,resolution=None,sample_fps=
         filters=f"fps={OUT_FPS}"+("" if type3d else ",subtitles=captions.ass")
         _run([ffmpeg,"-hide_banner","-loglevel","error","-nostdin","-y","-threads","2","-framerate",fps,
               "-i",str(frames/"frame_%06d.png"),"-i","mixed.wav" if music else "episode.wav","-vf",filters,"-c:v","libx264","-preset","veryfast",
-              "-crf","21" if preview else "18","-pix_fmt","yuv420p","-c:a","aac","-b:a","96k","-movflags","+faststart",
+              "-crf","21" if preview else "18","-pix_fmt","yuv420p","-af","loudnorm=I=-14:TP=-1.5:LRA=11","-ar","48000","-c:a","aac","-b:a","128k","-movflags","+faststart",
               "-t",f"{duration:.6f}",str(video)],cwd=work,timeout=600)
         info=_probe(ffprobe,video)
         if (info["width"],info["height"])!=(w,h) or abs(info["duration_seconds"]-duration)>.12:

@@ -182,11 +182,41 @@ RULES = (
     "It's Thursday. You've missed two days of work. / A stranger waves. Finally, you weren't wrong.\n")
 
 
-def propose(generate, used=(), count=6, rng=None, learned=""):
+def research(generate, trends=()):
+    """The researcher turns what people are watching into fresh everyday moments to film."""
+    seen = "\n".join(f"- {t['title']} ({t['views']:,} views)" for t in list(trends)[:12])
+    reply = generate(f"{BRIEF}\nYou are the researcher. "
+                     + (f"These short videos are getting watched:\n{seen}\nWork out what everyday feelings they tap into. Never copy their jokes or titles.\n" if seen else "")
+                     + "List 4 new everyday moments British people have really lived, each a plain small problem.\n"
+                     f"For each pick a place from {list(LOCATIONS)} and 1 or 2 props from {list(PROPS)}.\n"
+                     'Reply with JSON only: {"moments": [{"moment": str, "location": str, "props": [str]}]}')
+    out = []
+    rows = reply.get("moments") if isinstance(reply.get("moments"), list) else []
+    for r in rows[:4]:
+        if isinstance(r, dict) and 4 <= len(_words(r.get("moment", ""))) <= 30 and r.get("location") in LOCATIONS:
+            props = tuple(p for p in r.get("props") or [] if p in PROPS)[:2]
+            if props:
+                out.append((" ".join(str(r["moment"]).split()), r["location"], props))
+    return out
+
+
+def shots(generate, lines):
+    """The storyboard artist chooses what is on screen for each line."""
+    reply = generate(f"{BRIEF}\nYou are the storyboard artist. For each line choose what the viewer sees so the joke reads with the sound off.\n"
+                     + "\n".join(f"{i}. {x}" for i, x in enumerate(lines, 1))
+                     + f"\nPlace from {list(LOCATIONS)}, up to 2 props from {list(PROPS)}, action from {list(ACTIONS)}. "
+                       "Show the thing each line names. Change place only when the story moves.\n"
+                       'Reply with JSON only: {"shots": [{"location": str, "props": [str], "action": str}]}')
+    rows = reply.get("shots")
+    return rows if isinstance(rows, list) and len(rows) == len(lines) and all(isinstance(r, dict) for r in rows) else []
+
+
+def propose(generate, used=(), count=6, rng=None, learned="", trends=()):
     """Candidate ideas from different moments and comic rules, filtered by check_premise."""
     rng = rng or random.Random()
     out = []
-    for moment, place, props in rng.sample(MOMENTS, min(count, len(MOMENTS))):
+    fresh = research(generate, trends)
+    for moment, place, props in fresh + rng.sample(MOMENTS, min(count - len(fresh) // 2, len(MOMENTS))):
         engine = rng.choice(ENGINES)
         reply = generate(f"{RULES}\n{HUMAN}{learned}\nEveryday moment: {moment}\nComic rule: {engine}\n"
                          'Reply with JSON only: {"idea": "the premise in one or two sentences, told as what happens"}')
@@ -244,9 +274,9 @@ def judge(generate, idea):
     return sum(scores) / 4 * .6 + min(scores) * .4
 
 
-def best_idea(generate, used=(), minimum=6.5, rng=None, learned=""):
+def best_idea(generate, used=(), minimum=6.5, rng=None, learned="", trends=()):
     """One idea worth filming, or "" so that nothing weak is made."""
-    ranked = sorted(((judge(generate, c["idea"]), c["idea"]) for c in propose(generate, used, rng=rng, learned=learned)), reverse=True)
+    ranked = sorted(((judge(generate, c["idea"]), c["idea"]) for c in propose(generate, used, rng=rng, learned=learned, trends=trends)), reverse=True)
     return ranked[0][1] if ranked and ranked[0][0] >= minimum else ""
 
 
@@ -284,8 +314,11 @@ def write(generate, premise, tries=4, learned=""):
             problems = [confusing] if confusing else []
         if not problems:
             scenes = []
+            chosen = shots(generate, lines)
+            if chosen:
+                rows = [{**row, **{k: v for k, v in shot.items() if v}} for row, shot in zip(rows, chosen)]
             for (name, kind, action), row, line in zip(BEATS, rows, lines):
-                props = [p for p in row.get("props") or [] if p in PROPS][:2]
+                props = [p for p in (row.get("props") if isinstance(row.get("props"), list) else []) if p in PROPS][:2]
                 scenes.append({"title": name, "narration": line, "visual": f"{name}: {line}"[:800], "scene_type": kind,
                                "seconds": max(3, min(12, round(len(_words(line)) / 2.6) + 1)),
                                "location": row.get("location") if row.get("location") in LOCATIONS else "station",

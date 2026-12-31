@@ -17,6 +17,15 @@ MISSIONS = {
 }
 
 
+DAILY_MIN, BONUS_AT, BONUS_XP = 5, 10, 50
+
+
+def approved_today(c):
+    """Videos the owner approved today (UTC, which is UK time in winter)."""
+    return c.execute("SELECT COUNT(DISTINCT episode_id) FROM events WHERE agent='owner' AND action='approval' "
+                     "AND message LIKE '%approved%' AND date(created_at)=date('now')").fetchone()[0]
+
+
 def counts(store):
     with store.connect() as c:
         def one(sql):
@@ -44,7 +53,12 @@ def board(store, *, worker_seen=None, social_on=False):
         "publisher": "" if social_on else "Waiting for you to connect Instagram and TikTok and allow posting.",
         "analytics": "Waiting for the first published post.",
     }
-    rows = []
+    with store.connect() as c:
+        today = approved_today(c)
+    goal = DAILY_MIN if today < DAILY_MIN else BONUS_AT
+    rows = [{"agent": "studio", "label": f"Today: {goal} videos approved" + (f" for +{BONUS_XP} XP" if goal == BONUS_AT else ""),
+             "progress": min(today, goal), "target": goal, "completed_missions": int(today >= DAILY_MIN) + int(today >= BONUS_AT),
+             "blocker": "" if today >= BONUS_AT else "Counts the videos you approve."}]
     for agent, count in counts(store).items():
         passed = [t for t in TARGETS if count >= t]
         target = next((t for t in TARGETS if count < t), TARGETS[-1])

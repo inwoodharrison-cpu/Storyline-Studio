@@ -878,7 +878,15 @@ class Store:
             if decision=="approved" and not e["render"]:raise WorkflowError("Review the actual registered render before approving.")
             e=self._update(c,e,"approval",{"decision":decision,"notes":notes,"at":utc_now(),"actor":"owner"},decision)
             self._event(c,"owner","approval","complete",f"Owner decision: {decision}.",e["id"],xp=10 if e["render"] else 0)
+            if decision=="approved":self._daily_bonus(c)
             return e
+
+    def _daily_bonus(self,c):
+        """50 XP once a UK day, when the tenth video is approved."""
+        from studio.missions import BONUS_AT,BONUS_XP,approved_today
+        if approved_today(c)<BONUS_AT:return
+        if c.execute("SELECT 1 FROM events WHERE action='daily_bonus' AND date(created_at)=date('now')").fetchone():return
+        self._event(c,"scheduler","daily_bonus","complete",f"{BONUS_AT} videos approved today: bonus {BONUS_XP} XP.",xp=BONUS_XP)
 
     def schedule(self,episode_id,when,platforms):
         when=timestamp(when)

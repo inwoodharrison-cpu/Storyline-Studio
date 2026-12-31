@@ -312,6 +312,9 @@ def worker_edit(writer:int=0):
 def worker_edit_result(ident:str,payload:dict):
     with lock:
         if ident=="ideas":
+            seen=[r for r in payload.get("research") or [] if isinstance(r,dict) and r.get("title")][:5]
+            if seen:
+                STORE.log("research","trend_search","complete",("Looked at what is getting watched on YouTube Shorts: "+"; ".join(f"{str(r['title'])[:60]} ({r.get('views',0)} views)" for r in seen[:3]))[:480],details={"videos":seen})
             state=STORE.state()
             if sum(production._waiting_on_owner(x) for x in state["episodes"])<production.BACKLOG and payload.get("idea"):
                 kit.own_idea(STORE,payload["idea"])

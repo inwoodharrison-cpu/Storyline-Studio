@@ -42,7 +42,8 @@ def ask(prompt, temperature=0.9):
 def brainstorm(used, learned=None):
     """A new idea that passed the writing rules, or "" when nothing was good enough."""
     from studio.ideas import best_idea
-    return best_idea(ask, used, learned=_taste(learned))
+    from studio.trends import look
+    return best_idea(ask, used, learned=_taste(learned), trends=look())
 
 
 def _taste(learned):

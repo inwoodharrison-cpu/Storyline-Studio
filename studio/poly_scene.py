@@ -23,6 +23,13 @@ def obj(name,data,col,parent=None,loc=(0,0,0)):
 def empty(name,col,parent=None,loc=(0,0,0)):return obj(name,None,col,parent,loc)
 def mesh(name,col,parent,v,f,mat,loc=(0,0,0)):
     d=bpy.data.meshes.new("Poly."+name);d.from_pydata(v,[],f);d.update();o=obj(name,d,col,parent,loc);d.materials.append(material(mat));return o
+def dome(name,col,parent,loc,radius,height,mat,n=32,rows=9):
+    """A smooth half sphere, for things that must read as round."""
+    v=[(radius*math.cos(k/rows*math.pi/2)*math.cos(i*math.tau/n),radius*math.cos(k/rows*math.pi/2)*math.sin(i*math.tau/n),height*math.sin(k/rows*math.pi/2)) for k in range(rows) for i in range(n)]
+    v.append((0,0,height));top=len(v)-1
+    f=[(k*n+i,k*n+(i+1)%n,(k+1)*n+(i+1)%n,(k+1)*n+i) for k in range(rows-1) for i in range(n)]
+    f+=[((rows-1)*n+i,(rows-1)*n+(i+1)%n,top) for i in range(n)]
+    o=mesh(name,col,parent,v,f,mat,loc);o.data.polygons.foreach_set("use_smooth",[True]*len(o.data.polygons));return o
 def box(name,col,parent,loc,dims,mat,bevel=.025):
     x,y,z=(q/2 for q in dims);v=[(-x,-y,-z),(x,-y,-z),(x,y,-z),(-x,y,-z),(-x,-y,z),(x,-y,z),(x,y,z),(-x,y,z)]
     o=mesh(name,col,parent,v,[(0,3,2,1),(0,1,5,4),(1,2,6,5),(2,3,7,6),(3,0,4,7),(4,5,6,7)],mat,loc)
@@ -146,7 +153,7 @@ def make_prop(name,c):
         else:
             B("receipt",(0,0,.32),(.34,.055,.64),"paper")
             for j in range(6):B("rule",(0,-.032,.52-.073*j),(.24,.012,.012),"dark",0)
-    elif name=="bell":C("bell base",(0,0,.045),.27,.09,"dark");I("bell dome",(0,0,.16),(.24,.24,.17),"gold");C("plunger",(0,0,.35),.045,.105,"steel",8)
+    elif name=="bell":C("bell base",(0,0,.045),.27,.09,"dark");dome("bell dome",c,r,(0,0,.09),.24,.21,"gold");C("plunger",(0,0,.35),.045,.105,"steel",8)
     elif name=="clock":
         rest=.36;C("clock",(0,0,0),.33,.16,"paper",12,(math.pi/2,0,0))
         for q in range(12):

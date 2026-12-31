@@ -10,7 +10,8 @@ from studio import kit
 from studio.engine import WorkflowError
 from studio.reference_catalog import import_catalog
 
-BACKLOG = int(os.getenv("STUDIO_BACKLOG", "3"))
+# The owner wants 5 to 10 good videos a day, so the PC writer may keep that many waiting.
+BACKLOG = int(os.getenv("STUDIO_BACKLOG", "10" if os.getenv("STUDIO_REMOTE_RENDER") == "1" else "3"))
 MAX_ATTEMPTS = 2
 STAGES = ("research", "script", "storyboard", "review", "render_handoff")
 
