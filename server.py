@@ -8,6 +8,8 @@ import time
 from fastapi import FastAPI, HTTPException, Request, UploadFile, File, Form
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
+from studio import kit
+from fastapi.responses import Response
 from studio.engine import Store, WorkflowError
 from studio.reference import analyze_local, ffprobe
 from studio import autopilot,publishing,social_queue,local_config,character_library,remote_render,production,missions,factory,jarvis
@@ -88,7 +90,7 @@ def home():return HTMLResponse((WEB/"index.html").read_text(),headers={"Content-
 
 # The optional built React floor is served only inside the same local, authenticated app.
 # It never grants new permissions or publishes automatically. Vite base: /floor-assets/.
-FLOOR_CSP="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; media-src 'self' blob: data:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+FLOOR_CSP="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; media-src 'self' blob: data:; connect-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 FLOOR_ASSET_TYPES={".js":"text/javascript",".css":"text/css",".svg":"image/svg+xml",".png":"image/png",".jpg":"image/jpeg",".jpeg":"image/jpeg",".webp":"image/webp",".woff2":"font/woff2",".ico":"image/x-icon",".glb":"model/gltf-binary",".gltf":"model/gltf+json",".bin":"application/octet-stream"}
 
 @app.get("/floor")
@@ -280,14 +282,28 @@ def worker_edit(writer:int=0):
         ident=edit_queue.candidate(STORE.state()["episodes"],busy)
         if ident:
             e=STORE.get_episode(ident)
-            return {"edit":{"id":f"polish-{ident}","episode_id":ident,"request":jarvis.POLISH,"title":e["title"],"scenes":e["storyboard"]["scenes"]}}
-    if not spec:return {"edit":None}
+            request=jarvis.POLISH
+            if str(e.get("idempotency_key","")).startswith("auto-own-"):
+                request=("Write every line from scratch so the whole story is about this idea, with a strong hook and a clear punchline. "
+                         "Keep the same number of scenes and keep each line short. The idea: "+e["premise"][:600])
+            return {"edit":{"id":f"polish-{ident}","episode_id":ident,"request":request,"title":e["title"],"scenes":e["storyboard"]["scenes"]}}
+    if not spec:
+        state=STORE.state()
+        waiting=sum(not x.get("approval") for x in state["episodes"])
+        if writer and waiting<production.BACKLOG and not STORE.generate_ideas([],1)["ideas"]:
+            return {"edit":{"id":"ideas","used":[x["title"] for x in state["episodes"]][-40:]}}
+        return {"edit":None}
     e=STORE.get_episode(spec["episode_id"])
     return {"edit":{**spec,"title":e["title"],"scenes":e["storyboard"]["scenes"]}}
 
 @app.post("/api/worker/edit/{ident}")
 def worker_edit_result(ident:str,payload:dict):
     with lock:
+        if ident=="ideas":
+            state=STORE.state()
+            if sum(not x.get("approval") for x in state["episodes"])<production.BACKLOG and payload.get("idea"):
+                kit.own_idea(STORE,payload["idea"])
+            return {"status":"complete"}
         if ident.startswith("polish-"):
             number=int(ident[7:]) if ident[7:].isdigit() else 0
             e=STORE.get_episode(number)
@@ -298,6 +314,36 @@ def worker_edit_result(ident:str,payload:dict):
             STORE.log("writer","change_requested","blocked",str(payload["error"])[:300],spec["episode_id"])
             return {"status":"failed"}
         return {"status":"complete","episode_id":jarvis.apply_edit(STORE,spec["episode_id"],payload.get("title"),payload.get("scenes"),spec["request"])}
+
+@app.get("/api/kit")
+def kit_list():return {"items":kit.items(STORE)}
+
+@app.get("/api/kit/{ident}/preview.png")
+def kit_preview(ident:int):
+    data=kit.preview(STORE,ident)
+    if not data:raise HTTPException(404,"No preview yet.")
+    return Response(data,media_type="image/png")
+
+@app.post("/api/kit/{ident}")
+def kit_decide(ident:int,payload:dict):return kit.decide(STORE,ident,payload.get("status"))
+
+@app.get("/api/worker/preview")
+def worker_preview():return {"job":kit.preview_job(STORE)}
+
+@app.post("/api/worker/preview/{ident}")
+def worker_preview_done(ident:int,payload:dict):return kit.save_preview(STORE,ident,payload.get("png"))
+
+@app.post("/api/ideas/own")
+def idea_own(payload:dict):return kit.own_idea(STORE,payload.get("idea"))
+
+@app.get("/api/episodes/{episode_id}/post")
+def post_info(episode_id:int):return kit.post_view(STORE,episode_id)
+
+@app.post("/api/episodes/{episode_id}/posted")
+def post_done(episode_id:int,payload:dict):return kit.mark_posted(STORE,episode_id,payload.get("platform"),payload.get("url"),payload.get("views"))
+
+@app.post("/api/episodes/{episode_id}/retry")
+def episode_retry(episode_id:int):return kit.retry(STORE,episode_id)
 
 @app.get("/api/factory")
 def factory_floor():
@@ -472,7 +518,7 @@ def do_render(episode_id,preview,voice_provider,attempt_id,style_profile="legacy
         with lock:job_paths[episode_id]=path
         cast=character_library.cast_for(STORE,episode_id)
         if cast and style_profile!="low_poly":raise WorkflowError("Pinned cast requires low-poly renderer.")
-        video,meta=render_story(build_story(e,cast,style_profile),path,preview=preview,voice_provider=voice_provider,checkpoint_root=STORE.render_root/".checkpoints"/f"episode-{episode_id}",style_profile=style_profile)
+        video,meta=render_story(kit.dress(STORE,build_story(e,cast,style_profile),episode_id),path,preview=preview,voice_provider=voice_provider,checkpoint_root=STORE.render_root/".checkpoints"/f"episode-{episode_id}",style_profile=style_profile)
         STORE.record_render(episode_id,video,meta)
         STORE.finish_render_job(attempt_id,"complete")
         with lock:

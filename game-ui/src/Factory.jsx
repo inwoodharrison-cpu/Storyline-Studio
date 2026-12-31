@@ -1,6 +1,15 @@
 import React,{useEffect,useRef,useState} from 'react';
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js';
+import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
+import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
+import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
+import {Reflector} from 'three/addons/objects/Reflector.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+import '@fontsource/chakra-petch/600.css';
+import '@fontsource/barlow/400.css';
+import '@fontsource/barlow/600.css';
 import './studioJarvis.js';
 import './factory.css';
 
@@ -9,6 +18,53 @@ const time=v=>v?new Date(v).toLocaleString('en-GB',{day:'numeric',month:'short',
 
 function Step({title,done,busy,children}){
   return <details className="assignment" open={busy}><summary><b>{done?'✓ ':busy?'▶ ':'○ '}{title}</b></summary><div>{children}</div></details>;
+}
+
+const send=async(url,body)=>{const r=await fetch(url,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||j.detail||'That did not work.');return j};
+const APPS={tiktok:'TikTok',instagram_reels:'Instagram',youtube_shorts:'YouTube'};
+
+function PostIt({e}){
+  const [info,setInfo]=useState(null),[text,setText]=useState(''),[note,setNote]=useState(''),[app,setApp]=useState('tiktok'),[url,setUrl]=useState(''),[views,setViews]=useState('');
+  useEffect(()=>{fetch('/api/episodes/'+e.id+'/post',{credentials:'same-origin'}).then(r=>r.json()).then(j=>{setInfo(j);setText(j.caption||'')}).catch(()=>setNote('Could not load the caption.'))},[e.id]);
+  const file=useRef(null);
+  // Fetched ahead so sharing still counts as a tap.
+  useEffect(()=>{fetch('/api/episodes/'+e.id+'/video',{credentials:'same-origin'}).then(r=>r.ok?r.blob():null).then(b=>{if(b)file.current=new File([b],'video-'+e.id+'.mp4',{type:'video/mp4'})}).catch(()=>{})},[e.id]);
+  const share=async()=>{
+    navigator.clipboard?.writeText(text).catch(()=>{});
+    if(file.current&&navigator.canShare?.({files:[file.current]})){try{await navigator.share({files:[file.current],text});setNote('Caption copied too.')}catch{}}
+    else{const a=document.createElement('a');a.href='/api/episodes/'+e.id+'/video';a.download='video-'+e.id+'.mp4';a.click();setNote('Video downloading. Caption copied.')}
+  };
+  const record=async ev=>{ev.preventDefault();try{setInfo(await send('/api/episodes/'+e.id+'/posted',{platform:app,url,views}));setUrl('');setViews('');setNote('Saved.')}catch(x){setNote(x.message)}};
+  return <div className="post-it"><h3>Post it</h3>
+    <textarea rows="5" value={text} onChange={v=>setText(v.target.value)} aria-label="Caption"/>
+    <button className="btn primary wide" onClick={share}>Share video and copy caption</button>
+    {info?.posted?.map(p=><p key={p.platform}>Posted on {APPS[p.platform]}{p.views!=null?', '+p.views+' views':''} {p.url&&<a href={p.url} target="_blank" rel="noreferrer">open</a>}</p>)}
+    <form onSubmit={record}><select value={app} onChange={v=>setApp(v.target.value)} aria-label="App">{Object.entries(APPS).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select>
+      <input value={url} onChange={v=>setUrl(v.target.value)} placeholder="Link to the post" aria-label="Link to the post"/>
+      <input value={views} onChange={v=>setViews(v.target.value)} placeholder="Views" inputMode="numeric" aria-label="Views"/>
+      <button className="btn outline">Mark as posted</button></form>
+    {note&&<p role="status">{note}</p>}
+  </div>;
+}
+
+function Kit(){
+  const [items,setItems]=useState(null);
+  const load=()=>fetch('/api/kit',{credentials:'same-origin'}).then(r=>r.json()).then(j=>setItems(j.items)).catch(()=>setItems([]));
+  useEffect(()=>{load();const t=setInterval(load,8000);return()=>clearInterval(t)},[]);
+  const decide=async(id,status)=>{await send('/api/kit/'+id,{status}).catch(()=>{});load()};
+  return <section className="panel"><h2>Cast and sets</h2><p className="muted">Videos only use what you approve. The scene maker keeps adding sets.</p>
+    {['cast','set'].map(kind=><div key={kind}><h3>{kind==='cast'?'Characters':'Sets'}</h3><div className="kit-grid">{items?.filter(i=>i.kind===kind&&i.status!=='rejected').map(i=><figure key={i.id}>
+      {i.has_preview?<img src={'/api/kit/'+i.id+'/preview.png'} alt={i.name} loading="lazy"/>:<div className="kit-wait">Your PC will picture this</div>}
+      <figcaption>{i.name}</figcaption>
+      {i.status==='approved'?<small>Approved</small>:<button className="btn primary" onClick={()=>decide(i.id,'approved')}>Approve</button>}
+      <button className="btn outline" onClick={()=>decide(i.id,'rejected')}>Remove</button></figure>)}</div></div>)}
+  </section>;
+}
+
+function NewIdea({onMade}){
+  const [idea,setIdea]=useState(''),[note,setNote]=useState('');
+  const go=async e=>{e.preventDefault();try{const j=await send('/api/ideas/own',{idea});setIdea('');onMade(j.episode_id)}catch(x){setNote(x.message)}};
+  return <section className="panel"><h2>Your idea</h2><form className="post-it" onSubmit={go}><textarea rows="3" value={idea} onChange={e=>setIdea(e.target.value)} placeholder="A parking meter that will only accept compliments" aria-label="Describe your idea"/><button className="btn primary wide">Put it on the line</button></form>{note&&<p role="status">{note}</p>}</section>;
 }
 
 function Episode({e,onDecide}){
@@ -20,79 +76,152 @@ function Episode({e,onDecide}){
     <Step title="Script" done={!!e.script}><p>{e.script}</p></Step>
     <Step title={'Storyboard · '+e.scenes.length+' scenes'} done={e.scenes.length>0}>{e.scenes.map((s,i)=><p key={i}><b>{i+1}. {s.title}</b> ({s.seconds}s, {s.location})<br/>{s.narration}<br/><small>{s.visual}</small></p>)}</Step>
     <Step title="Quality check" done={e.checks.length>0&&e.checks.every(c=>c.passed)}>{e.checks.map((c,i)=><p key={i}>{c.passed?'✓':'✗'} {c.name}</p>)}</Step>
-    <Step title="Render" done={e.video} busy={running}>{running?(job.frames_total?<><progress value={job.frames_rendered||0} max={job.frames_total} style={{width:'100%'}}/><p>{job.frames_rendered||0} of {job.frames_total} frames</p></>:<p>Queued for your PC: preparing voice and lip-sync.</p>):job?.status==='failed'?<p>{job.error}</p>:<p>{e.video?'Video finished.':'Waiting for its turn.'}</p>}</Step>
+    <Step title="Render" done={e.video} busy={running}>{running?(job.frames_total?<><progress value={job.frames_rendered||0} max={job.frames_total} style={{width:'100%'}}/><p>{job.frames_rendered||0} of {job.frames_total} frames</p></>:<p>Queued for your PC: preparing voice and lip-sync.</p>):job?.status==='failed'?<p>{job.error} <button className="btn outline" onClick={()=>send('/api/episodes/'+e.id+'/retry').catch(()=>{})}>Try again</button></p>:<p>{e.video?'Video finished.':'Waiting for its turn.'}</p>}</Step>
     {e.video&&<video className="reel-video" src={'/api/episodes/'+e.id+'/video'} controls playsInline preload="metadata"/>}
-    {e.video&&!e.approval&&<div className="actions"><button className="btn primary" onClick={()=>onDecide(e.id,'approved')}>Approve</button><button className="btn outline" onClick={()=>onDecide(e.id,'rejected')}>Reject</button></div>}
+    {e.video&&!e.approval&&<div className="actions"><button className="btn primary" onClick={()=>onDecide(e.id,'approved')}>Approve video</button><button className="btn outline" onClick={()=>document.querySelector('.jarvis-bar input')?.focus()}>Make changes</button><button className="btn outline" onClick={()=>onDecide(e.id,'rejected')}>Bin it</button></div>}
     {e.approval&&<p>You {e.approval} this video.</p>}
+    {e.approval==='approved'&&<PostIt e={e}/>}
     <Step title="Full activity log">{e.events.map((v,i)=><p key={i}><small>{time(v.created_at)} · {v.agent} · {v.action.replaceAll('_',' ')} · {v.status}{v.message?' · '+v.message:''}</small></p>)}</Step>
   </section>;
 }
 
-const STATIONS=[['research','Research','research','#7fb4c9'],['script','Script','writer','#d0a06c'],['storyboard','Storyboard','storyboard','#d8c28d'],['review','Quality check','reviewer','#c97a62'],['render','Filming','renderer','#e0935a'],['approval','Your approval','scheduler','#8fc79b'],['publish','Publish','publisher','#cbb6a0'],['results','Results','analytics','#8fb7c4']];
+const STATIONS=[['research','Research','research','#37d6ff'],['script','Script','writer','#ff3d9a'],['storyboard','Storyboard','storyboard','#ffc24b'],['review','Quality check','reviewer','#b085ff'],['render','Filming','renderer','#ff7a45'],['approval','Your approval','scheduler','#7cf29a'],['publish','Publish','publisher','#5f9bff'],['results','Results','analytics','#48e0c2']];
 const GAP=5.2;
 
 function label(text,sub,color){
   const c=document.createElement('canvas');c.width=512;c.height=160;const g=c.getContext('2d');
-  g.fillStyle='#1b1d20';g.fillRect(0,0,512,160);g.fillStyle=color;g.fillRect(0,0,512,12);
+  g.fillStyle='#0d1230';g.fillRect(0,0,512,160);g.fillStyle=color;g.fillRect(0,0,512,12);
   g.fillStyle='#fff';g.textAlign='center';g.font='bold 52px sans-serif';g.fillText(text.slice(0,18),256,82);
   g.font='34px sans-serif';g.fillStyle='#c9c4bd';g.fillText((sub||'').slice(0,28),256,132);
   const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;
 }
-const box=(w,h,d,color,x,y,z,parent,extra={})=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshStandardMaterial({color,roughness:.7,...extra}));m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m};
+// What each video's phone shows, according to how far down the line it is.
+function drawPhone(g,e,stationIndex){
+  const W=270,H=480,color=STATIONS[stationIndex][3];
+  g.fillStyle='#0d1230';g.fillRect(0,0,W,H);
+  g.fillStyle=color;g.fillRect(0,0,W,8);
+  g.textAlign='left';g.fillStyle='#fff';g.font="600 26px 'Chakra Petch', sans-serif";
+  const wrap=(text,y,size,max,fill='#dfe6ff')=>{g.fillStyle=fill;g.font=size+"px Barlow, sans-serif";let line='',n=0;
+    for(const w of String(text||'').split(' ')){const next=line?line+' '+w:w;if(g.measureText(next).width>W-36&&line){g.fillText(line,18,y+n*size*1.3);line=w;if(++n>=max)return y+n*size*1.3}else line=next}
+    g.fillText(line,18,y+n*size*1.3);return y+(n+1)*size*1.3};
+  g.fillText('Video '+e.id,18,44);
+  let y=wrap(e.title,82,28,3,'#fff')+10;
+  if(stationIndex===0){wrap(e.sources.length?e.sources.length+' sources found':'Looking for an idea',y,22,2,color);wrap(e.premise,y+50,21,8)}
+  else if(stationIndex===1){wrap(e.script||'Writing the script',y,21,11)}
+  else{e.scenes.slice(0,4).forEach((sc,i)=>{const x=18+(i%2)*122,top=y+Math.floor(i/2)*128;g.fillStyle=['#27386f','#4a2a63','#1f5a66','#6a3b2a'][i];g.fillRect(x,top,112,116);g.fillStyle=color;g.fillRect(x,top,112,4);g.fillStyle='#fff';g.font="600 30px 'Chakra Petch', sans-serif";g.fillText(String(i+1),x+10,top+38);g.font='16px Barlow, sans-serif';g.fillText(String(sc.title).slice(0,13),x+10,top+100)})}
+  const job=e.render_job;
+  if(job?.status==='running'&&job.frames_total){const p=(job.frames_rendered||0)/job.frames_total;g.fillStyle='#1c2450';g.fillRect(18,H-58,W-36,16);g.fillStyle='#37d6ff';g.fillRect(18,H-58,(W-36)*p,16);wrap('Filming '+Math.round(p*100)+'%',H-20,20,1,'#fff')}
+  else if(e.video&&!e.approval)wrap('Tap to watch and approve',H-24,20,1,'#7cf29a');
+}
+
+const FLOW={
+  uniforms:{time:{value:0},speed:{value:0}},
+  vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  // Two-phase flow map: the lanes swirl gently while they travel down the line.
+  fragmentShader:`uniform float time;uniform float speed;varying vec2 vUv;
+    void main(){vec2 flow=vec2(1.,.18*sin(vUv.x*38.));float a=fract(time*.22),b=fract(time*.22+.5),m=abs(1.-2.*a);
+      vec2 p=vec2(vUv.x*42.,vUv.y*3.);
+      float s1=smoothstep(.9,1.,sin(6.283*(p.x-flow.x*a*2.*speed)+2.*sin(p.y*3.+flow.y*a)));
+      float s2=smoothstep(.9,1.,sin(6.283*(p.x-flow.x*b*2.*speed)+2.*sin(p.y*3.+flow.y*b)));
+      float line=mix(s1,s2,m);float edge=smoothstep(.42,.5,abs(vUv.y-.5));
+      gl_FragColor=vec4(vec3(.03,.045,.09)+vec3(.1,.55,.9)*line*.5+vec3(.9,.15,.55)*edge,1.);}`
+};
 
 function Scene({data,focus,onPick}){
-  const host=useRef(null),live=useRef({data,focus,onPick}),api=useRef(null);
+  const host=useRef(null),live=useRef({data,focus,onPick});
   live.current={data,focus,onPick};
   useEffect(()=>{
     const el=host.current;let renderer;
-    try{renderer=new THREE.WebGLRenderer({antialias:true})}catch{el.textContent='3D is not available in this browser.';return}
-    renderer.setPixelRatio(Math.min(devicePixelRatio,1.75));renderer.shadowMap.enabled=true;el.appendChild(renderer.domElement);
-    const scene=new THREE.Scene();scene.background=new THREE.Color('#171a1e');scene.fog=new THREE.Fog('#171a1e',18,48);
+    try{renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'})}catch{el.textContent='3D is not available in this browser.';return}
+    const phoneSized=Math.min(screen.width,screen.height)<800;
+    renderer.setPixelRatio(Math.min(devicePixelRatio,phoneSized?1.5:1.75));
+    renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;
+    renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=.85;
+    el.appendChild(renderer.domElement);
+    const scene=new THREE.Scene();scene.background=new THREE.Color('#0a0f26');scene.fog=new THREE.Fog('#0a0f26',20,52);
+    const pmrem=new THREE.PMREMGenerator(renderer);scene.environment=pmrem.fromScene(new RoomEnvironment(),.04).texture;scene.environmentIntensity=.2;
     const camera=new THREE.PerspectiveCamera(52,1,.1,120);
-    scene.add(new THREE.HemisphereLight('#fff3e0','#40444c',1.5));
-    const sun=new THREE.DirectionalLight('#ffe9cc',1.8);sun.position.set(6,14,10);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-30,right:50,top:20,bottom:-20});scene.add(sun);
+    scene.add(new THREE.HemisphereLight('#8fa2f0','#1c1230',.55));
     const end=GAP*(STATIONS.length-1),pick=[],robots=[];
-    box(end+24,.2,18,'#2b2f34',end/2,-.1,0,scene);
-    for(let x=-8;x<end+9;x+=2.6){box(.25,6,.25,'#454b52',x,3,-6,scene);box(.12,.12,11,'#454b52',x,6,-.5,scene);box(1.1,.06,.3,'#fff1d0',x,5.9,-1,scene,{emissive:'#ffd9a0',emissiveIntensity:.8})}
-    box(end+22,3.4,.2,'#23272c',end/2,1.7,-6.2,scene);
-    box(end+4,.35,1.3,'#3a3f45',end/2,.75,.9,scene);box(end+4,.06,1.1,'#17181a',end/2,.95,.9,scene);
-    for(let x=-1.5;x<end+2;x+=1.3){box(.12,.75,1,'#565d66',x,.37,.9,scene)}
-    const slats=[];for(let x=-1.8;x<end+1.8;x+=.55)slats.push(box(.08,.02,1.05,'#3d4249',x,.99,.9,scene));
-    STATIONS.forEach(([key,title,agent,color],i)=>{
-      const g=new THREE.Group();g.position.x=i*GAP;scene.add(g);
-      box(3.6,.08,3.2,color,0,.04,-1.6,g,{transparent:true,opacity:.35});
-      box(2,.12,.8,'#8a6a4c',0,1.05,-.9,g);box(.12,1,.7,'#54585f',-.9,.5,-.9,g);box(.12,1,.7,'#54585f',.9,.5,-.9,g);
-      box(.9,.55,.06,'#101216',.45,1.48,-1.05,g);box(.8,.45,.02,color,.45,1.48,-1.01,g,{emissive:color,emissiveIntensity:.45});
-      box(.3,.9,.3,'#7a828c',-1.5,2.1,.1,g);box(1.3,.16,.16,'#7a828c',-.9,2.55,.45,g);
-      const sign=new THREE.Mesh(new THREE.PlaneGeometry(2.6,.82),new THREE.MeshBasicMaterial({map:label(title,'',color),toneMapped:false}));sign.position.set(0,3.35,-2.2);g.add(sign);
-      const robot=new THREE.Group();robot.position.set(-.45,0,-1.75);g.add(robot);robots[i]=robot;
-      const zone=new THREE.Mesh(new THREE.BoxGeometry(2.4,2.6,1.4),new THREE.MeshBasicMaterial({visible:false}));zone.position.set(0,1.3,-1.6);zone.userData={type:'station',index:i};g.add(zone);pick.push(zone);
+    const sun=new THREE.DirectionalLight('#cfe0ff',1.0);sun.position.set(-4,12,9);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.radius=4;
+    Object.assign(sun.shadow.camera,{left:-10,right:10,top:10,bottom:-10});scene.add(sun,sun.target);
+    const accent=new THREE.PointLight('#ff3d9a',9,11,1.6),accent2=new THREE.PointLight('#37d6ff',9,11,1.6);scene.add(accent,accent2);
+
+    // Wet-look floor: a planar mirror under the Blender floor, seen through it.
+    const mirror=new Reflector(new THREE.PlaneGeometry(end+18,13.4),{textureWidth:phoneSized?384:768,textureHeight:phoneSized?384:768,color:'#3a4060'});
+    mirror.rotation.x=-Math.PI/2;mirror.position.set(end/2,-.012,.3);scene.add(mirror);
+
+    const loader=new GLTFLoader();
+    loader.load(new URL('./factory-world.glb',import.meta.url).href,gltf=>{
+      gltf.scene.traverse(o=>{if(!o.isMesh)return;const m=o.material,name=m.name;o.receiveShadow=true;o.castShadow=!/floor|glass|glow|lamp|hazard|plate|brick/.test(name);
+        if(name==='floor'){m.transparent=true;m.opacity=.82;m.roughness=.25}
+        if(name==='fence'){m.alphaTest=.5;m.transparent=false;m.side=THREE.DoubleSide}
+        if(/glow/.test(name))m.emissiveIntensity=1.3;if(name==='lamp')m.emissiveIntensity=1.4;if(name==='glass')m.emissiveIntensity=.35;if(name==='floor')m.color.multiplyScalar(.6)});
+      scene.add(gltf.scene);
     });
-    new GLTFLoader().load(new URL('./studio-workers.glb',import.meta.url).href,gltf=>{
-      STATIONS.forEach(([,,agent],i)=>{const f=gltf.scene.getObjectByName('worker_'+agent);if(!f)return;f.position.set(0,0,0);f.rotation.set(0,0,0);f.scale.multiplyScalar(1.45);f.traverse(o=>{if(o.isMesh)o.castShadow=true});robots[i].add(f)});
+
+    const beltMaterial=new THREE.ShaderMaterial({uniforms:THREE.UniformsUtils.clone(FLOW.uniforms),vertexShader:FLOW.vertexShader,fragmentShader:FLOW.fragmentShader});
+    const belt=new THREE.Mesh(new THREE.PlaneGeometry(end+4.4,1.04),beltMaterial);belt.rotation.x=-Math.PI/2;belt.position.set(end/2,.975,.9);scene.add(belt);
+
+    // Light shafts under the hanging lamps, and dust drifting through them.
+    const beam=new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,
+      vertexShader:'varying float h;varying vec3 n;varying vec3 v;void main(){h=uv.y;vec4 p=modelViewMatrix*vec4(position,1.);n=normalize(normalMatrix*normal);v=-p.xyz;gl_Position=projectionMatrix*p;}',
+      fragmentShader:'varying float h;varying vec3 n;varying vec3 v;void main(){float f=pow(abs(dot(normalize(n),normalize(v))),2.);gl_FragColor=vec4(.45,.65,1.,f*h*h*.045);}'});
+    const cone=new THREE.ConeGeometry(1.25,4.3,24,1,true);
+    for(let i=0;i<STATIONS.length;i++)for(const dx of[-1.1,1.3]){const m=new THREE.Mesh(cone,beam);m.position.set(i*GAP+dx,2.3,-1.7);scene.add(m)}
+    const dust=new Float32Array(600*3);for(let i=0;i<600;i++)dust.set([Math.random()*(end+8)-4,Math.random()*5,Math.random()*7-4],i*3);
+    const dustGeometry=new THREE.BufferGeometry();dustGeometry.setAttribute('position',new THREE.BufferAttribute(dust,3));
+    const motes=new THREE.Points(dustGeometry,new THREE.PointsMaterial({color:'#bcd4ff',size:.022,transparent:true,opacity:.6,depthWrite:false}));scene.add(motes);
+
+    STATIONS.forEach(([,,,color],i)=>{
+      const robot=new THREE.Group();robot.position.set(i*GAP-.45,0,-.2-1.55);scene.add(robot);robots[i]=robot;
+      const ring=new THREE.Mesh(new THREE.RingGeometry(.55,.64,40),new THREE.MeshBasicMaterial({color}));ring.rotation.x=-Math.PI/2;ring.position.set(i*GAP-.45,.025,-1.75);scene.add(ring);
+      const zone=new THREE.Mesh(new THREE.BoxGeometry(2.4,2.4,1.4),new THREE.MeshBasicMaterial({visible:false}));zone.position.set(i*GAP,1.6,-1.7);zone.userData={type:'station',index:i};scene.add(zone);pick.push(zone);
     });
-    const screen=new THREE.Group();screen.position.set(5*GAP+1.55,0,-2.6);screen.rotation.y=-.18;scene.add(screen);
-    box(1.9,3.3,.14,'#0c0d0f',0,2.1,0,screen);
+    const crew=[];
+    loader.load(new URL('./studio-workers.glb',import.meta.url).href,gltf=>{
+      STATIONS.forEach(([,,agent],i)=>{const f=gltf.scene.getObjectByName('worker_'+agent);if(!f)return;f.position.set(0,0,0);f.rotation.set(0,0,0);f.scale.setScalar(1.45);f.traverse(o=>{if(o.isMesh)o.castShadow=true});robots[i].add(f);
+        const part=n=>f.getObjectByName(agent+'_'+n);
+        crew[i]={head:part('head'),armL:part('arm_L'),armR:part('arm_R'),lids:[part('lid_L'),part('lid_R')].filter(Boolean).map(o=>({o,y:o.position.y}))}});
+    });
+
+    const screenGroup=new THREE.Group();screenGroup.position.set(5*GAP+1.55,0,-2.6);screenGroup.rotation.y=-.18;scene.add(screenGroup);
+    screenGroup.add(new THREE.Mesh(new THREE.BoxGeometry(1.9,3.3,.14),new THREE.MeshStandardMaterial({color:'#05060c',metalness:.6,roughness:.3})));
+    screenGroup.children[0].position.set(0,2.1,0);
     const video=document.createElement('video');video.muted=true;video.loop=true;video.playsInline=true;video.crossOrigin='use-credentials';
     const videoTexture=new THREE.VideoTexture(video);videoTexture.colorSpace=THREE.SRGBColorSpace;
-    const idle=label('NO VIDEO YET','filming comes first','#8fc79b');
-    const panel=new THREE.Mesh(new THREE.PlaneGeometry(1.7,3.02),new THREE.MeshBasicMaterial({map:idle,toneMapped:false}));panel.position.set(0,2.1,.08);screen.add(panel);
-    const crates=new THREE.Group();scene.add(crates);let signature='',screenId=null;
+    const panel=new THREE.Mesh(new THREE.PlaneGeometry(1.7,3.02),new THREE.MeshBasicMaterial({map:label('No video yet','filming comes first','#7cf29a'),toneMapped:false}));panel.position.set(0,2.1,.08);screenGroup.add(panel);
+
+    // One phone per video, riding the belt.
+    const phones=new Map();let signature='',screenId=null;
+    const body=new THREE.BoxGeometry(.74,1.3,.09),face=new THREE.PlaneGeometry(.67,1.19);
+    const makePhone=id=>{
+      const g=new THREE.Group();const c=document.createElement('canvas');c.width=270;c.height=480;
+      const texture=new THREE.CanvasTexture(c);texture.colorSpace=THREE.SRGBColorSpace;
+      const shell=new THREE.Mesh(body,new THREE.MeshStandardMaterial({color:'#11162b',metalness:.7,roughness:.25}));shell.castShadow=true;shell.userData={type:'episode',id};
+      const front=new THREE.Mesh(face,new THREE.MeshBasicMaterial({map:texture,toneMapped:false,color:'#d8d8d8'}));front.position.z=.047;front.userData={type:'episode',id};
+      g.add(shell,front);g.rotation.x=-.12;scene.add(g);pick.push(shell,front);
+      return{g,c,texture,shell,front,x:null,drawn:''};
+    };
+    const drop=(id,p)=>{for(const m of[p.shell,p.front]){pick.splice(pick.indexOf(m),1);m.material.dispose()}p.texture.dispose();scene.remove(p.g);phones.delete(id)};
     const rebuild=()=>{
-      const d=live.current.data;if(!d)return;
-      const sig=d.episodes.map(e=>e.id+e.station+e.title).join('|');if(sig===signature)return;signature=sig;
-      for(const c of [...crates.children]){pick.splice(pick.indexOf(c.children[0]),1);c.traverse(o=>{o.geometry?.dispose();o.material?.map?.dispose();o.material?.dispose?.()});crates.remove(c)}
-      const count={};
+      const d=live.current.data;if(!d||d===signature)return;signature=d;
+      const count={},seen=new Set();
       d.episodes.filter(e=>e.station!=='done'&&e.approval!=='rejected').forEach(e=>{
         const i=STATIONS.findIndex(s=>s[0]===e.station);if(i<0)return;const n=count[i]=(count[i]||0)+1;if(n>3)return;
-        const g=new THREE.Group();g.position.set(i*GAP+(n-2)*1.05+.0,1.35,.9);crates.add(g);
-        const crate=box(.8,.65,.75,'#c9924f',0,0,0,g);crate.userData={type:'episode',id:e.id};pick.push(crate);
-        const tag=new THREE.Mesh(new THREE.PlaneGeometry(1,.31),new THREE.MeshBasicMaterial({map:label('#'+e.id,e.title,STATIONS[i][3]),toneMapped:false}));tag.position.set(0,.55+(n%2)*.34,.1);g.add(tag);
+        seen.add(e.id);let p=phones.get(e.id);if(!p){p=makePhone(e.id);phones.set(e.id,p);p.x=i*GAP-GAP}
+        p.target=i*GAP+(n-1)*.86-(Math.min(3,d.episodes.filter(x=>x.station===e.station&&x.approval!=='rejected').length)-1)*.43;p.busy=e.render_job?.status==='running';
+        const state=[e.station,e.title,e.render_job?.status,e.render_job?.frames_rendered,!!e.video,e.approval,e.scenes.length].join('|');
+        if(state!==p.drawn){p.drawn=state;drawPhone(p.c.getContext('2d'),e,i);p.texture.needsUpdate=true}
       });
+      for(const[id,p] of phones)if(!seen.has(id))drop(id,p);
       const done=d.episodes.find(e=>e.video&&!e.approval)||d.episodes.find(e=>e.video);
       if(done&&done.id!==screenId){screenId=done.id;video.src='/api/episodes/'+done.id+'/video';video.play().catch(()=>{});panel.material.map=videoTexture;panel.material.needsUpdate=true;panel.userData={type:'episode',id:done.id};if(!pick.includes(panel))pick.push(panel)}
     };
-    const size=()=>{const w=el.clientWidth,h=el.clientHeight;renderer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix()};
+
+    const composer=new EffectComposer(renderer);composer.addPass(new RenderPass(scene,camera));
+    composer.addPass(new UnrealBloomPass(new THREE.Vector2(256,256),.28,.3,.92));composer.addPass(new OutputPass());
+    const size=()=>{const w=el.clientWidth,h=el.clientHeight;if(!w||!h)return;renderer.setSize(w,h);composer.setPixelRatio(renderer.getPixelRatio());composer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix()};
     const observer=new ResizeObserver(size);observer.observe(el);size();
     const ray=new THREE.Raycaster(),point=new THREE.Vector2();let down=null;
     const press=e=>{down={x:e.clientX,y:e.clientY}};
@@ -104,18 +233,27 @@ function Scene({data,focus,onPick}){
       const hit=ray.intersectObjects(pick,false)[0];if(hit)live.current.onPick(hit.object.userData);
     };
     renderer.domElement.addEventListener('pointerdown',press);renderer.domElement.addEventListener('pointerup',release);
+    const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
     const at=new THREE.Vector3(live.current.focus*GAP,1.4,-.4);let raf,t=0,last=performance.now();
     const frame=now=>{
-      raf=requestAnimationFrame(frame);const dt=Math.min(.05,(now-last)/1000);last=now;t+=dt;rebuild();
+      raf=requestAnimationFrame(frame);const dt=Math.min(.05,(now-last)/1000);last=now;if(!still)t+=dt;rebuild();
       const narrow=camera.aspect<1,x=live.current.focus*GAP,k=1-Math.exp(-dt*4);
-      at.x+=(x-at.x)*k;camera.position.set(at.x+(narrow?1.3:2),narrow?4.4:3.7,narrow?8.2:6.2);camera.lookAt(at);
-      const d=live.current.data;
-      robots.forEach((r,i)=>{const busy=d?.episodes.some(e=>e.station===STATIONS[i][0]&&(i!==4||e.render_job?.status==='running'));r.position.y=busy?Math.abs(Math.sin(t*3+i))*.07:0;r.rotation.y=busy?Math.sin(t*1.5+i)*.3:0});
-      if(d?.episodes.some(e=>e.render_job?.status==='running'))slats.forEach(s=>{s.position.x+=dt*.4;if(s.position.x>end+1.8)s.position.x=-1.8});
-      renderer.render(scene,camera);
+      at.x+=(x-at.x)*k;camera.position.set(at.x+(narrow?1.1:2.2),narrow?4.0:3.6,narrow?8.6:6.4);camera.lookAt(at.x,narrow?1.25:1.4,-.6);
+      sun.position.x=at.x-4;sun.target.position.set(at.x,0,0);accent.position.set(at.x-2.6,2.6,1.6);accent2.position.set(at.x+2.8,2.4,-2.6);
+      const d=live.current.data,filming=d?.episodes.some(e=>e.render_job?.status==='running');
+      beltMaterial.uniforms.time.value=t;beltMaterial.uniforms.speed.value=filming?1:.35;
+      robots.forEach((r,i)=>{const busy=d?.episodes.some(e=>e.station===STATIONS[i][0]&&e.approval!=='rejected'&&(i!==4||e.render_job?.status==='running'));
+        r.position.y=busy?Math.abs(Math.sin(t*3+i))*.05:Math.sin(t*1.6+i)*.008;r.rotation.y=Math.sin(t*(busy?1.4:.5)+i)*(busy?.28:.12);
+        const c=crew[i];if(!c)return;
+        if(c.head)c.head.rotation.set(busy?Math.sin(t*3+i)*.07:0,Math.sin(t*.8+i*2)*.25,0);
+        if(c.armR)c.armR.rotation.x=busy?-.7-Math.sin(t*7+i)*.35:0;if(c.armL)c.armL.rotation.x=busy?-.7+Math.sin(t*7+i)*.35:0;
+        const blink=(t+i*.73)%3.4<.14;c.lids.forEach(l=>{l.o.position.y=l.y-(blink?.045:0);l.o.scale.y=blink?3.4:1})});
+      for(const p of phones.values()){p.x+=(p.target-p.x)*(1-Math.exp(-dt*1.6));p.g.position.set(p.x,1.68+(p.busy?Math.sin(t*4)*.04:0),.9);p.g.rotation.y=Math.sin(t*.7+p.target)*.14}
+      motes.position.y=Math.sin(t*.25)*.25;motes.position.x=Math.sin(t*.11)*.4;
+      composer.render();
     };
     raf=requestAnimationFrame(frame);
-    return()=>{cancelAnimationFrame(raf);observer.disconnect();video.pause();video.removeAttribute('src');renderer.dispose();renderer.domElement.remove()};
+    return()=>{cancelAnimationFrame(raf);observer.disconnect();video.pause();video.removeAttribute('src');composer.dispose();mirror.dispose();pmrem.dispose();renderer.dispose();renderer.domElement.remove()};
   },[]);
   return <div className="factory-canvas" ref={host}/>;
 }
@@ -167,9 +305,11 @@ export default function Factory({onDecide}){
   return <div className="factory3d">
     <Scene data={data} focus={focus} onPick={pick}/>
     <div className="factory-top"><button onClick={()=>move(-1)} disabled={!focus} aria-label="Previous station">‹</button><button className="factory-title" onClick={()=>setOpen({type:'station',index:focus})}><b>{title}</b><small>{error||(data?here.length+' here · tap for work':'Loading…')}</small></button><button onClick={()=>move(1)} disabled={focus===STATIONS.length-1} aria-label="Next station">›</button></div>
+    <nav className="factory-line" aria-label="Production line">{STATIONS.map(([k,t,,c],i)=><button key={k} style={{'--c':c}} className={i===focus?'on':''} aria-label={t} aria-current={i===focus?'step':undefined} onClick={()=>{setOpen(null);setFocus(i)}}><i/>{data?.episodes.some(e=>e.station===k&&e.approval!=='rejected')&&<b/>}</button>)}</nav>
     <div className="factory-pc">{data?PC(data.worker_last_seen_seconds):''}</div>
+    <div className="factory-tools"><button onClick={()=>setOpen({type:'idea'})}>Add an idea</button><button onClick={()=>setOpen({type:'kit'})}>Cast and sets</button></div>
     {open&&<div className="factory-drawer"><button className="factory-close" onClick={()=>setOpen(null)} aria-label="Close">✕</button>
-      {episode?<Episode e={episode} onDecide={async(id,d)=>{await onDecide(id,d);load()}}/>:
+      {open.type==='kit'?<Kit/>:open.type==='idea'?<NewIdea onMade={id=>{load();setOpen({type:'episode',id})}}/>:episode?<Episode key={episode.id} e={episode} onDecide={async(id,d)=>{await onDecide(id,d);load()}}/>:
        <section className="panel"><h2>{title}</h2>{here.length?here.map(e=><button key={e.id} className="btn outline wide" onClick={()=>setOpen({type:'episode',id:e.id})}>#{e.id} {e.title}</button>):<p className="muted">Nothing at this station right now.</p>}<h3>All videos</h3>{data?.episodes.map(e=><button key={e.id} className="btn outline wide" onClick={()=>setOpen({type:'episode',id:e.id})}>#{e.id} {e.title} · {e.approval||e.station}</button>)}</section>}
     </div>}
     <JarvisBar episodeId={episode?.id} onDone={id=>{load();if(id)setOpen({type:'episode',id})}}/>

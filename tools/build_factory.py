@@ -49,12 +49,12 @@ def hexrgb(h):
     return np.array([int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)])
 
 
-THEME = os.getenv("THEME", "daylight")
+THEME = os.getenv("THEME", "neon")
 PREVIEW = os.getenv("PREVIEW", "")
 TEX = Path(__file__).resolve().parents[1] / "assets" / "polyhaven" / "tex"
 PALETTES = {
     "daylight": {},
-    "neon": {"white": "3a4150", "blue": "262d3d", "yellow": "ff9a1f", "wood": "6b5a52", "teal": "12b8c9", "steel": "59667a"},
+    "neon": {"white": "59627a", "blue": "3b4767", "yellow": "ff9a1f", "wood": "6b5a52", "teal": "12b8c9", "steel": "59667a"},
     "lab": {"blue": "d9dee3", "yellow": "ff6a2b", "red": "ff6a2b", "teal": "2c3a47", "white": "f4f6f7", "darksteel": "49545f", "green": "4c9c5c"},
 }
 
@@ -68,6 +68,7 @@ def scanned(name, m):
     for suffix, socket in (("diff", "Base Color"), ("rough", "Roughness"), ("nor_gl", "Normal")):
         img = bpy.data.images.load(str(TEX / f"{name}_{suffix}.jpg"))
         img.scale(512, 512)
+        img.file_format = "JPEG"
         img.pack()
         if suffix != "diff":
             img.colorspace_settings.name = "Non-Color"
@@ -221,7 +222,7 @@ def wall(x, y):
     return (x, y, -6.4 + (0 if joint else .045) + rng.uniform(-.006, .006))
 
 
-grid(-9, END + 9, 560, 0, 1.7, 26, wall, {"daylight": "brick", "neon": "plate", "lab": "white"}[THEME])
+grid(-9, END + 9, 360, 0, 1.7, 18, wall, {"daylight": "brick", "neon": "plate", "lab": "white"}[THEME])
 if THEME == "neon":
     for y, m in ((1.75, "glow_pink"), (6.0, "glow_cyan")):
         tube((-9, y, -6.2), (END + 9, y, -6.2), .045, m, 6)

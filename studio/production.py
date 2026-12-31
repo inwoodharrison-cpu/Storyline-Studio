@@ -6,6 +6,7 @@ at BACKLOG videos waiting for the owner, so the queue cannot grow unbounded.
 """
 import os
 
+from studio import kit
 from studio.engine import WorkflowError
 from studio.reference_catalog import import_catalog
 
@@ -64,6 +65,7 @@ def next_render(store, holds=None):
 
 def tick(store, providers, start_render, holds=None):
     note = draft(store)
+    kit.make_set(store)
     voice = next((p for p in ("kokoro", "pocket") if p in providers), None)
     episode_id = next_render(store, holds)
     if voice and episode_id:

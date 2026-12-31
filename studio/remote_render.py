@@ -9,6 +9,7 @@ from pathlib import Path
 
 from fastapi import File, Form, HTTPException, UploadFile
 
+from studio import kit
 from studio import character_library
 from studio.engine import WorkflowError
 from studio.render_job import build_story
@@ -98,7 +99,8 @@ class Queue:
             spec = specs[0]
             episode = self.store.get_episode(spec["episode_id"])
             cast = character_library.cast_for(self.store, spec["episode_id"])
-            return {"job": {**spec, "story": build_story(episode, cast, spec["style_profile"])}}
+            story = build_story(episode, cast, spec["style_profile"])
+            return {"job": {**spec, "story": kit.dress(self.store, story, spec["episode_id"])}}
 
         @app.post("/api/worker/job/{attempt_id}/result")
         def result(attempt_id: int, meta: str = Form(...), video: UploadFile = File(...)):

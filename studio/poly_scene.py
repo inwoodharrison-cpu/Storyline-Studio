@@ -160,13 +160,19 @@ def setup(spec,w,h,threads,filmcraft="0",fps=24,graphics="0"):
     loc=spec["location"];stage=spec["scene_type"];set_room(scene,col,loc)
     actor=None
     if spec["character"]!="none":
-        if spec["character"] in ("merv","auto"):
+        if spec["character"] in ("merv","auto") and os.getenv("STORYLINE_CAST","crew")=="crew":
+            import people
+            actor=people.build(col,"lead",variant=spec.get("lead") or "lead");actor.location=(-.51,-.13,0);actor.scale=(1.12,)*3;actor["production_character_id"]="crew"
+        elif spec["character"] in ("merv","auto"):
             actor=merv.append_character(scene,location=(-.51,-.13,0),scale=.85);actor["production_character_id"]="merv"
         else:
             from library_actor import append_asset
             actor=append_asset(scene,ROOT/"assets"/"character-library"/spec["character"]/"character.blend",location=(-.51,-.13,0),scale=.85)
             actor["production_character_id"]=spec["character"]
         if not spec["props"]:actor.location.x=0
+    if spec.get("set"):
+        import sets
+        sets.dress(scene,col,spec["set"])
     props=[(p,make_prop(p,col)) for p in spec["props"]]
     for i,(p,o) in enumerate(props):
         x=(.49 if i==0 else .85-.44*(i-1)) if actor else (0 if i==0 else (-.76 if i%2 else .77));y=.18+i*.12;z=float(o["rest_z"])
@@ -225,7 +231,11 @@ def pose_frame(shot,i,*,record_keys=False):
         elif action=="react" and t<.3:move.z+=.16*math.sin(math.pi*t/.3)
         a.location=base+move
         if record_keys:a.keyframe_insert(data_path="location",frame=i+1)
-    if a and a.get("production_character_id")!="merv":
+    if a and a.get("production_character_id")=="crew":
+        import people
+        walking=max(0.,1-t/.35) if int(s.get("shot",0))==0 else 0.
+        people.pose(a,t,i/max(1,scene.render.fps),action,jaw=plan["jaw"][i],gesture=plan["gesture"][i],nod=plan["head_nod"][i],walking=min(1.,walking*3),record=i+1 if record_keys else None)
+    elif a and a.get("production_character_id")!="merv":
         from library_actor import pose_actor
         pose_actor(a,t,action, jaw=plan["jaw"][i], gesture=plan["gesture"][i], nod=plan["head_nod"][i],record_keys=record_keys)
     elif a:

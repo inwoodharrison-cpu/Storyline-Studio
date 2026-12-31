@@ -1,6 +1,8 @@
 """Read model for the factory floor: every recorded step of every episode."""
 import json
 
+from studio import kit, social_queue
+
 STATIONS = (("research", "Research"), ("script", "Script"), ("storyboard", "Storyboard"), ("review", "Quality check"),
             ("render", "Render"), ("approval", "Your approval"), ("publish", "Publish"))
 
@@ -27,6 +29,8 @@ def _station(e, published):
 
 
 def view(store, jobs, worker_seen=None, limit=25):
+    kit.init(store)
+    social_queue.init(store)
     with store.connect() as c:
         rows = [dict(r) for r in c.execute("SELECT * FROM episodes ORDER BY id DESC LIMIT ?", (limit,))]
         episodes = []
@@ -35,7 +39,7 @@ def view(store, jobs, worker_seen=None, limit=25):
             events = [dict(x) for x in c.execute(
                 "SELECT agent,action,status,message,created_at FROM events WHERE episode_id=? ORDER BY id", (row["id"],))]
             job = jobs.get(str(row["id"])) or {}
-            published = bool(c.execute("SELECT 1 FROM social_jobs WHERE episode_id=? AND status='published'", (row["id"],)).fetchone())
+            published = bool(c.execute("SELECT 1 FROM social_jobs WHERE episode_id=? AND status='published' UNION SELECT 1 FROM posted WHERE episode_id=?", (row["id"], row["id"])).fetchone())
             episodes.append({
                 "id": row["id"], "title": row["title"], "premise": row["premise"], "created_at": row["created_at"],
                 "station": _station(e, published),

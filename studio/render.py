@@ -115,7 +115,8 @@ def normalise_storyboard(storyboard,*,style_profile="legacy"):
             if character not in CHARACTERS:raise ValueError("Unsupported character")
         if row.get("props")==[] and (style_profile=="low_poly" or location!="station" and action!="idle"):props,prop_warnings=[],[]
         if style_profile=="low_poly":character=validate_poly({"location":location,"action":action,"character":character,"props":props,"scene_type":stage})
-        scenes.append({"title":scene_title,"visual":visual,"narration":narration,"scene_type":stage,
+        from studio.kit import clean_dressing
+        scenes.append({**clean_dressing(row),"title":scene_title,"visual":visual,"narration":narration,"scene_type":stage,
                        "requested_scene_type":name,"seconds":float(seconds),"props":props,"location":location,"action":action,"character":character,
                        "warnings":warnings+prop_warnings})
     if sum(r["seconds"] for r in scenes)>90:raise ValueError("Maximum storyboard duration is 90 seconds")
@@ -345,10 +346,10 @@ def render_episode(storyboard,out_dir,preview=True,*,resolution=None,sample_fps=
         # Quantities, scene direction, renderer source and quality options all
         # participate in the cache identity, preventing mismatched footage.
         for index,r in enumerate(scenes):r["shot"]=index
-        visual_recipe={"width":w,"height":h,"sample_fps":fps,"scenes":[{k:r[k] for k in ("scene_type","props","location","action","character","frames","shot")} for r in scenes],
+        visual_recipe={"width":w,"height":h,"sample_fps":fps,"scenes":[{k:r[k] for k in ("scene_type","props","location","action","character","frames","shot","lead","set") if k in r} for r in scenes],
                        "source_sha256":hashlib.sha256(script.read_bytes()+script.with_name("filmcraft.py").read_bytes()+script.with_name("render_techniques.py").read_bytes()).hexdigest(),
                        "filmcraft":os.getenv("STORYLINE_FILMCRAFT","0" if preview else "1"),
-                       "engine":os.getenv("STORYLINE_RENDER_ENGINE","EEVEE"),"hdri":sorted(p.name for p in (Path(__file__).resolve().parents[1]/"assets"/"polyhaven").glob("*.hdr"))+sorted(p.name for p in (Path(__file__).resolve().parents[1]/"assets"/"polyhaven"/"tex").glob("*.jpg")),"samples":os.getenv("STORYLINE_RENDER_SAMPLES","default")}
+                       "engine":os.getenv("STORYLINE_RENDER_ENGINE","EEVEE"),"hdri":sorted(p.name for p in (Path(__file__).resolve().parents[1]/"assets"/"polyhaven").glob("*.hdr"))+sorted(p.name for p in (Path(__file__).resolve().parents[1]/"assets"/"polyhaven"/"tex").glob("*.jpg")),"cast":os.getenv("STORYLINE_CAST","crew"),"cast_source":hashlib.sha256(script.with_name("people.py").read_bytes()+script.with_name("poly_graphics.py").read_bytes()).hexdigest(),"samples":os.getenv("STORYLINE_RENDER_SAMPLES","default")}
         if any(r["character"]=="dex" for r in scenes):
             native=Path(__file__).resolve().parents[1]/"assets"/"new-cast"/"Dex_character.blend"
             if not native.is_file():

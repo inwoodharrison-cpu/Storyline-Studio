@@ -2,7 +2,7 @@
 
 Usage: python tools/render_worker.py  (reads worker-config.json beside server.py)
 """
-import base64, json, os, shutil, sys, tempfile, threading, time, traceback, urllib.error, urllib.request, uuid
+import base64, json, os, shutil, subprocess, sys, tempfile, threading, time, traceback, urllib.error, urllib.request, uuid
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -93,6 +93,14 @@ def run_edit(url, password):
     edit = request(f"{url}/api/worker/edit?writer={writer}", password)["edit"]
     if not edit:
         return
+    if edit["id"] == "ideas":
+        from studio.ollama_edit import brainstorm
+        try:
+            body = json.dumps({"idea": brainstorm(edit["used"])}).encode()
+            request(f"{url}/api/worker/edit/ideas", password, body, "application/json")
+        except Exception as exc:
+            print(f"Could not think of a new idea yet: {exc}", flush=True)
+        return
     print(f"Changing episode {edit['episode_id']}: {edit['request']}", flush=True)
     try:
         title, scenes = rewrite(edit["title"], edit["scenes"], edit["request"])
@@ -103,6 +111,20 @@ def run_edit(url, password):
         request(f"{url}/api/worker/edit/{edit['id']}", password, json.dumps(payload).encode(), "application/json")
     except urllib.error.HTTPError as exc:
         print(f"The change was rejected ({exc.code}).", flush=True)
+
+
+def run_preview(url, password):
+    """Picture a new character or set so the owner can approve it on the site."""
+    item = request(f"{url}/api/worker/preview", password)["job"]
+    if not item:
+        return
+    with tempfile.TemporaryDirectory() as folder:
+        spec, png = Path(folder) / "item.json", Path(folder) / "preview.png"
+        spec.write_text(json.dumps(item), encoding="utf8")
+        subprocess.run([shutil.which("blender"), "-b", "--factory-startup", "--python", str(ROOT / "studio" / "preview.py"),
+                        "--", str(spec), str(png)], timeout=600, check=True, capture_output=True)
+        body = json.dumps({"png": base64.b64encode(png.read_bytes()).decode()}).encode()
+    request(f"{url}/api/worker/preview/{item['id']}", password, body, "application/json")
 
 
 def main(once=False):
@@ -121,6 +143,11 @@ def main(once=False):
             job = request(f"{url}/api/worker/job?providers={voices}", password)["job"]
             if job:
                 run_job(url, password, job)
+            else:
+                try:
+                    run_preview(url, password)
+                except subprocess.SubprocessError:
+                    print("Could not picture a new set; will try again later.", flush=True)
         except urllib.error.HTTPError as exc:
             if exc.code == 401:
                 raise SystemExit("Wrong password. Run Setup-Render-Worker.bat again.")

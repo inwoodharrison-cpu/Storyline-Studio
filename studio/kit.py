@@ -1,0 +1,198 @@
+"""The reusable kit and the last mile: approved cast and sets, post captions,
+what has been posted, and ideas typed in by the owner.
+"""
+import base64
+import hashlib
+import json
+import random
+import re
+
+from studio.engine import WorkflowError, utc_now
+from studio.people import NAMES as CAST_NAMES
+
+PLACES = ("shop", "street", "parking", "kitchen", "portrait", "station")
+THEMES = {"Morning": "morning", "Teal": "teal", "Sunset": "sunset", "Candy": "candy", "Night": "night", "Mint": "mint"}
+DECOR = ("plants", "crates", "lamps", "posters", "bunting", "boxes")
+WAITING_SETS = 4
+MAX_SETS = 40
+PLATFORMS = ("tiktok", "instagram_reels", "youtube_shorts")
+
+
+def init(store):
+    with store.connect(True) as c:
+        c.execute("""CREATE TABLE IF NOT EXISTS kit_items(
+          id INTEGER PRIMARY KEY, kind TEXT NOT NULL, key TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
+          recipe TEXT NOT NULL, status TEXT NOT NULL, preview BLOB, created_at TEXT NOT NULL)""")
+        c.execute("""CREATE TABLE IF NOT EXISTS posted(
+          id INTEGER PRIMARY KEY, episode_id INTEGER NOT NULL, platform TEXT NOT NULL, url TEXT NOT NULL,
+          views INTEGER, created_at TEXT NOT NULL, UNIQUE(episode_id,platform))""")
+        for key, name in CAST_NAMES.items():
+            c.execute("INSERT OR IGNORE INTO kit_items(kind,key,name,recipe,status,created_at) VALUES('cast',?,?,?,'new',?)",
+                      ("cast:" + key, name, json.dumps({"lead": key}), utc_now()))
+
+
+def make_set(store):
+    """The scene maker: add one unseen set while few are waiting for a decision."""
+    init(store)
+    with store.connect(True) as c:
+        rows = c.execute("SELECT key,status FROM kit_items WHERE kind='set'").fetchall()
+        if len(rows) >= MAX_SETS or sum(r["status"] == "new" for r in rows) >= WAITING_SETS:
+            return None
+        seen = {r["key"] for r in rows}
+        rng = random.Random(len(rows) + 7)
+        for _ in range(200):
+            place = PLACES[(len(rows)) % len(PLACES)]
+            label, theme = rng.choice(list(THEMES.items()))
+            decor = sorted(rng.sample(DECOR, 2))
+            key = f"set:{place}:{theme}:{'+'.join(decor)}"
+            if key in seen:
+                continue
+            name = f"{label} {'studio' if place == 'portrait' else place} with {decor[0]} and {decor[1]}"
+            c.execute("INSERT INTO kit_items(kind,key,name,recipe,status,created_at) VALUES('set',?,?,?,'new',?)",
+                      (key, name, json.dumps({"location": place, "theme": theme, "decor": decor}), utc_now()))
+            store._event(c, "storyboard", "set_built", "complete", f"Scene maker built a new set: {name}.")
+            return name
+    return None
+
+
+def items(store):
+    init(store)
+    with store.connect() as c:
+        rows = c.execute("SELECT id,kind,name,status,preview IS NOT NULL AS has_preview FROM kit_items "
+                         "ORDER BY kind, status='new' DESC, id").fetchall()
+    return [dict(r) for r in rows]
+
+
+def decide(store, ident, status):
+    if status not in ("approved", "rejected"):
+        raise WorkflowError("Choose approve or reject.")
+    init(store)
+    with store.connect(True) as c:
+        if not c.execute("UPDATE kit_items SET status=? WHERE id=?", (status, ident)).rowcount:
+            raise WorkflowError("That item no longer exists.")
+    return {"status": status}
+
+
+def preview_job(store):
+    init(store)
+    with store.connect() as c:
+        row = c.execute("SELECT id,kind,recipe FROM kit_items WHERE preview IS NULL AND status!='rejected' ORDER BY id LIMIT 1").fetchone()
+    return {"id": row["id"], "kind": row["kind"], "recipe": json.loads(row["recipe"])} if row else None
+
+
+def save_preview(store, ident, encoded):
+    try:
+        data = base64.b64decode(str(encoded), validate=True)
+    except ValueError:
+        raise WorkflowError("The preview is not an image.")
+    if not data.startswith(b"\x89PNG") or len(data) > 1_500_000:
+        raise WorkflowError("The preview is not a small PNG.")
+    init(store)
+    with store.connect(True) as c:
+        c.execute("UPDATE kit_items SET preview=? WHERE id=?", (data, ident))
+    return {"status": "saved"}
+
+
+def preview(store, ident):
+    init(store)
+    with store.connect() as c:
+        row = c.execute("SELECT preview FROM kit_items WHERE id=?", (ident,)).fetchone()
+    return bytes(row["preview"]) if row and row["preview"] else None
+
+
+def dress(store, story, episode_id):
+    """The scene planner: give each scene an approved lead and an approved set."""
+    init(store)
+    with store.connect() as c:
+        rows = c.execute("SELECT kind,recipe FROM kit_items WHERE status='approved' ORDER BY id").fetchall()
+    leads = [json.loads(r["recipe"])["lead"] for r in rows if r["kind"] == "cast"]
+    sets = [json.loads(r["recipe"]) for r in rows if r["kind"] == "set"]
+    lead = leads[episode_id % len(leads)] if leads else None
+    scenes = []
+    for scene in story["scenes"]:
+        scene = dict(scene)
+        if lead:
+            scene["lead"] = lead
+        matches = [s for s in sets if s["location"] == scene.get("location", "station")]
+        if matches:
+            pick = matches[episode_id % len(matches)]
+            scene["set"] = {"theme": pick["theme"], "decor": pick["decor"]}
+        scenes.append(scene)
+    return {**story, "scenes": scenes}
+
+
+def clean_dressing(row):
+    """Only known names ever reach Blender."""
+    out = {}
+    if row.get("lead") in CAST_NAMES:
+        out["lead"] = row["lead"]
+    look = row.get("set")
+    if isinstance(look, dict) and look.get("theme") in THEMES.values():
+        decor = look.get("decor") if isinstance(look.get("decor"), list) else []
+        out["set"] = {"theme": look["theme"], "decor": [d for d in decor if d in DECOR][:3]}
+    return out
+
+
+def caption(episode):
+    words = re.findall(r"[a-z]{5,}", episode["title"].lower())
+    tags = ["#comedy", "#animation", "#3danimation"] + ["#" + w for w in dict.fromkeys(words)][:3]
+    hook = re.split(r"(?<=[.?!])\s", (episode.get("script") or {}).get("narration") or episode["premise"])[0]
+    credits = []
+    try:
+        from studio.social_queue import required_credits
+        credits = required_credits(episode)
+    except (KeyError, TypeError):
+        pass
+    return "\n".join([episode["title"], hook[:200], " ".join(tags), *credits])[:1800]
+
+
+def post_view(store, episode_id):
+    init(store)
+    episode = store.get_episode(episode_id)
+    with store.connect() as c:
+        done = [dict(r) for r in c.execute("SELECT platform,url,views FROM posted WHERE episode_id=?", (episode_id,))]
+    return {"caption": caption(episode), "posted": done}
+
+
+def mark_posted(store, episode_id, platform, url, views=None):
+    """The owner's own record of a post; nothing here talks to a platform."""
+    init(store)
+    episode = store.get_episode(episode_id)
+    if not episode.get("approval") or episode["approval"].get("decision") != "approved":
+        raise WorkflowError("Approve the video first.")
+    if platform not in PLATFORMS:
+        raise WorkflowError("Choose TikTok, Instagram or YouTube.")
+    url = str(url or "").strip()
+    if url and not re.fullmatch(r"https://[^\s\"'<>]{4,400}", url):
+        raise WorkflowError("Paste the post's https link, or leave it empty.")
+    if views in ("", None):
+        views = None
+    elif not str(views).isdigit() or int(views) > 10**10:
+        raise WorkflowError("Views must be a whole number.")
+    with store.connect(True) as c:
+        c.execute("INSERT INTO posted(episode_id,platform,url,views,created_at) VALUES(?,?,?,?,?) "
+                  "ON CONFLICT(episode_id,platform) DO UPDATE SET url=CASE WHEN excluded.url='' THEN posted.url ELSE excluded.url END,"
+                  "views=COALESCE(excluded.views,posted.views)",
+                  (episode_id, platform, url, None if views is None else int(views), utc_now()))
+        store._event(c, "publisher", "posted_by_owner", "complete", f"You recorded a {platform} post.", episode_id)
+    return post_view(store, episode_id)
+
+
+def own_idea(store, idea):
+    """An idea typed by the owner goes onto the line like any other."""
+    idea = " ".join(str(idea or "").split())
+    if not 8 <= len(idea) <= 600:
+        raise WorkflowError("Describe the idea in a sentence or two.")
+    title = re.split(r"(?<=[.?!])\s", idea)[0][:80].rstrip(".")
+    ids = [s["id"] for s in store.state()["sources"][:10]]
+    episode = store.create_episode({"title": title, "premise": idea, "source_ids": ids,
+                                    "idempotency_key": "auto-own-" + hashlib.sha256(idea.encode()).hexdigest()[:16]})
+    return {"episode_id": episode["id"]}
+
+
+def retry(store, episode_id):
+    store.get_episode(episode_id)
+    with store.connect(True) as c:
+        n = c.execute("UPDATE render_job_attempts SET status='retried' WHERE episode_id=? AND status='failed'", (episode_id,)).rowcount
+        store._event(c, "renderer", "retry_requested", "complete", "You asked for another try.", episode_id)
+    return {"cleared": n}

@@ -30,3 +30,11 @@ def rewrite(title, scenes, request):
     # Keep each scene's technical fields when the model leaves them out.
     merged = [{**scenes[min(i, len(scenes) - 1)], **s} for i, s in enumerate(new) if isinstance(s, dict)]
     return str(out.get("title") or title)[:180], merged
+
+
+def brainstorm(used):
+    """One new idea when the built-in idea bank has run out."""
+    prompt = ('Invent one original absurd comedy idea for a short vertical animated video. Reply with JSON only: {"idea": "two short sentences"}. '
+              f"Do not repeat any of these: {json.dumps(used)}")
+    reply = _call("/api/generate", {"model": model(), "prompt": prompt, "stream": False, "format": "json"})
+    return str(json.loads(reply["response"]).get("idea", ""))[:600]
