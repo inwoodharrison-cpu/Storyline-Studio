@@ -204,7 +204,7 @@ function Scene({data,focus,onPick}){
     const videoTexture=new THREE.VideoTexture(video);videoTexture.colorSpace=THREE.SRGBColorSpace;
     const panel=new THREE.Mesh(new THREE.PlaneGeometry(1.7,3.02),new THREE.MeshBasicMaterial({map:label('No video yet','filming comes first','#7cf29a'),toneMapped:false}));panel.position.set(0,2.1,.08);screenGroup.add(panel);
 
-    const fx=createFx(scene,{stations:STATIONS.length,gap:GAP,colors:STATIONS.map(s=>s[3])}),binned=new Set(),bin=createBin(scene,at=>fx.burst(at));let first=true;
+    const fx=createFx(scene,{stations:STATIONS.length,gap:GAP,colors:STATIONS.map(s=>s[3])}),binned=new Set(),approved=new Set(),bin=createBin(scene,at=>fx.burst(at));let first=true;
 
     // One phone per video, riding the belt.
     const phones=new Map();let signature='',screenId=null;
@@ -223,7 +223,8 @@ function Scene({data,focus,onPick}){
       const count={},seen=new Set();
       // An idea you bin is thrown away in front of the crew.
       d.episodes.forEach(e=>{if(e.approval!=='rejected'||binned.has(e.id))return;binned.add(e.id);const p=phones.get(e.id);
-        if(!p||first||still||e.replaced)return;phones.delete(e.id);bin.add(p.g,'−5 XP',()=>drop(e.id,p))});first=false;
+        if(!p||first||still||e.replaced)return;phones.delete(e.id);bin.add(p.g,'−5 XP',()=>drop(e.id,p))});
+      d.episodes.forEach(e=>{if(e.approval!=='approved'||approved.has(e.id))return;approved.add(e.id);const p=phones.get(e.id);if(p&&!first&&!still)bin.cheer(p.g.position,'+10 XP')});first=false;
       d.episodes.filter(e=>e.station!=='done'&&e.approval!=='rejected').forEach(e=>{
         const i=STATIONS.findIndex(s=>s[0]===e.station);if(i<0)return;const n=count[i]=(count[i]||0)+1;if(n>3)return;
         seen.add(e.id);let p=phones.get(e.id);if(!p){p=makePhone(e.id);phones.set(e.id,p);p.x=i*GAP-GAP}
@@ -275,6 +276,7 @@ function Scene({data,focus,onPick}){
         if(c.head)c.head.rotation.set(busy?Math.sin(t*3+i)*.07:0,Math.sin(t*.8+i*2)*.25,0);
         if(c.armR)c.armR.rotation.x=busy?-.7-Math.sin(t*7+i)*.35:0;if(c.armL)c.armL.rotation.x=busy?-.7+Math.sin(t*7+i)*.35:0;
         if(bin.sad>=0&&c.head)c.head.rotation.set(.5*Math.min(1,bin.sad*4),Math.sin(t*5)*.12,0);
+        if(bin.glad>=0&&bin.glad<2.4){r.position.y=Math.abs(Math.sin(bin.glad*7+i))*.22;if(c.armR)c.armR.rotation.x=-2.6;if(c.armL)c.armL.rotation.x=-2.6}
         const blink=(t+i*.73)%3.4<.14;c.lids.forEach(l=>{l.o.position.y=l.y-(blink?.045:0);l.o.scale.y=blink?3.4:1})});
       for(const p of phones.values()){p.x+=(p.target-p.x)*(1-Math.exp(-dt*1.6));p.g.position.set(p.x,1.68+(p.busy?Math.sin(t*4)*.04:0),.9);p.g.rotation.y=Math.sin(t*.7+p.target)*.14}
       bin.update(still?0:dt);
@@ -348,7 +350,7 @@ export default function Factory({onDecide}){
         {j.frames_total&&done>1?<img src={'/api/episodes/'+e.id+'/live.jpg?f='+done} alt="" onError={x=>{x.target.style.visibility='hidden'}} onLoad={x=>{x.target.style.visibility='visible'}}/>:null}
         <span><b>Making video {e.id} now</b><small>{j.stage||'Waiting for your PC'}</small>{j.frames_total?<progress value={done} max={j.frames_total}/>:null}</span></button>})}
     {open&&<div className="factory-drawer"><button className="factory-close" onClick={()=>setOpen(null)} aria-label="Close">✕</button>
-      {open.type==='kit'?<Kit/>:open.type==='idea'?<NewIdea onMade={id=>{load();setOpen({type:'episode',id})}}/>:episode?<Episode key={episode.id} e={episode} onDecide={async(id,d)=>{if(d==='rejected'){const i=STATIONS.findIndex(s=>s[0]===episode.station);if(i>=0)setFocus(i);setOpen(null)}await onDecide(id,d);load()}}/>:
+      {open.type==='kit'?<Kit/>:open.type==='idea'?<NewIdea onMade={id=>{load();setOpen({type:'episode',id})}}/>:episode?<Episode key={episode.id} e={episode} onDecide={async(id,d)=>{const i=STATIONS.findIndex(s=>s[0]===episode.station);if(i>=0)setFocus(i);setOpen(null);await onDecide(id,d);await load();if(d==='approved')setTimeout(()=>setOpen(o=>o||{type:'episode',id}),3200)}}/>:
        <section className="panel"><h2>{title}</h2>{here.length?here.map(e=><button key={e.id} className="btn outline wide" onClick={()=>setOpen({type:'episode',id:e.id})}>#{e.id} {e.title}</button>):<p className="muted">Nothing at this station right now.</p>}<h3>All videos</h3>{data?.episodes.map(e=><button key={e.id} className="btn outline wide" onClick={()=>setOpen({type:'episode',id:e.id})}>#{e.id} {e.title} · {e.approval||e.station}</button>)}</section>}
     </div>}
     <JarvisBar episodeId={episode?.id} onDone={id=>{load();if(id)setOpen({type:'episode',id})}}/>

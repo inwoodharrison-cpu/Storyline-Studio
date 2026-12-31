@@ -311,6 +311,19 @@ def best_idea(generate, used=(), minimum=6.5, rng=None, learned="", trends=()):
     return ""
 
 
+def _open_with(premise, lines, rows):
+    """Put the story's own opening line back when the writer skipped it."""
+    hook = re.split(r"(?<=[.?!])\s", premise.strip())[0]
+    if not lines or not hook.lower().startswith("what to do if") or len(_words(hook)) > 14 or lines[0].lower().startswith("what to do if"):
+        return lines, rows
+    if len(lines) == len(BEATS) - 1:
+        return [hook, *lines], [rows[0], *rows]
+    if len(lines) == len(BEATS) and lines[3].lower().startswith("instead"):
+        # Keep "Instead" on line 4: fold the first two lines together.
+        return [hook, lines[0].rstrip() + " " + lines[1], *lines[2:]], rows
+    return lines, rows
+
+
 def write(generate, premise, tries=4, learned=""):
     """A six-beat script for the premise that passes every check, with camera and prop choices."""
     # Think it through as the person first; the script is then written from those thoughts.
@@ -332,6 +345,7 @@ def write(generate, premise, tries=4, learned=""):
         rows = reply.get("scenes")
         rows = rows if isinstance(rows, list) and all(isinstance(r, dict) for r in rows) else []
         lines = [igtools.clean(" ".join(str(r.get("narration", "")).split())) for r in rows]
+        lines, rows = _open_with(premise, lines, rows)
         if len(lines) == len(BEATS):
             # The opening line decides whether anyone stays, so take the strongest wording.
             others = reply.get("hooks") if isinstance(reply.get("hooks"), list) else []

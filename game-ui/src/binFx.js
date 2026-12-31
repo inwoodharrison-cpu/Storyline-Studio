@@ -6,10 +6,10 @@ const clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v));
 const ease=v=>{v=clamp(v);return v*v*(3-2*v)};
 const pop=v=>{v=clamp(v);return 1+2.7*(v-1)**3+1.7*(v-1)**2};
 
-function penalty(text){
+function penalty(text,color='#ff4b3e'){
   const c=document.createElement('canvas');c.width=512;c.height=192;const x=c.getContext('2d');
   x.font='900 128px system-ui,sans-serif';x.textAlign='center';x.textBaseline='middle';x.lineJoin='round';
-  x.lineWidth=30;x.strokeStyle='#14101c';x.strokeText(text,256,100);x.fillStyle='#ff4b3e';x.fillText(text,256,96);
+  x.lineWidth=30;x.strokeStyle='#14101c';x.strokeText(text,256,100);x.fillStyle=color;x.fillText(text,256,96);
   const map=new THREE.CanvasTexture(c);map.colorSpace=THREE.SRGBColorSpace;
   const s=new THREE.Sprite(new THREE.SpriteMaterial({map,transparent:true,depthTest:false,toneMapped:false}));s.renderOrder=20;return s;
 }
@@ -22,14 +22,27 @@ export function createBin(scene,burst){
   for(let i=0;i<10;i++){const a=i/10*Math.PI*2,r=mesh(new THREE.BoxGeometry(.05,1.05,.04),trim,.66);r.position.x=Math.sin(a)*.565;r.position.z=Math.cos(a)*.565;r.rotation.y=a;bin.add(r)}
   const lid=new THREE.Group();lid.position.set(0,1.3,-.62);bin.add(lid);
   const top=mesh(new THREE.CylinderGeometry(.6,.67,.1,36),steel,.05),knob=mesh(new THREE.TorusGeometry(.13,.035,10,24,Math.PI),trim,.1);top.position.z=knob.position.z=.62;const under=mesh(new THREE.CircleGeometry(.6,36).rotateX(Math.PI/2),dark,-.004);under.position.z=.62;lid.add(top,knob,under);
+  // Approving: gold confetti and the XP going up.
+  const cheers=[],gold=['#ffd21f','#7cf29a','#37d6ff','#ff3d9a'].map(color=>new THREE.MeshBasicMaterial({color,side:THREE.DoubleSide,toneMapped:false})),paper=new THREE.PlaneGeometry(.1,.16);parts.push(paper);
+  const endCheer=c=>{scene.remove(c.tag,...c.bits.map(b=>b.o));c.tag.material.map.dispose();c.tag.material.dispose()};
   const queue=[];let now=null;
   const start=j=>{now={...j,age:0,slammed:false};now.from=j.phone.position.clone();now.at=new THREE.Vector3(j.phone.position.x+.15,0,2.35);now.tag=penalty(j.text);now.tag.visible=false;scene.add(now.tag);bin.position.copy(now.at)};
   const finish=()=>{if(!now)return;now.done();scene.remove(now.tag);now.tag.material.map.dispose();now.tag.material.dispose();bin.visible=false;now=null};
   return{
     // Seconds since the lid came down, so the crew can react; -1 when nothing is being binned.
     get sad(){return now&&now.slammed?now.age-1.75:-1},
+    get glad(){return cheers.length?cheers[0].age:-1},
+    cheer(at,text){
+      const tag=penalty(text,'#ffd21f');scene.add(tag);
+      const bits=Array.from({length:70},(_,i)=>{const o=new THREE.Mesh(paper,gold[i%4]);o.position.set(at.x,at.y+.5,at.z+.3);scene.add(o);return{o,v:new THREE.Vector3((Math.random()-.5)*4.4,2.4+Math.random()*3,(Math.random()-.2)*2.4),spin:Math.random()*10}});
+      cheers.push({tag,bits,at:at.clone(),age:0});
+    },
     add(phone,text,done){queue.push({phone,text,done})},
     update(dt){
+      for(let i=cheers.length-1;i>=0;i--){const c=cheers[i];c.age+=dt;const k=pop(c.age/.3);
+        c.tag.scale.set(1.7*k,1.7*.375*k,1);c.tag.position.set(c.at.x,c.at.y+.55+ease(c.age/1.8)*.55,c.at.z+.6);c.tag.material.opacity=1-ease((c.age-2.2)/.5);
+        for(const b of c.bits){b.v.y-=5.2*dt;b.v.multiplyScalar(1-dt*.9);b.o.position.addScaledVector(b.v,dt);b.o.rotation.x+=b.spin*dt;b.o.rotation.y+=b.spin*.7*dt;if(b.o.position.y<.03)b.o.position.y=.03}
+        if(c.age>3){endCheer(c);cheers.splice(i,1)}}
       if(!now){if(!queue.length)return;start(queue.shift())}
       now.age+=dt;const a=now.age,{phone,from,at,tag}=now;bin.visible=true;
       const up=pop(a/.45)*(1-ease((a-3.1)/.45));bin.scale.setScalar(Math.max(.001,up));
@@ -45,6 +58,6 @@ export function createBin(scene,burst){
       tag.visible=a>1.75;if(tag.visible){const k=pop((a-1.75)/.3),w=1.5*k;tag.scale.set(w,w*.375,1);tag.position.set(at.x,1.75+ease((a-1.75)/1.6)*.75,at.z);tag.material.opacity=1-ease((a-3)/.5)}
       if(a>=LENGTH)finish();
     },
-    dispose(){finish();parts.forEach(g=>g.dispose());[steel,dark,trim].forEach(m=>m.dispose());scene.remove(bin)}
+    dispose(){finish();cheers.splice(0).forEach(endCheer);gold.forEach(m=>m.dispose());parts.forEach(g=>g.dispose());[steel,dark,trim].forEach(m=>m.dispose());scene.remove(bin)}
   };
 }

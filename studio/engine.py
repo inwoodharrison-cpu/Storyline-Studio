@@ -878,7 +878,9 @@ class Store:
             if decision=="approved" and not e["render"]:raise WorkflowError("Review the actual registered render before approving.")
             e=self._update(c,e,"approval",{"decision":decision,"notes":notes,"at":utc_now(),"actor":"owner"},decision)
             self._event(c,"owner","approval","complete",f"Owner decision: {decision}.",e["id"],xp=10 if e["render"] else 0)
-            if decision=="approved":self._daily_bonus(c)
+            if decision=="approved":
+                self._event(c,"writer","idea_approved","complete","You approved this idea: +10 XP.",e["id"],xp=10)
+                self._daily_bonus(c)
             elif not notes.startswith("Replaced by episode"):
                 self._event(c,"writer","idea_binned","complete","You binned this idea: -5 XP.",e["id"],xp=-5)
             return e

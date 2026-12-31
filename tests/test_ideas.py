@@ -38,6 +38,13 @@ class Ideas(unittest.TestCase):
         for lines in ideas.EXAMPLES:
             self.assertEqual(ideas.check_script(list(lines)), [])
 
+    def test_missing_opening_line_is_restored(self):
+        hook = "What to do if the bill arrives."
+        rows = [{"n": i} for i in range(5)]
+        lines, new = ideas._open_with(hook + " You pay.", ["a", "b", "Instead, c", "d", "e"], rows)
+        self.assertEqual((lines[0], len(lines), len(new)), (hook, 6, 6))
+        self.assertEqual(ideas._open_with(hook, [hook, "b"], rows[:2])[0], [hook, "b"])
+
     def test_writer_retries_then_returns_six_beats(self):
         replies = [{"thoughts": ["Oh no."]}, {"scenes": []}, {"title": "Unexpected item", "scenes": [
             {"narration": line, "location": "shop", "props": ["checkout", "dragon"], "action": "fly"} for line in GOOD]}, {"makes_sense": 9}, {"shots": []}]
