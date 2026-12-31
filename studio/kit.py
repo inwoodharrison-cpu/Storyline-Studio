@@ -135,7 +135,7 @@ def clean_dressing(row):
 
 def caption(episode):
     words = re.findall(r"[a-z]{5,}", episode["title"].lower())
-    tags = ["#comedy", "#animation", "#3danimation"] + ["#" + w for w in dict.fromkeys(words)][:3]
+    tags = ["#comedy", "#animation", "#3danimation"] + ["#" + w for w in dict.fromkeys(words)][:2]
     hook = re.split(r"(?<=[.?!])\s", (episode.get("script") or {}).get("narration") or episode["premise"])[0]
     credits = []
     try:
@@ -143,7 +143,9 @@ def caption(episode):
         credits = required_credits(episode)
     except (KeyError, TypeError):
         pass
-    return "\n".join([episode["title"], hook[:200], " ".join(tags), *credits])[:1800]
+    from studio.igtools import clean
+    body = [clean(episode["title"]), clean(hook[:200]), "Send this to someone it has happened to."]
+    return "\n".join([*body, ".", " ".join(tags), *credits])[:1800]
 
 
 def post_view(store, episode_id):
@@ -187,6 +189,7 @@ def own_idea(store, idea):
     ids = [s["id"] for s in store.state()["sources"][:10]]
     episode = store.create_episode({"title": title, "premise": idea, "source_ids": ids,
                                     "idempotency_key": "auto-own-" + hashlib.sha256(idea.encode()).hexdigest()[:16]})
+    store.log("writer", "idea_received", "complete", "Waiting for the writer on your PC to script it (needs Ollama).", episode["id"])
     return {"episode_id": episode["id"]}
 
 

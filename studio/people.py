@@ -27,6 +27,28 @@ NAMES = {"lead": "Sunny", "research": "Robin", "writer": "Wren", "storyboard": "
          "renderer": "Ray", "scheduler": "Skye", "publisher": "Piper", "analytics": "Nova"}
 
 
+UPPER, LOWER = .19, .195
+KNEE, SHIN = .22, .23
+
+
+def two_bone(target, upper, lower, pole):
+    """Rotations that put the end of a two-part limb (resting along -Z) on target."""
+    from mathutils import Vector
+    reach = max(abs(upper - lower) + .01, min(target.length, upper + lower - .002))
+    aim = target.normalized()
+    lift = math.acos(max(-1, min(1, (upper * upper + reach * reach - lower * lower) / (2 * upper * reach))))
+    side = aim.cross(Vector(pole))
+    if side.length < 1e-4:
+        side = aim.orthogonal()
+    from mathutils import Matrix
+    first = Matrix.Rotation(lift, 3, side.normalized()) @ aim
+    second = (aim * reach - first * upper).normalized()
+    down = Vector((0, 0, -1))
+    a = down.rotation_difference(first)
+    b = a.inverted() @ down.rotation_difference(second)
+    return a.to_euler(), b.to_euler()
+
+
 def _material(hexcode, rough=.6):
     name = f"Crew.{hexcode}.{rough}"
     m = bpy.data.materials.get(name)
@@ -91,16 +113,19 @@ def build(col, key, variant=None):
     _ball(n("collar"), col, pelvis, (0, -.01, .485), (.19, .17, .07), "f2efe8")
     for side, x in (("L", -1), ("R", 1)):
         leg = _object(n(f"leg_{side}"), None, col, pelvis, (.085 * x, 0, -.02))
-        _soft(n(f"trouser_{side}"), col, leg, (0, 0, -.21), (.13, .15, .46), "2c3350", taper=.82)
-        _soft(n(f"shoe_{side}"), col, leg, (0, -.04, -.45), (.15, .25, .11), "f2efe8", .45)
-        _soft(n(f"sole_{side}"), col, leg, (0, -.04, -.495), (.155, .255, .035), "1b1d24", .5)
+        knee = _object(n(f"knee_{side}"), None, col, leg, (0, 0, -KNEE))
+        _soft(n(f"trouser_{side}"), col, leg, (0, 0, -.11), (.13, .15, .26), "2c3350", taper=.9)
+        _soft(n(f"shin_{side}"), col, knee, (0, 0, -.1), (.118, .135, .25), "2c3350", taper=.85)
+        _soft(n(f"shoe_{side}"), col, knee, (0, -.04, -SHIN), (.15, .25, .11), "f2efe8", .45)
+        _soft(n(f"sole_{side}"), col, knee, (0, -.04, -SHIN - .045), (.155, .255, .035), "1b1d24", .5)
         arm = _object(n(f"arm_{side}"), None, col, pelvis, (.215 * x, 0, .41))
         arm.rotation_euler.y = -.09 * x
         _ball(n(f"shoulder_{side}"), col, arm, (0, 0, -.02), (.15, .15, .15), shirt)
         _soft(n(f"sleeve_{side}"), col, arm, (.012 * x, 0, -.11), (.105, .12, .23), shirt)
-        _soft(n(f"forearm_{side}"), col, arm, (.016 * x, 0, -.27), (.078, .085, .17), skin)
-        _ball(n(f"hand_{side}"), col, arm, (.018 * x, -.005, -.385), (.1, .085, .12), skin)
-        _ball(n(f"thumb_{side}"), col, arm, (-.025 * x, -.03, -.365), (.042, .042, .065), skin, segments=10)
+        elbow = _object(n(f"elbow_{side}"), None, col, arm, (.014 * x, 0, -UPPER))
+        _soft(n(f"forearm_{side}"), col, elbow, (.002 * x, 0, -.08), (.078, .085, .17), skin)
+        _ball(n(f"hand_{side}"), col, elbow, (.004 * x, -.005, -LOWER), (.1, .085, .12), skin)
+        _ball(n(f"thumb_{side}"), col, elbow, (-.039 * x, -.03, -LOWER + .02), (.042, .042, .065), skin, segments=10)
     _soft(n("neck"), col, root, (0, 0, 1.02), (.11, .11, .14), skin)
     head = _object(n("head"), None, col, root, (0, 0, 1.22))
     _ball(n("headshape"), col, head, (0, 0, 0), (.36, .34, .38), skin, .55, 28)
@@ -146,10 +171,10 @@ def build(col, key, variant=None):
 def controls(root):
     key = root.name.split("worker_", 1)[1].split(".")[0]
     parts = {o.name.split(".")[0]: o for o in root.children_recursive}
-    return {name: parts[f"{key}_{name}"] for name in ("head", "arm_L", "arm_R", "leg_L", "leg_R", "mouth", "lid_L", "lid_R", "brow_L", "brow_R")}
+    return {name: parts[f"{key}_{name}"] for name in ("head", "arm_L", "arm_R", "leg_L", "leg_R", "mouth", "lid_L", "lid_R", "brow_L", "brow_R", "elbow_L", "elbow_R", "knee_L", "knee_R")} | {"pelvis": parts[f"{key}_pelvis"]}
 
 
-def pose(root, t, sec, action, *, jaw, gesture, nod, walking=0.0, record=None):
+def pose(root, t, sec, action, *, jaw, gesture, nod, walking=0.0, record=None, reach=None):
     """One frame of acting: talk, blink, gesture, nod and walk."""
     c = controls(root)
     mouth = c["mouth"]
@@ -163,14 +188,39 @@ def pose(root, t, sec, action, *, jaw, gesture, nod, walking=0.0, record=None):
     c["brow_L"].rotation_euler.y = -.08 - (.35 if angry else 0)
     c["brow_R"].rotation_euler.y = .08 + (.35 if angry else 0)
     c["head"].rotation_euler = (math.radians(5 * nod + (9 if action == "sulk" else 0)), math.radians(3 * math.sin(sec * 1.3)), math.radians(6 * math.sin(sec * .9)))
-    swing = math.sin(sec * 9) * walking
-    c["leg_L"].rotation_euler.x, c["leg_R"].rotation_euler.x = .55 * swing, -.55 * swing
-    point = action in ("point", "scan", "weigh", "label", "conveyor")
-    c["arm_L"].rotation_euler = (-.45 * swing + .12 * gesture * math.sin(sec * 2), .09 + (.5 * gesture if angry else 0), 0)
-    c["arm_R"].rotation_euler = (.45 * swing - (1.25 if point else .75) * gesture, -.09 - (.5 * gesture if angry else .12 * gesture), 0)
+    from mathutils import Vector
+    pelvis = c["pelvis"]
+    bounce = .018 * abs(math.sin(sec * 9)) * walking
+    crouch = .045 * math.sin(math.pi * min(1, t / .25)) if action == "react" else 0
+    drop = crouch + .006 * (1 + math.sin(sec * 2.6)) - bounce
+    pelvis.location.z = .52 - drop
+    # Legs: the feet are targets, so they stay planted while the body moves.
+    for side, phase in (("L", 0.0), ("R", math.pi)):
+        step = sec * 9 + phase
+        foot = Vector((0, -.14 * math.sin(step) * walking, -(KNEE + SHIN) + .004 + drop + .09 * max(0, math.cos(step)) * walking))
+        hip, knee = two_bone(foot, KNEE, SHIN, (0, -1, 0))
+        c["leg_" + side].rotation_euler, c["knee_" + side].rotation_euler = hip, knee
+    # Arms: hands are targets too, and reach for the prop when pointing or scanning.
+    pointing = action in ("point", "scan", "weigh", "label", "conveyor")
+    for side, x in (("L", -1), ("R", 1)):
+        arm = c["arm_" + side]
+        swing = .13 * math.sin(sec * 9) * walking * x
+        hand = Vector((.07 * x, swing - .03, -.37))
+        if angry:
+            hand = hand.lerp(Vector((.19 * x, -.14, .05 + .05 * math.sin(sec * 8 + x))), gesture)
+        elif pointing and side == "R":
+            aim = Vector((.12, -.3, -.08))
+            if reach is not None:
+                shoulder = root.location + (pelvis.location + arm.location) * root.scale.x
+                aim = (Vector(reach) - shoulder).normalized() * (UPPER + LOWER) * .97
+            hand = hand.lerp(aim, min(1, .45 + gesture * .7))
+        else:
+            hand = hand.lerp(Vector((.1 * x, -.22, -.16 + .03 * math.sin(sec * 3 + x))), gesture * (1 if side == "R" else .6))
+        shoulder_turn, elbow_turn = two_bone(hand, UPPER, LOWER, (x * .4, 1, -.2))
+        arm.rotation_euler, c["elbow_" + side].rotation_euler = shoulder_turn, elbow_turn
     if record is not None:
         for name, o in c.items():
             o.keyframe_insert("rotation_euler", frame=record)
-            if name == "mouth" or name.startswith("lid"):
+            if name in ("mouth", "pelvis") or name.startswith("lid"):
                 o.keyframe_insert("location", frame=record)
                 o.keyframe_insert("scale", frame=record)

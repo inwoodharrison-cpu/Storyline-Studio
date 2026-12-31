@@ -19,7 +19,8 @@ def model():
 
 
 def rewrite(title, scenes, request):
-    prompt = ("You edit a storyboard for a short vertical comedy video. Apply the owner's change and keep everything else.\n"
+    from studio.ideas import HUMAN
+    prompt = (HUMAN + "You edit a storyboard for a short vertical comedy video. Apply the owner's change and keep everything else.\n"
               'Reply with JSON only: {"title": str, "scenes": [scene, ...]} using the same keys for each scene.\n'
               f"Owner's change: {request}\nTitle: {title}\nScenes: {json.dumps(scenes)}")
     reply = _call("/api/generate", {"model": model(), "prompt": prompt, "stream": False, "format": "json"})
@@ -32,9 +33,25 @@ def rewrite(title, scenes, request):
     return str(out.get("title") or title)[:180], merged
 
 
-def brainstorm(used):
-    """One new idea when the built-in idea bank has run out."""
-    prompt = ('Invent one original absurd comedy idea for a short vertical animated video. Reply with JSON only: {"idea": "two short sentences"}. '
-              f"Do not repeat any of these: {json.dumps(used)}")
-    reply = _call("/api/generate", {"model": model(), "prompt": prompt, "stream": False, "format": "json"})
-    return str(json.loads(reply["response"]).get("idea", ""))[:600]
+def ask(prompt, temperature=0.9):
+    reply = _call("/api/generate", {"model": model(), "prompt": prompt, "stream": False, "format": "json", "options": {"temperature": temperature}})
+    out = json.loads(reply["response"])
+    return out if isinstance(out, dict) else {}
+
+
+def brainstorm(used, learned=None):
+    """A new idea that passed the writing rules, or "" when nothing was good enough."""
+    from studio.ideas import best_idea
+    return best_idea(ask, used, learned=_taste(learned))
+
+
+def _taste(learned):
+    from studio.ideas import taste
+    return taste(**(learned or {}))
+
+
+def write(premise, scenes, learned=None):
+    """Script an idea from scratch, keeping the technical fields the renderer needs."""
+    from studio.ideas import write as script
+    title, new = script(ask, premise, learned=_taste(learned))
+    return title, [{**scenes[min(i, len(scenes) - 1)], **s} for i, s in enumerate(new)]

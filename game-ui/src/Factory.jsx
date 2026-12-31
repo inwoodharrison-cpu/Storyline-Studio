@@ -10,6 +10,7 @@ import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import '@fontsource/chakra-petch/600.css';
 import '@fontsource/barlow/400.css';
 import '@fontsource/barlow/600.css';
+import {createFx,motionBlurPass} from './factoryFx.js';
 import './studioJarvis.js';
 import './factory.css';
 
@@ -192,6 +193,8 @@ function Scene({data,focus,onPick}){
     const videoTexture=new THREE.VideoTexture(video);videoTexture.colorSpace=THREE.SRGBColorSpace;
     const panel=new THREE.Mesh(new THREE.PlaneGeometry(1.7,3.02),new THREE.MeshBasicMaterial({map:label('No video yet','filming comes first','#7cf29a'),toneMapped:false}));panel.position.set(0,2.1,.08);screenGroup.add(panel);
 
+    const fx=createFx(scene,{stations:STATIONS.length,gap:GAP,colors:STATIONS.map(s=>s[3])}),binned=new Set();let first=true;
+
     // One phone per video, riding the belt.
     const phones=new Map();let signature='',screenId=null;
     const body=new THREE.BoxGeometry(.74,1.3,.09),face=new THREE.PlaneGeometry(.67,1.19);
@@ -207,6 +210,8 @@ function Scene({data,focus,onPick}){
     const rebuild=()=>{
       const d=live.current.data;if(!d||d===signature)return;signature=d;
       const count={},seen=new Set();
+      // A video you bin breaks apart on the belt.
+      d.episodes.forEach(e=>{if(e.approval!=='rejected'||binned.has(e.id))return;binned.add(e.id);const p=phones.get(e.id);if(p&&!first&&!still)fx.burst(p.g.position)});first=false;
       d.episodes.filter(e=>e.station!=='done'&&e.approval!=='rejected').forEach(e=>{
         const i=STATIONS.findIndex(s=>s[0]===e.station);if(i<0)return;const n=count[i]=(count[i]||0)+1;if(n>3)return;
         seen.add(e.id);let p=phones.get(e.id);if(!p){p=makePhone(e.id);phones.set(e.id,p);p.x=i*GAP-GAP}
@@ -220,7 +225,7 @@ function Scene({data,focus,onPick}){
     };
 
     const composer=new EffectComposer(renderer);composer.addPass(new RenderPass(scene,camera));
-    composer.addPass(new UnrealBloomPass(new THREE.Vector2(256,256),.28,.3,.92));composer.addPass(new OutputPass());
+    composer.addPass(new UnrealBloomPass(new THREE.Vector2(256,256),.28,.3,.92));composer.addPass(new OutputPass());const blur=motionBlurPass();composer.addPass(blur);
     const size=()=>{const w=el.clientWidth,h=el.clientHeight;if(!w||!h)return;renderer.setSize(w,h);composer.setPixelRatio(renderer.getPixelRatio());composer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix()};
     const observer=new ResizeObserver(size);observer.observe(el);size();
     const ray=new THREE.Raycaster(),point=new THREE.Vector2();let down=null;
@@ -238,7 +243,7 @@ function Scene({data,focus,onPick}){
     const frame=now=>{
       raf=requestAnimationFrame(frame);const dt=Math.min(.05,(now-last)/1000);last=now;if(!still)t+=dt;rebuild();
       const narrow=camera.aspect<1,x=live.current.focus*GAP,k=1-Math.exp(-dt*4);
-      at.x+=(x-at.x)*k;camera.position.set(at.x+(narrow?1.1:2.2),narrow?4.0:3.6,narrow?8.6:6.4);camera.lookAt(at.x,narrow?1.25:1.4,-.6);
+      const before=at.x;at.x+=(x-at.x)*k;blur.uniforms.smear.value=still?0:THREE.MathUtils.clamp((at.x-before)/Math.max(dt,.001)*.0022,-.035,.035);blur.enabled=Math.abs(blur.uniforms.smear.value)>.0015;camera.position.set(at.x+(narrow?1.1:2.2),narrow?4.0:3.6,narrow?8.6:6.4);camera.lookAt(at.x,narrow?1.25:1.4,-.6);
       sun.position.x=at.x-4;sun.target.position.set(at.x,0,0);accent.position.set(at.x-2.6,2.6,1.6);accent2.position.set(at.x+2.8,2.4,-2.6);
       const d=live.current.data,filming=d?.episodes.some(e=>e.render_job?.status==='running');
       beltMaterial.uniforms.time.value=t;beltMaterial.uniforms.speed.value=filming?1:.35;
@@ -250,10 +255,11 @@ function Scene({data,focus,onPick}){
         const blink=(t+i*.73)%3.4<.14;c.lids.forEach(l=>{l.o.position.y=l.y-(blink?.045:0);l.o.scale.y=blink?3.4:1})});
       for(const p of phones.values()){p.x+=(p.target-p.x)*(1-Math.exp(-dt*1.6));p.g.position.set(p.x,1.68+(p.busy?Math.sin(t*4)*.04:0),.9);p.g.rotation.y=Math.sin(t*.7+p.target)*.14}
       motes.position.y=Math.sin(t*.25)*.25;motes.position.x=Math.sin(t*.11)*.4;
+      fx.update({t,dt:still?0:dt,focusX:at.x,filming:!!filming&&!still,phones:[...phones.values()],busy:STATIONS.map(s=>!!d?.episodes.some(e=>e.station===s[0]&&e.approval!=='rejected'))});
       composer.render();
     };
     raf=requestAnimationFrame(frame);
-    return()=>{cancelAnimationFrame(raf);observer.disconnect();video.pause();video.removeAttribute('src');composer.dispose();mirror.dispose();pmrem.dispose();renderer.dispose();renderer.domElement.remove()};
+    return()=>{cancelAnimationFrame(raf);observer.disconnect();video.pause();video.removeAttribute('src');composer.dispose();fx.dispose();mirror.dispose();pmrem.dispose();renderer.dispose();renderer.domElement.remove()};
   },[]);
   return <div className="factory-canvas" ref={host}/>;
 }

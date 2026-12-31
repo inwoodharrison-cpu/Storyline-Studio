@@ -182,29 +182,43 @@ Style: Default,DejaVu Sans,{size},&H00FFFFFF,&H00FFFFFF,&H00101010,&H80000000,-1
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
     events=[]
+    def phrase(spoken):
+        """spoken: [(word, start, end)] -> one line per word, in groups of three."""
+        groups=[]
+        for item in spoken:
+            # Up to three words, fewer when they are long, so a line never runs off the screen.
+            if groups and len(groups[-1])<3 and len(" ".join(w for w,_,_ in groups[-1]+[item]))<=18:groups[-1].append(item)
+            else:groups.append([item])
+        for group in groups:
+            for k,(_,start,end) in enumerate(group):
+                if k+1<len(group):end=max(end,group[k+1][1])
+                if end<=start or _clock(end)==_clock(start):continue
+                line=" ".join(("{\\c&H003CC7FF&\\fscx112\\fscy112}"+w+"{\\r}") if j==k else w for j,(w,_,_) in enumerate(group))
+                events.append(f"Dialogue: 0,{_clock(start)},{_clock(end)},Default,,0,0,0,,{line}")
     for scene in scenes:
         parts=[(w,_caption_word(w)) for w in scene["narration"].split()]
         parts=[(w,c) for w,c in parts if c]
         exact=scene.get("word_timing")
         if exact:
+            spoken=[]
             for item in exact:
                 word=_caption_word(item["word"])
                 start=scene["start_seconds"]+max(0,item["start"])
                 end=scene["start_seconds"]+min(scene["actual_seconds"],item["end"])
-                if word and end>start and _clock(end)!=_clock(start):
-                    events.append(f"Dialogue: 0,{_clock(start)},{_clock(end)},Default,,0,0,0,,{word}")
+                if word and end>start:spoken.append((word,start,end))
+            phrase(spoken)
             continue
         if not parts:continue
         duration=scene["speech_seconds"] or scene["actual_seconds"]
         duration=min(duration,scene["actual_seconds"])
         if duration<=0:continue
         weights=[max(1,len(w)**.5)+(0.4 if w.endswith((".","?","!")) else 0) for w,c in parts]
-        total=sum(weights);cursor=scene["start_seconds"]
+        total=sum(weights);cursor=scene["start_seconds"];spoken=[]
         for (_,word),weight in zip(parts,weights):
             end=cursor+duration*weight/total
-            if _clock(end)!=_clock(cursor):
-                events.append(f"Dialogue: 0,{_clock(cursor)},{_clock(end)},Default,,0,0,0,,{word}")
+            spoken.append((word,cursor,end))
             cursor=end
+        phrase(spoken)
     path.write_text(head+"\n".join(events)+"\n",encoding="utf8")
     return len(events)
 
@@ -345,11 +359,12 @@ def render_episode(storyboard,out_dir,preview=True,*,resolution=None,sample_fps=
         # Preserve the actual committed frames if a render is interrupted.
         # Quantities, scene direction, renderer source and quality options all
         # participate in the cache identity, preventing mismatched footage.
-        for index,r in enumerate(scenes):r["shot"]=index
-        visual_recipe={"width":w,"height":h,"sample_fps":fps,"scenes":[{k:r[k] for k in ("scene_type","props","location","action","character","frames","shot","lead","set") if k in r} for r in scenes],
+        climax=next((i for i,r in enumerate(scenes) if r["scene_type"]=="escalation"),min(1,len(scenes)-1))
+        for index,r in enumerate(scenes):r["shot"]=index;r["climax"]=index==climax
+        visual_recipe={"width":w,"height":h,"sample_fps":fps,"scenes":[{k:r[k] for k in ("scene_type","props","location","action","character","frames","shot","lead","set","climax","narration") if k in r} for r in scenes],
                        "source_sha256":hashlib.sha256(script.read_bytes()+script.with_name("filmcraft.py").read_bytes()+script.with_name("render_techniques.py").read_bytes()).hexdigest(),
                        "filmcraft":os.getenv("STORYLINE_FILMCRAFT","0" if preview else "1"),
-                       "engine":os.getenv("STORYLINE_RENDER_ENGINE","EEVEE"),"hdri":sorted(p.name for p in (Path(__file__).resolve().parents[1]/"assets"/"polyhaven").glob("*.hdr"))+sorted(p.name for p in (Path(__file__).resolve().parents[1]/"assets"/"polyhaven"/"tex").glob("*.jpg")),"cast":os.getenv("STORYLINE_CAST","crew"),"cast_source":hashlib.sha256(script.with_name("people.py").read_bytes()+script.with_name("poly_graphics.py").read_bytes()).hexdigest(),"samples":os.getenv("STORYLINE_RENDER_SAMPLES","default")}
+                       "engine":os.getenv("STORYLINE_RENDER_ENGINE","EEVEE"),"hdri":sorted(p.name for p in (Path(__file__).resolve().parents[1]/"assets"/"polyhaven").glob("*.hdr"))+sorted(p.name for p in (Path(__file__).resolve().parents[1]/"assets"/"polyhaven"/"tex").glob("*.jpg")),"cast":os.getenv("STORYLINE_CAST","crew"),"cast_source":hashlib.sha256(script.with_name("people.py").read_bytes()+script.with_name("poly_graphics.py").read_bytes()+script.with_name("action.py").read_bytes()).hexdigest(),"samples":os.getenv("STORYLINE_RENDER_SAMPLES","default")}
         if any(r["character"]=="dex" for r in scenes):
             native=Path(__file__).resolve().parents[1]/"assets"/"new-cast"/"Dex_character.blend"
             if not native.is_file():

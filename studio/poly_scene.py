@@ -217,6 +217,9 @@ def setup(spec,w,h,threads,filmcraft="0",fps=24,graphics="0"):
         from poly_graphics import apply
         shot["graphics_report"]=apply(shot,sys.modules[__name__])
     elif graphics!="0":raise ValueError("Invalid graphics flag")
+    if graphics=="1":
+        import action
+        shot["upgrades"]=action.apply(shot,sys.modules[__name__]);shot["blur"]=action.motion_blur(scene,fps)
     print("STORYLINE_RENDER_BACKEND",scene.render.engine,"SAMPLES",samples,flush=True);return shot
 def pose_frame(shot,i,*,record_keys=False):
     s=shot["spec"];n=s["frames"];plan=s["performance"];a=shot["actor"];props=shot["props"];cam=shot["camera"];scene=shot["scene"]
@@ -234,7 +237,7 @@ def pose_frame(shot,i,*,record_keys=False):
     if a and a.get("production_character_id")=="crew":
         import people
         walking=max(0.,1-t/.35) if int(s.get("shot",0))==0 else 0.
-        people.pose(a,t,i/max(1,scene.render.fps),action,jaw=plan["jaw"][i],gesture=plan["gesture"][i],nod=plan["head_nod"][i],walking=min(1.,walking*3),record=i+1 if record_keys else None)
+        people.pose(a,t,i/max(1,scene.render.fps),action,jaw=plan["jaw"][i],gesture=plan["gesture"][i],nod=plan["head_nod"][i],walking=min(1.,walking*3),record=i+1 if record_keys else None,reach=tuple(props[0][1]["base_location"]) if props else None)
     elif a and a.get("production_character_id")!="merv":
         from library_actor import pose_actor
         pose_actor(a,t,action, jaw=plan["jaw"][i], gesture=plan["gesture"][i], nod=plan["head_nod"][i],record_keys=record_keys)
@@ -280,10 +283,15 @@ def pose_frame(shot,i,*,record_keys=False):
         elif kind==3:cx=target.x+1.35-.30*ease;cz=.72;distance*=.9;lens=40
         elif kind==4:distance*=1.22-.16*ease;cz+=.75;lens=38
     if s["location"] in ("street","parking"):cz+=.1
+    if s.get("climax"):
+        # The big moment is framed wide so the breakage and flames are in shot.
+        target=Vector((.3,-.1,1.12));distance=5.5-.5*ease;lens=40;cx=.55;cz=2.0
     cam.location=(cx+.09*ease,-distance,cz);cam.rotation_euler=(target-cam.location).to_track_quat("-Z","Y").to_euler();cam.data.lens=lens
     cam.data.dof.use_dof=scene.render.engine!="BLENDER_WORKBENCH";cam.data.dof.focus_distance=(target-cam.location).length;cam.data.dof.aperture_fstop=7.1
     if record_keys:cam.keyframe_insert(data_path="location",frame=i+1);cam.keyframe_insert(data_path="rotation_euler",frame=i+1)
     if shot.get("graphics_update"):shot["graphics_update"](i)
+    if record_keys:
+        for o in shot.get("moving",()):o.keyframe_insert(data_path="location",frame=i+1);o.keyframe_insert(data_path="rotation_euler",frame=i+1)
     bpy.context.view_layer.update();return shot
 def render(job):
     w,h=job["width"],job["height"];fps=job["sample_fps"];scenes=job["scenes"]
@@ -309,6 +317,8 @@ def render(job):
             shot=setup(spec,w,h,job["threads"],job.get("filmcraft","0"),fps,job.get("graphics","0"))
             if job.get("graphics")=="1":
                 p=root/f"graphics_{index:06d}.json";tmp=p.with_suffix(".tmp");tmp.write_text(json.dumps(shot["graphics_report"]));os.replace(tmp,p)
+            if todo and shot.get("blur"):
+                for i in range(spec["frames"]):pose_frame(shot,i,record_keys=True)
             for i in todo:
                 pose_frame(shot,i);dest=root/f"frame_{index+i:06d}.png";tmp=root/f".frame_{index+i:06d}.tmp.png";shot["scene"].render.filepath=str(tmp);bpy.ops.render.render(write_still=True);os.replace(tmp,dest);count+=1
                 print("STORYLINE_FRAME_COMMITTED",index+i,flush=True)

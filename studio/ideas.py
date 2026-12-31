@@ -1,0 +1,243 @@
+"""How the writer comes up with a video: fixed comedy rules, not "be creative".
+
+An idea is an everyday moment people have really lived, plus one daft rule that is
+then followed completely seriously. Plain code rejects the generic AI habits, the
+local model scores what is left, and nothing weak gets made. Runs on the PC
+against Ollama; standard library only.
+"""
+import json
+import random
+import re
+
+from studio import igtools
+
+# Moments people recognise at once, each with a place and props the renderer can build.
+MOMENTS = (
+    ("the self-checkout says there is an unexpected item", "shop", ("checkout", "banana")),
+    ("a parcel is marked delivered and it is nowhere", "street", ("parcel", "door")),
+    ("the delivery card arrives while you are at home", "street", ("door", "receipt")),
+    ("you are asked to tap your card and add a tip", "shop", ("receipt", "checkout")),
+    ("the parking ticket machine is broken", "parking", ("warning_cone", "receipt")),
+    ("someone holds a door for you from too far away", "street", ("door",)),
+    ("you say 'you too' when the waiter says enjoy your meal", "station", ("receipt", "bell")),
+    ("the printer refuses to print in black because cyan is low", "station", ("clipboard",)),
+    ("you wave back at someone who was not waving at you", "street", ("umbrella",)),
+    ("the vending machine keeps your crisps hanging", "station", ("vending_machine",)),
+    ("you open the fridge again hoping for new food", "kitchen", ("lemon", "onion")),
+    ("the alarm is snoozed for the fifth time", "kitchen", ("clock",)),
+    ("a free trial asks for your card", "station", ("receipt", "clipboard")),
+    ("you cut one onion and cannot stop crying", "kitchen", ("onion",)),
+    ("it rains only on the walk to your car", "parking", ("storm_cloud", "umbrella")),
+    ("the group chat decides who pays the bill", "station", ("receipt", "bell")),
+)
+# One rule each, applied without blinking.
+ENGINES = (
+    "the thing takes the wording literally and enforces it like law",
+    "the thing starts keeping score and remembers everything",
+    "politeness must be completed, however long it takes",
+    "the obvious fix creates a bigger version of the same problem",
+    "an object is given the rights and paperwork of a person",
+    "winning the argument comes with a job you did not want",
+)
+LOCATIONS = ("shop", "street", "parking", "kitchen", "portrait", "station")
+ACTIONS = ("point", "react", "sulk", "scan", "weigh", "label", "conveyor")
+PROPS = ("checkout", "banana", "parcel", "door", "receipt", "warning_cone", "bell", "clipboard", "umbrella",
+         "vending_machine", "lemon", "onion", "clock", "storm_cloud", "cloud", "price_tag")
+# Phrases that mark a script as machine filler.
+BANNED = ("ever wondered", "have you ever wondered", "in a world", "meet ", "little did", "chaos ensues", "hilarious",
+          "journey", "buckle up", "picture this", "imagine a world", "whimsical", "quirky", "mayhem", "shenanigans",
+          "adventure", "magical", "suddenly everything", "you won't believe", "stay tuned", "like and subscribe")
+# How a person actually talks and thinks, given to the writer before it writes anything.
+HUMAN = (
+    "Talk like a real person telling a mate what just happened, not like a writer or an advert.\n"
+    "Speech: contractions (I'm, it's, didn't). Short sentences. Plain words. British (mate, quid, the till, fair enough).\n"
+    "Start in the middle, no introduction. A bit of understatement: 'not ideal' when it's a disaster.\n"
+    "Thinking, in this order: notice it, take it personally, try to stay polite, overthink, "
+    "do something slightly daft to save face, regret it, accept it.\n"
+    "People think about money, time, who's watching, and looking stupid. Use those.\n"
+    "Never: however, moreover, therefore, indeed, suddenly, decided to embark, much to my surprise.\n"
+    "Robot: 'I decided to confront the machine regarding its error.'\n"
+    "Person: 'So now I'm arguing with a till. There's a queue. I'm losing.'\n"
+)
+STIFF = ("however", "moreover", "furthermore", "therefore", "indeed", "thus", "upon", "whilst", "regarding",
+         "embark", "to my surprise", "to my dismay", "proceeded to", "in order to", "nevertheless", "additionally",
+         "delve", "truly", "literally")
+SPOKEN_AS = ("i am", "do not", "does not", "did not", "it is", "cannot", "will not", "i have been", "they are", "you are")
+
+
+def stiffness(text):
+    """Things people write but never say out loud."""
+    low = " " + re.sub(r"[^a-z' ]+", " ", str(text).lower()) + " "
+    problems = [f"nobody says '{w}' out loud" for w in STIFF if f" {w} " in low]
+    problems += [f"say it the spoken way, not '{w}'" for w in SPOKEN_AS if f" {w} " in low]
+    if any(len(_words(x)) > 20 for x in re.split(r"[.?!]+", str(text))):
+        problems.append("break long sentences up, 20 words at most")
+    return problems
+
+
+def taste(liked=(), binned=()):
+    """What the owner has approved and thrown away, so the writer learns their ear."""
+    out = ""
+    if liked:
+        out += "The owner approved lines like these, match how they sound:\n" + "\n".join(f"- {x}" for x in liked[-6:]) + "\n"
+    if binned:
+        out += "The owner threw these away, don't write anything like them:\n" + "\n".join(f"- {x}" for x in binned[-6:]) + "\n"
+    return out
+
+
+BEATS = (("Hook", "intro", "point"), ("The rule", "object", "point"), ("It gets worse", "reaction", "react"),
+         ("Trying to fix it", "inspection", "scan"), ("Too far", "escalation", "react"), ("Payoff", "resolution", "sulk"))
+STOP = set("the a an and or but to of in on at is it its you your i my me he she they them his her that this with for as "
+           "be was are now so then just not no if when until have has had get got one all".split())
+
+
+def _words(text):
+    return [w for w in re.findall(r"[a-z0-9']+", str(text).lower())]
+
+
+def _content(text):
+    return {w.rstrip("s") for w in _words(text) if w not in STOP and len(w) > 2}
+
+
+def _banned(text):
+    low = " " + str(text).lower() + " "
+    return [b.strip() for b in BANNED if b in low]
+
+
+def check_premise(premise, used=()):
+    """Reasons an idea is not good enough; empty means it may be judged."""
+    problems = []
+    words = _words(premise)
+    if not 12 <= len(words) <= 45:
+        problems.append("use one or two sentences, 12 to 45 words")
+    if _banned(premise):
+        problems.append("remove the stock phrase " + ", ".join(_banned(premise)))
+    mine = _content(premise)
+    for old in used:
+        other = _content(old)
+        if mine and other and len(mine & other) / len(mine | other) > .34:
+            problems.append("too close to an earlier video")
+            break
+    return problems
+
+
+def check_script(lines, premise=""):
+    """The shape of a script that holds attention, checked line by line."""
+    problems = []
+    if not isinstance(lines, list) or len(lines) != len(BEATS) or not all(isinstance(x, str) and x.strip() for x in lines):
+        return [f"give exactly {len(BEATS)} non-empty lines"]
+    counts = [len(_words(x)) for x in lines]
+    if counts[0] > 14:
+        problems.append("line 1 is the hook: 14 words at most")
+    if max(counts) > 28:
+        problems.append("keep every line under 28 words")
+    if not 55 <= sum(counts) <= 125:
+        problems.append("the whole script should be 55 to 125 words")
+    for flag in igtools.hook_score(lines[0])[1]:
+        problems.append(flag)
+    if _banned(" ".join(lines)):
+        problems.append("remove the stock phrase " + ", ".join(_banned(" ".join(lines))))
+    if not _content(lines[0]) & _content(" ".join(lines[-1:])):
+        problems.append("the last line must call back to something named in line 1")
+    linked = sum(bool(_content(lines[i]) & _content(" ".join(lines[:i]))) for i in range(1, len(lines)))
+    if linked < 3:
+        problems.append("each turn must follow from the one before, not start a new joke")
+    problems += list(dict.fromkeys(stiffness(". ".join(lines))))
+    if len({x.strip().lower() for x in lines}) != len(lines):
+        problems.append("do not repeat a line")
+    return problems
+
+
+RULES = (
+    "You write very short deadpan comedy videos for a British audience. Rules:\n"
+    "1. Start from a moment the viewer has personally lived.\n"
+    "2. Add ONE daft rule and follow it with total seriousness. No second rule, no magic, no dreams.\n"
+    "3. Every turn is caused by the previous one and costs the person something concrete.\n"
+    "4. Specific beats general: real numbers, times, prices and objects.\n"
+    "5. The last line is short, flat and calls back to the first line. Never explain the joke.\n"
+    "Weak (never write like this): 'Meet Bob, whose toaster comes alive and chaos ensues!'\n"
+    "Strong: 'The self-checkout accused me of an unexpected item. It was me. It has now charged my wife for me, at 89p a kilo.'\n")
+
+
+def propose(generate, used=(), count=6, rng=None, learned=""):
+    """Candidate ideas from different moments and comic rules, filtered by check_premise."""
+    rng = rng or random.Random()
+    out = []
+    for moment, place, props in rng.sample(MOMENTS, min(count, len(MOMENTS))):
+        engine = rng.choice(ENGINES)
+        reply = generate(f"{RULES}\n{HUMAN}{learned}\nEveryday moment: {moment}\nComic rule: {engine}\n"
+                         'Reply with JSON only: {"idea": "the premise in one or two sentences, told as what happens"}')
+        idea = " ".join(str(reply.get("idea", "")).split())[:600]
+        if idea and not check_premise(idea, used):
+            out.append({"idea": idea, "location": place, "props": list(props)})
+    return out
+
+
+def judge(generate, idea):
+    """The local model marks it as a tired viewer would. Lowest score counts most."""
+    reply = generate("You are scrolling your phone, bored and hard to impress. Score this video idea from 1 to 10.\n"
+                     f"Idea: {idea}\nReply with JSON only: "
+                     '{"relatable": n, "surprising": n, "easy_to_picture": n, "would_send_to_a_friend": n}')
+    try:
+        scores = [max(1, min(10, float(reply[k]))) for k in ("relatable", "surprising", "easy_to_picture", "would_send_to_a_friend")]
+    except (KeyError, TypeError, ValueError):
+        return 0.0
+    return sum(scores) / 4 * .6 + min(scores) * .4
+
+
+def best_idea(generate, used=(), minimum=6.5, rng=None, learned=""):
+    """One idea worth filming, or "" so that nothing weak is made."""
+    ranked = sorted(((judge(generate, c["idea"]), c["idea"]) for c in propose(generate, used, rng=rng, learned=learned)), reverse=True)
+    return ranked[0][1] if ranked and ranked[0][0] >= minimum else ""
+
+
+def write(generate, premise, tries=4, learned=""):
+    """A six-beat script for the premise that passes every check, with camera and prop choices."""
+    # Think it through as the person first; the script is then written from those thoughts.
+    thoughts = generate(f"{HUMAN}\nThis is happening to you: {premise}\nWhat actually goes through your head, moment by moment? "
+                        'Reply with JSON only: {"thoughts": [str, str, str, str, str, str]}').get("thoughts")
+    thoughts = " / ".join(str(t) for t in thoughts[:8])[:900] if isinstance(thoughts, list) else ""
+    feedback = ""
+    for _ in range(tries):
+        reply = generate(
+            f"{RULES}\n{HUMAN}{learned}\nWrite the spoken script for this idea: {premise}\n"
+            f"Your honest thoughts while it happens, use them: {thoughts}\n"
+            "Six lines in order: 1 hook (the problem, under 14 words), 2 the daft rule, 3 it gets worse, "
+            "4 trying to fix it backfires, 5 goes too far, 6 flat payoff calling back to line 1.\n"
+            f"For each line also pick a place from {list(LOCATIONS)}, up to 2 props from {list(PROPS)}, "
+            f"and an action from {list(ACTIONS)}.\n"
+            "Also give two other ways of saying line 1.\n"
+            'Reply with JSON only: {"title": "under 8 words", "hooks": [str, str], "scenes": [{"narration": str, "location": str, "props": [str], "action": str}]}'
+            + (f"\nYour last attempt failed: {feedback}. Fix that." if feedback else ""))
+        rows = reply.get("scenes")
+        rows = rows if isinstance(rows, list) and all(isinstance(r, dict) for r in rows) else []
+        lines = [igtools.clean(" ".join(str(r.get("narration", "")).split())) for r in rows]
+        if len(lines) == len(BEATS):
+            # The opening line decides whether anyone stays, so take the strongest wording.
+            others = reply.get("hooks") if isinstance(reply.get("hooks"), list) else []
+            hooks = [lines[0]] + [igtools.clean(h) for h in others if isinstance(h, str) and h.strip()]
+            usable = [h for h in hooks if not check_script([h] + lines[1:])]
+            if usable:
+                lines[0] = max(usable, key=lambda h: igtools.hook_score(h)[0])
+        problems = check_script(lines, premise)
+        if not problems:
+            scenes = []
+            for (name, kind, action), row, line in zip(BEATS, rows, lines):
+                props = [p for p in row.get("props") or [] if p in PROPS][:2]
+                scenes.append({"title": name, "narration": line, "visual": f"{name}: {line}"[:800], "scene_type": kind,
+                               "seconds": max(3, min(12, round(len(_words(line)) / 2.6) + 1)),
+                               "location": row.get("location") if row.get("location") in LOCATIONS else "station",
+                               "action": row.get("action") if row.get("action") in ACTIONS else action,
+                               "props": props})
+            # A script has to last at least twenty seconds to be accepted.
+            short = 22 - sum(s["seconds"] for s in scenes)
+            for s in scenes:
+                if short <= 0:
+                    break
+                add = min(short, 2)
+                s["seconds"] += add
+                short -= add
+            title = " ".join(str(reply.get("title", "")).split())[:80] or premise[:60]
+            return title, scenes
+        feedback = "; ".join(problems)
+    raise RuntimeError("No script passed the writing rules: " + feedback)

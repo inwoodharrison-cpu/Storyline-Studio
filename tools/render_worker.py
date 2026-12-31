@@ -2,6 +2,7 @@
 
 Usage: python tools/render_worker.py  (reads worker-config.json beside server.py)
 """
+import re
 import base64, json, os, shutil, subprocess, sys, tempfile, threading, time, traceback, urllib.error, urllib.request, uuid
 from pathlib import Path
 
@@ -82,6 +83,18 @@ def run_job(url, password, job):
     body, content_type = multipart(meta, video)
     request(f"{url}/api/worker/job/{job['attempt_id']}/result", password, body, content_type, timeout=900)
     print("Uploaded. It is ready to review on the site.", flush=True)
+    keep_copy(job, video)
+
+
+def keep_copy(job, video):
+    """A copy in an easy place, to open in a video editor if you want to tweak it."""
+    try:
+        title = re.sub(r"[^A-Za-z0-9 ]+", "", str(job["story"].get("title") or ""))[:50].strip()
+        folder = ROOT / "Finished videos"
+        folder.mkdir(exist_ok=True)
+        shutil.copy2(video, folder / f"Video {job['episode_id']} {title}.mp4")
+    except OSError as exc:
+        print(f"Could not keep a copy: {exc}", flush=True)
 
 
 def run_edit(url, password):
@@ -96,14 +109,18 @@ def run_edit(url, password):
     if edit["id"] == "ideas":
         from studio.ollama_edit import brainstorm
         try:
-            body = json.dumps({"idea": brainstorm(edit["used"])}).encode()
+            body = json.dumps({"idea": brainstorm(edit["used"], edit.get("learned"))}).encode()
             request(f"{url}/api/worker/edit/ideas", password, body, "application/json")
         except Exception as exc:
             print(f"Could not think of a new idea yet: {exc}", flush=True)
         return
     print(f"Changing episode {edit['episode_id']}: {edit['request']}", flush=True)
     try:
-        title, scenes = rewrite(edit["title"], edit["scenes"], edit["request"])
+        if edit.get("idea"):
+            from studio.ollama_edit import write
+            title, scenes = write(edit["idea"], edit["scenes"], edit.get("learned"))
+        else:
+            title, scenes = rewrite(edit["title"], edit["scenes"], edit["request"])
         payload = {"title": title, "scenes": scenes}
     except Exception as exc:
         payload = {"error": f"Jarvis could not make that change (is Ollama running?): {exc}"[:300]}

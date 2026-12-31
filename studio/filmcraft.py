@@ -298,7 +298,7 @@ def apply_profile(scene,name="interior", *, hdri=None,keyframed=False, bloom=Tru
         report["applied"].append("HDR environment")
     elif bg is not None and name=="outdoor_day":
         sky=nodes.get("Filmcraft Sky") or nodes.new("ShaderNodeTexSky")
-        sky.name="Filmcraft Sky";sky.sky_type="NISHITA";sky.sun_elevation=.55;sky.sun_rotation=1.1
+        sky.name="Filmcraft Sky";sky.sky_type="NISHITA" if "NISHITA" in sky.bl_rna.properties["sky_type"].enum_items.keys() else "MULTIPLE_SCATTERING";sky.sun_elevation=.55;sky.sun_rotation=1.1
         links.new(sky.outputs["Color"],bg.inputs["Color"])
         bg.inputs["Strength"].default_value=config["world_strength"]
         report["applied"].append("Nishita atmospheric sky")

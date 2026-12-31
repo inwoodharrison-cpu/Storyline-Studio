@@ -254,7 +254,21 @@ def _local_renderer_tools():
 
 edit_queue=jarvis.Edits(DATA)
 
+def _own(episode):
+    return str(episode.get("idempotency_key","")).startswith("auto-own-")
+
+def _learned():
+    """Opening lines the owner approved, and titles they binned, teach the writer."""
+    liked,binned=[],[]
+    for e in STORE.state()["episodes"]:
+        decision=(e.get("approval") or {}).get("decision")
+        if decision=="approved":liked+=[s["narration"] for s in (e.get("storyboard") or {}).get("scenes",[])[:2]]
+        elif decision=="rejected":binned.append(e["title"])
+    return {"liked":liked[-6:],"binned":binned[-6:]}
+
 def _awaiting_writer(episode):
+    # An idea without a written script is never filmed from the stand-in template.
+    if _own(episode):return not edit_queue.polished(episode["id"])
     # While the PC writer is connected, let it improve a draft before it is filmed.
     return edit_queue.writer_ready() and not edit_queue.polished(episode["id"]) and not str(episode.get("idempotency_key","")).startswith("auto-edit-")
 
@@ -282,16 +296,14 @@ def worker_edit(writer:int=0):
         ident=edit_queue.candidate(STORE.state()["episodes"],busy)
         if ident:
             e=STORE.get_episode(ident)
-            request=jarvis.POLISH
-            if str(e.get("idempotency_key","")).startswith("auto-own-"):
-                request=("Write every line from scratch so the whole story is about this idea, with a strong hook and a clear punchline. "
-                         "Keep the same number of scenes and keep each line short. The idea: "+e["premise"][:600])
-            return {"edit":{"id":f"polish-{ident}","episode_id":ident,"request":request,"title":e["title"],"scenes":e["storyboard"]["scenes"]}}
+            spec_out={"id":f"polish-{ident}","episode_id":ident,"request":jarvis.POLISH,"title":e["title"],"scenes":e["storyboard"]["scenes"]}
+            if _own(e):spec_out.update(request="Write this idea",idea=e["premise"][:600],learned=_learned())
+            return {"edit":spec_out}
     if not spec:
         state=STORE.state()
         waiting=sum(not x.get("approval") for x in state["episodes"])
         if writer and waiting<production.BACKLOG and not STORE.generate_ideas([],1)["ideas"]:
-            return {"edit":{"id":"ideas","used":[x["title"] for x in state["episodes"]][-40:]}}
+            return {"edit":{"id":"ideas","used":[x["title"] for x in state["episodes"]][-40:],"learned":_learned()}}
         return {"edit":None}
     e=STORE.get_episode(spec["episode_id"])
     return {"edit":{**spec,"title":e["title"],"scenes":e["storyboard"]["scenes"]}}
@@ -307,6 +319,9 @@ def worker_edit_result(ident:str,payload:dict):
         if ident.startswith("polish-"):
             number=int(ident[7:]) if ident[7:].isdigit() else 0
             e=STORE.get_episode(number)
+            if _own(e) and not payload.get("scenes"):
+                STORE.log("writer","script_polish","blocked",str(payload.get("error") or "No script yet.")[:300],number)
+                return {"status":"waiting"}
             jarvis.apply_polish(STORE,edit_queue,number,payload.get("scenes") or e["storyboard"]["scenes"])
             return {"status":"complete"}
         spec=edit_queue.take(ident)
