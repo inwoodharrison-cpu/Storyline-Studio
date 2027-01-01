@@ -87,7 +87,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
     const pmrem=new THREE.PMREMGenerator(renderer);scene.environment=pmrem.fromScene(new RoomEnvironment(),.04).texture;scene.environmentIntensity=.42;pmrem.dispose();
     const camera=new THREE.PerspectiveCamera(60,1,.08,420);camera.layers.enable(1);
     const scenery=()=>scene.add(indoors);const look_=createLook(renderer,scene,camera,HALL),indoors=new THREE.Group(),world=createWorld(indoors,stations,scene),sound=noises(()=>live.current.opts.sound,()=>live.current.opts.music);world.dress().catch(e=>console.error('dress',e));
-    scene.add(camera);const fx=createFx(scene),hands=createHands(camera),board_=createBoard(),boardMesh=board_.g,ride_=createRide();let nitro=1,onRail=false,dry=false;const ahead={p:new THREE.Vector3(),t:new THREE.Vector3(),up:new THREE.Vector3(),side:new THREE.Vector3()},tilt=new THREE.Quaternion(),yawQ=new THREE.Quaternion(),Y=new THREE.Vector3(0,1,0);boardMesh.visible=false;scene.add(boardMesh,board_.ribbon);
+    scene.add(camera);const fx=createFx(scene),hands=createHands(camera),board_=createBoard(),boardMesh=board_.g,ride_=createRide();let climb=0,nitro=1,onRail=false,dry=false;const ahead={p:new THREE.Vector3(),t:new THREE.Vector3(),up:new THREE.Vector3(),side:new THREE.Vector3()},tilt=new THREE.Quaternion(),yawQ=new THREE.Quaternion(),Y=new THREE.Vector3(0,1,0);boardMesh.visible=false;scene.add(boardMesh,board_.ribbon);
         const player={x:0,z:2.5,y:0,vy:0,vx:0,vz:0,face:Math.PI,phase:0,stride:0,coyote:0,buffer:0,air:0,squash:0,held:false,grounded:true,on:null,board:false,boing:false};scenery();
     const cam={yaw:0,pitch:.3,dist:6.2,arm:6.2};
     const ROAM=[[-18,-6],[-3,-6],[12,-7],[19,0],[10,1],[-4,2],[-17,1],[-26,-8],[24,-8],[-12,-2.5],[4,-2.5],[18,18],[-18,18],[-2,19]];
@@ -113,7 +113,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
     // A press is remembered for a moment, so jumping just before landing or just after stepping off still works.
     const jump=()=>{player.buffer=.13;player.held=true};
     // The same sliding along things for you, in whichever world you are in. If something has moved into you, you can always walk out.
-    const glide=(dx,dz)=>{const r=RADIUS,h=player.tall*(player.slide>0?.5:.9),hit=(x,z)=>!game.inside(x,z,r)||game.blocked(x,z,r,player.y,h),stuck=hit(player.x,player.z);if(stuck||!hit(player.x+dx,player.z))player.x+=dx;if(stuck||!hit(player.x,player.z+dz))player.z+=dz};
+    const glide=(dx,dz)=>{const r=RADIUS,h=player.tall*(player.slide>0?.5:.9),hit=(x,z)=>!game.inside(x,z,r)||game.blocked(x,z,r,player.y,h),stuck=game.blocked(player.x,player.z,r,player.y,h),ok=(x,z)=>game.inside(x,z,r)&&(stuck||!game.blocked(x,z,r,player.y,h));if(ok(player.x+dx,player.z))player.x+=dx;if(ok(player.x,player.z+dz))player.z+=dz};
     const call=()=>{if(game.place.key!=='factory')return setToast('The cast are back at the factory');live.current.note('call');sound.horn();cast.forEach(c=>{c.call=10;c.wait=0});setToast('Everyone, over here!')};
     const act=()=>{const p=near;if(!p)return;const l=live.current;
       if(p.kind==='shop'){sound.open();setScreen('shop');return}
@@ -280,6 +280,10 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
       // Fast moves are taken in short steps so nothing thin can be jumped through.
       const far=Math.hypot(player.vx,player.vz)*dt,bits=Math.max(1,Math.ceil(far/.4));for(let i=0;i<bits;i++)glide(player.vx*dt/bits,player.vz*dt/bits);
       gone=Math.hypot(player.x-bx,player.z-bz);speed=gone/(dt||1);if(out||true){if(speed<far/(dt||1)*.3)boost*=.8}
+      // Nothing may leave the world: off the factory floor, or a number gone wrong, puts you straight back.
+      if(!Number.isFinite(player.x+player.y+player.z)){const a=game.place.spawn;Object.assign(player,{x:a.x,y:a.y,z:a.z,vx:0,vy:0,vz:0});focus.set(a.x,a.y+1,a.z)}
+      if(!out){const ex=HALL.x-.4-RADIUS,ez=HALL.z-.4-RADIUS;player.x=Math.max(-ex,Math.min(ex,player.x));player.z=Math.max(-ez,Math.min(ez,player.z));if(player.y<-.5){player.y=0;player.vy=0}if(player.y>9){player.y=9;player.vy=Math.min(0,player.vy)}}
+      if(!game.place.group.visible)game.place.group.visible=true;
       under=game.under(player.x,player.y,player.z);floor=under.top;wasUp=!player.grounded;
       player.buffer-=dt;player.coyote=player.grounded?.13:player.coyote-dt;
       if(player.buffer>0&&!busy){
@@ -387,9 +391,12 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
       const cp=Math.cos(cam.pitch),bk=Math.sin(cam.yaw),bz2=Math.cos(cam.yaw),narrow=camera.aspect<1;
       if(o.first){camera.position.set(player.x+Math.cos(cam.yaw)*Math.cos(player.phase)*pace*.018,focus.y+sway*.04,player.z-Math.sin(cam.yaw)*Math.cos(player.phase)*pace*.018);const ey=camera.position.y;camera.lookAt(camera.position.x-bk*cp,ey-Math.sin(cam.pitch),camera.position.z-bz2*cp);cam.arm=0}
       else{const want=(cam.dist+Math.max(0,st.sy-1)*2.2)*(narrow?1.15:1)*(out?1.18:1)+pull;let clear=want;
-        for(let s=.6;s<=want;s+=.25){const x=focus.x+bk*cp*s,z=focus.z+bz2*cp*s,y=focus.y+Math.sin(cam.pitch)*s;if(indoor&&(Math.abs(x)>HALL.x-.8||Math.abs(z)>HALL.z-.8||y>9.8)||game.place.boxes.some(b=>b.x1-b.x0>.95&&b.z1-b.z0>.45&&x>b.x0-.2&&x<b.x1+.2&&z>b.z0-.2&&z<b.z1+.2&&y<b.h+.2&&y>(b.y0??0)-.2)){clear=Math.max(1,s-.35);break}}
+        // With a wall at your back the camera climbs over you instead of pushing into it.
+        const room=tip=>{const c=Math.cos(tip),n=Math.sin(tip);for(let s=.6;s<=want;s+=.25){const x=focus.x+bk*c*s,z=focus.z+bz2*c*s,y=focus.y+n*s;if(indoor&&(Math.abs(x)>HALL.x-.8||Math.abs(z)>HALL.z-.8||y>9.8)||game.place.boxes.some(b=>!(tip>=.75&&b.h<focus.y+1.6&&focus.x>b.x0-.5&&focus.x<b.x1+.5&&focus.z>b.z0-.5&&focus.z<b.z1+.5)&&b.x1-b.x0>.95&&b.z1-b.z0>.45&&x>b.x0-.2&&x<b.x1+.2&&z>b.z0-.2&&z<b.z1+.2&&y<b.h+.2&&y>(b.y0??0)-.2))return Math.max(.8,s-.35)}return want};
+        let tip=cam.pitch;clear=room(tip);for(const up of[.75,1.1,1.45]){if(clear>=2.4)break;const t2=Math.max(cam.pitch,up),c2=room(t2);if(c2>clear){clear=c2;tip=t2}}
+        climb=damp(climb,tip-cam.pitch,8,real);const pitch=cam.pitch+climb,cq=Math.cos(pitch);
         cam.arm=clear<cam.arm?damp(cam.arm,clear,25,real):damp(cam.arm,clear,4,real);
-        camera.position.set(focus.x+bk*cp*cam.arm,Math.max(out?-1e3:.4,focus.y+Math.sin(cam.pitch)*cam.arm),focus.z+bz2*cp*cam.arm);camera.position.y+=sway*.022;camera.lookAt(focus.x,focus.y+.25,focus.z)}
+        camera.position.set(focus.x+bk*cq*cam.arm,Math.max(out?-1e3:.4,focus.y+Math.sin(pitch)*cam.arm),focus.z+bz2*cq*cam.arm);camera.position.y+=sway*.022;camera.lookAt(focus.x,focus.y+.25,focus.z)}
       shared.arm.value=cam.arm;
       // A slight bank into sideways steps, more in a slide; shakes come from every direction and die away fast.
       roll=damp(roll,o.motion&&mode==='play'?-side*Math.min(1,speed/SPRINT)*(player.board?.07:.028)+(sliding?.05:0):0,6,real);camera.rotateZ(roll);
