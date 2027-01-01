@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import {piece} from './walkKit.js';
 
 export const POWERS=[
-  [{name:'Action!',say:'Shout through the megaphone. The blast knocks out anything in front of you',icon:'Megaphone',cool:3},{name:'Cut!',say:'Freeze the whole world for five seconds while you keep moving',icon:'Clapperboard',cool:14}],
+  [{name:'Action!',say:'Call it through your headset. The blast knocks out anything in front of you',icon:'Megaphone',cool:3},{name:'Cut!',say:'Freeze the whole world for five seconds while you keep moving',icon:'Clapperboard',cool:14}],
   [{name:'Ear flap',say:'A gust that blows glitches away, then glide on those ears',icon:'Bird',cool:6},{name:'Super hearing',say:'Pulls in every coin nearby and stuns glitches',icon:'Ear',cool:10}],
   [{name:'Turbo slippers',say:'A blazing dash straight through glitches',icon:'Flame',cool:2.6},{name:'Noodle stretch',say:'Grow twice as tall and jump much higher',icon:'MoveVertical',cool:11}],
   [{name:'Head slam',say:'Jump, then drop like a piano',icon:'ArrowDownToLine',cool:3.2},{name:'Head-copter',say:'Spin your hair and take off',icon:'Fan',cool:9}],
@@ -61,15 +61,15 @@ export function createPowers(g){
 
 // ---- what you see of yourself in first person ----
 const HANDS=[
-  {sleeve:'#1b1a20',cuff:'#ffc24b',skin:'#f0b28f',hold:'megaphone'},{sleeve:'#ff9a2e',cuff:'#ffe27a',skin:'#f2b193'},{sleeve:'#ff2f86',cuff:'#ff8fbf',skin:'#f5b08c'},
+  {sleeve:'#f4f2ee',cuff:'#1565ee',skin:'#f4f2ee',hold:'projector'},{sleeve:'#ff9a2e',cuff:'#ffe27a',skin:'#f2b193'},{sleeve:'#ff2f86',cuff:'#ff8fbf',skin:'#f5b08c'},
   {sleeve:'#fff4ea',cuff:'#d8333f',skin:'#f2b193',stripe:'#d8333f'},{sleeve:'#2f6fff',cuff:'#1c4bd0',skin:'#c98a63',hold:'pineapple'},{sleeve:'#7ee04a',cuff:'#4fb02f',skin:'#f0b28f',hold:'stick'}];
 export function createHands(camera){
   const all=HANDS.map((h,w)=>{const g=new THREE.Group(),arms=[-1,1].map(s=>{const a=piece(k=>{
       k.with({tex:w===1?'knit':'paint',rough:.8}).cyl(h.sleeve,.085,.12,.56,0,0,.36,Math.PI/2,0,22);if(h.stripe)for(let i=0;i<3;i++)k.cyl(h.stripe,.1+i*.007,.104+i*.007,.07,0,0,.22+i*.16,Math.PI/2,0,22);k.cyl(h.cuff,.105,.105,.07,0,0,.09,Math.PI/2,0,22);
       // A rounded toy hand: palm, four fingers curled, thumb.
       k.with({rough:.6}).ball(h.skin,.088,0,0,-.03,.95,.8,1.15);for(let i=0;i<4;i++){k.ball(h.skin,.036,-.056+i*.037,.03,-.115,1,1,1.35,false,12);k.ball(h.skin,.034,-.056+i*.037,-.012,-.145,1,1.15,1,false,12)}k.ball(h.skin,.038,-s*.085,.03,-.045,.95,.95,1.5,false,12)});g.add(a);return a});
-    const held=h.hold==='megaphone'?piece(k=>{k.with({metal:.6,rough:.25}).cyl('#ffc24b',.05,.15,.34,0,.07,-.24,-Math.PI/2);k.cyl('#1b1a20',.055,.055,.06,0,.07,-.06,Math.PI/2);k.ring('#ffe6a3',.15,.014,0,.07,-.41,0)}):h.hold==='stick'?piece(k=>{k.with({tex:'plank',rough:.8}).cyl('#8a4b25',.02,.026,.8,0,.05,-.06);for(let i=0;i<9;i++){const a=i*.7;k.ball('#8a4b25',.025,Math.cos(a)*(.085-i*.007)-.07,.47+Math.sin(a)*(.085-i*.007),-.06,1,1,1,false,8)}}):h.hold==='pineapple'?piece(k=>{k.with({tex:'knit',rough:.5}).ball('#f2b53a',.13,-.2,.1,-.12,1,1.3,1);for(let i=0;i<9;i++){const a=i*.7;k.cone('#3fa855',.03,.2,-.2+Math.cos(a)*.05,.33,-.12+Math.sin(a)*.05,Math.sin(a)*.5,-Math.cos(a)*.5,6)}}):null;
-    if(held)arms[w===0?0:1].add(held);arms.forEach(a=>a.scale.setScalar(.86));g.visible=false;g.traverse(o=>{if(o.isMesh){o.castShadow=false;o.frustumCulled=false;o.renderOrder=5}});camera.add(g);return{g,arms,held}});
+    const held=h.hold==='projector'?piece(k=>{k.with({metal:.9,rough:.3}).cyl('#aeb6c6',.018,.018,.62,0,0,-.04,0,0,16);k.with({metal:.45,rough:.26});for(const y of[-.1,.1])k.ring('#ff7412',.026,.012,0,y,-.04);k.box('#1565ee',.15,.15,.2,0,.38,-.06,0,.05);k.cyl('#f4f2ee',.072,.085,.08,0,.38,-.19,Math.PI/2);k.ring('#ff7412',.072,.014,0,.38,-.235,0);k.cyl('#fff6da',.058,.058,.012,0,.38,-.235,Math.PI/2,0,24,true);for(const z of[-.1,.04]){k.ring('#f4f2ee',.065,.012,0,.52,z,0,Math.PI/2);k.cyl('#242a40',.046,.046,.02,0,.52,z,0,Math.PI/2)}}):h.hold==='stick'?piece(k=>{k.with({tex:'plank',rough:.8}).cyl('#8a4b25',.02,.026,.8,0,.05,-.06);for(let i=0;i<9;i++){const a=i*.7;k.ball('#8a4b25',.025,Math.cos(a)*(.085-i*.007)-.07,.47+Math.sin(a)*(.085-i*.007),-.06,1,1,1,false,8)}}):h.hold==='pineapple'?piece(k=>{k.with({tex:'knit',rough:.5}).ball('#f2b53a',.13,-.2,.1,-.12,1,1.3,1);for(let i=0;i<9;i++){const a=i*.7;k.cone('#3fa855',.03,.2,-.2+Math.cos(a)*.05,.33,-.12+Math.sin(a)*.05,Math.sin(a)*.5,-Math.cos(a)*.5,6)}}):null;
+    if(h.hold==='projector')held.scale.setScalar(.55);if(held)arms[w===0?0:1].add(held);arms.forEach(a=>a.scale.setScalar(.86));g.visible=false;g.traverse(o=>{if(o.isMesh){o.castShadow=false;o.frustumCulled=false;o.renderOrder=5}});camera.add(g);return{g,arms,held}});
   let lagX=0,lagY=0,wasYaw=0,wasPitch=0;
   return{tick(w,show,{t,dt,phase,speed,air,wave,st,yaw,pitch,ready,narrow}){
     all.forEach((h,i)=>{h.g.visible=show&&i===w});if(!show)return;const h=all[w],go=Math.min(1,speed/8.6),step=Math.sin(phase),wide=narrow?.15:.3;
