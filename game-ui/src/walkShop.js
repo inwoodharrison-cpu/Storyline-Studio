@@ -4,19 +4,20 @@ import * as THREE from 'three';
 import {piece,shared} from './walkKit.js';
 import {sign} from './walkWorld.js';
 import {BOARDS,createBoard} from './walkBoard.js';
+import {panelWall,reelRoof,PEARL,BLUE,GLOW} from './walkTheme.js';
 
 export const SHOP={x:-20,z:31.5,w:12,d:9};
 const WOOD='#8a5a34',CREAM='#fff1d6',PLUM='#3a2a86',PINK='#ff4d9d',TEAL='#37d6ff';
 
 export function buildShop(p){
   const q=p.k,{x,z,w,d}=SHOP,x0=x-w/2,x1=x+w/2,z0=z-d/2,z1=z+d/2,H=4.4,DOOR=3.4,side=(w-DOOR)/2;
-  const wall=(cx,cz,ww,dd)=>{q.with({tex:'brick',rough:.85}).box('#c9655a',ww,H,dd,cx,H/2,cz,0,.06);q.with({tex:'plank',rough:.55}).box(WOOD,ww+.1,1,dd+.1,cx,.5,cz,0,.04);p.solid(cx,0,cz,ww,H,dd,false)};
+  const wall=(cx,cz,ww,dd)=>{panelWall(q,cx,cz,ww,dd,H);p.solid(cx,0,cz,ww,H,dd,false)};
   wall(x,z1,w,.35);
   // The deck runs across the front of the room, so each side wall stops short of it and has a lit frame over the gap.
-  for(const[i,sx]of[x0,x1].entries()){const b=z-1.05;wall(sx,(b+z1)/2,.35,z1-b);q.with({tex:'brick',rough:.85}).box('#c9655a',.35,H-3.6,b-z0,sx,(H+3.6)/2,(z0+b)/2,0,.05);q.with({rough:.3,metal:.6}).box(i?TEAL:PINK,.6,.12,b-z0,sx,3.62,(z0+b)/2,0,.04)}
+  for(const[i,sx]of[x0,x1].entries()){const b=z-1.05;wall(sx,(b+z1)/2,.35,z1-b);q.with({tex:'brick',rough:.85}).box(PEARL,.35,H-3.6,b-z0,sx,(H+3.6)/2,(z0+b)/2,0,.05);q.with({rough:.3,metal:.6}).box(i?TEAL:PINK,.6,.12,b-z0,sx,3.62,(z0+b)/2,0,.04)}
   // The front is low walls and big glass, so you can see in from the street.
-  for(const s of[-1,1]){const cx=x+s*(DOOR/2+side/2);q.with({tex:'brick',rough:.85}).box('#c9655a',side,1,.35,cx,.5,z0,0,.06);p.solid(cx,0,z0,side,H,.35,false)}
-  q.with({tex:'plank',rough:.5});for(const s of[-1,1]){q.box(PLUM,.28,H,.45,x+s*DOOR/2,H/2,z0,0,.06);q.box(PLUM,.28,H,.45,s<0?x0:x1,H/2,z0,0,.06)}
+  for(const s of[-1,1]){const cx=x+s*(DOOR/2+side/2);q.with({tex:'brick',rough:.85}).box(PEARL,side,1,.35,cx,.5,z0,0,.06);p.solid(cx,0,z0,side,H,.35,false)}
+  q.with({tex:'plank',rough:.5});for(const s of[-1,1]){q.box(BLUE,.28,H,.45,x+s*DOOR/2,H/2,z0,0,.06);q.box(BLUE,.28,H,.45,s<0?x0:x1,H/2,z0,0,.06)}
   // Floor, a rug and the path up to the door.
   q.with({tex:'plank',rough:.45}).box('#b9875a',w,.08,d,x,.03,z,0,.01);q.with({tex:'knit',rough:1}).box(PLUM,5.4,.03,3.6,x,.085,z-.6,0,.01);q.box(PINK,4.8,.02,3,x,.105,z-.6,0,.01);q.with({tex:'brick',rough:.8}).box('#d9b98c',DOOR,.1,3,x,.015,z0-1.5,0,.04);
   // Counter and till.
@@ -38,7 +39,7 @@ export function buildShop(p){
   // Lamps that hang over the room.
   for(const[lx,lz]of[[-3,-.5],[3,-.5]]){q.with({rough:.3,metal:.6}).cyl('#2b2f3a',.015,.015,.9,x+lx,H-.45,z+lz);q.cone(PINK,.45,.4,x+lx,H-1,z+lz);const bulb=new THREE.Mesh(new THREE.SphereGeometry(.13,18,14),new THREE.MeshBasicMaterial({color:'#fff2cf',toneMapped:false}));bulb.position.set(x+lx,H-1.18,z+lz);const l=new THREE.PointLight('#ffd9a0',9,9,1.8);l.position.copy(bulb.position);p.group.add(bulb,l)}
   // Roof and shop sign come off while you are inside.
-  const lid=new THREE.Group(),top=piece(k=>{k.with({tex:'crumb',rough:.9});for(let i=0;i<3;i++)k.box(i%2?'#7a3f8f':'#8f4fa3',w+1.1-i*.9,.4,d+1.1-i*.9,0,H+.18+i*.36,0,0,.1);k.with({rough:.4});for(let i=0;i<12;i++)k.box(i%2?'#fff':PINK,w/12,.14,1.5,-w/2+w/24+i*w/12,3.55,-d/2-.55,0,.04,-.4);k.with({tex:'brick',rough:.85}).box('#c9655a',w,.9,.35,0,3.95,-d/2,0,.06)});
-  top.position.set(x,0,z);const name=sign(6.4,1,120);name.position.set(x,4.75,z0-.4);name.rotation.y=Math.PI;name.userData.write(['STORYLINE SUPPLY'],PINK);lid.add(top,name);p.group.add(lid);
+  const lid=new THREE.Group(),top=new THREE.Group();reelRoof(p,top,w,d,H,'shop');top.rotation.y=Math.PI;
+  top.position.set(x,0,z);const name=sign(6.4,1,120);name.position.set(x,H+1.5,z0-.5);name.rotation.y=Math.PI;name.userData.write(['STORYLINE SUPPLY'],GLOW);lid.add(top,name);p.group.add(lid);
   p.ticks.push(t=>{const f=shared.feet.value;lid.visible=!(f.x>x0-.6&&f.x<x1+.6&&f.z>z0-3.2&&f.z<z1+.6&&f.y<H);shown.forEach((b,i)=>{b.flip.rotation.z=Math.sin(t*.8+i)*.22;b.glow(t,.15)})});
 }
