@@ -27,7 +27,7 @@ export function addFace(root,i){
     // Eyes squash toward their own middle when they blink.
     const shut=eyes.map(e=>{e.geometry.computeBoundingBox();return{e,c:e.geometry.boundingBox.getCenter(new THREE.Vector3()),p:e.position.clone(),s:e.scale.clone(),o:new THREE.Vector3()}});
     const at=new THREE.Vector3(),seed=i*1.7;let gape=0,lastY=null,lastT=0;
-    line.onBeforeRender=()=>{const now=performance.now()/1000,dt=Math.min(.05,now-lastT);if(dt<.004)return;at.setFromMatrixPosition(g.matrixWorld);const vy=lastY==null?0:(at.y-lastY)/dt;lastY=at.y;lastT=now;
+    line.onBeforeRender=()=>{const now=root.userData.clock??performance.now()/1000,dt=Math.min(.05,now<lastT?.033:now-lastT);if(dt<.004)return;at.setFromMatrixPosition(g.matrixWorld);const vy=lastY==null?0:(at.y-lastY)/dt;lastY=at.y;lastT=now;
       const talking=(root.userData.talk||0)>now*1000,air=Math.abs(vy)>2.6;
       const want=talking?.25+.75*Math.abs(Math.sin(now*11+seed)*Math.sin(now*4.3)):air?.85:0;gape+=(want-gape)*Math.min(1,dt*18);
       open.scale.set(1-gape*.15,Math.max(.01,gape),.4);open.position.y=-w*.08-gape*w*.12;g.updateMatrixWorld(true);

@@ -51,3 +51,20 @@
 @media (prefers-reduced-motion:reduce){.g-card,.g-big svg,.g-tip,.g-hearts svg{animation:none!important}}
 
 .g-credits{overflow:auto;font-size:14px;line-height:1.6}.g-credits ul{padding-left:18px;columns:2 260px}.g-credits a{color:inherit;text-decoration:underline;text-underline-offset:2px}
+/* The film studio's front desk. */
+.st-veil{z-index:7}.st-card{width:min(620px,100%);padding:18px;display:grid;gap:12px;align-content:start}
+.st-card header{display:flex;align-items:center;justify-content:space-between;gap:12px}.st-card h2{margin:0;display:flex;gap:10px;align-items:center;font-size:22px}
+.walk .st-card .g-x{padding:0;width:46px}.walk .st-card .st-go{background:linear-gradient(in oklch 100deg,#ffd15c,#ff5fa8);color:#1a0726}
+.st-auto{display:flex;gap:10px;align-items:center;font-size:14.5px;color:#d5d0f4}.st-auto input{width:20px;height:20px}
+.st-count{margin:0;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:rgb(255 200 61/.16);border-radius:14px;padding:10px 14px;font-weight:700}
+.st-error{margin:0;background:rgb(255 61 95/.2);border-radius:14px;padding:10px 14px}
+.st-empty{display:grid;justify-items:center;gap:10px;color:#d5d0f4;text-align:center;padding:24px 8px;margin:0}
+.st-card .st-list{display:grid;gap:10px}.st-list>li{display:grid;gap:10px;background:rgb(255 255 255/.06);border-radius:18px;padding:14px}
+.st-list summary{cursor:pointer;display:grid;gap:3px}.st-list summary b{font-size:17px;line-height:1.25}.st-list summary small{color:#bdb5ea;font-size:13.5px}
+.st-list ol{margin:10px 0 0;padding-left:20px;display:grid;gap:6px;color:#e4e0fb;font-size:14.5px;line-height:1.4;max-width:65ch}
+.st-live,.st-done{display:grid;justify-items:center;gap:12px;text-align:center}
+.st-view canvas,.st-done video{display:block;height:min(58vh,640px);width:auto;max-width:100%;aspect-ratio:9/16;border-radius:20px;background:#000}
+.st-say{display:grid;gap:5px;justify-items:center}.st-say b{display:flex;gap:8px;align-items:center;font-size:18px}.st-say small{color:#bdb5ea}.st-say progress{width:min(320px,70vw);accent-color:#ff5fa8}
+.st-rec{width:12px;height:12px;border-radius:50%;background:#ff3d5f;animation:st-rec 1s infinite alternate}@keyframes st-rec{to{opacity:.25}}
+.st-row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+@media(max-width:600px){.st-card{padding:13px}.st-view canvas,.st-done video{height:52vh}}

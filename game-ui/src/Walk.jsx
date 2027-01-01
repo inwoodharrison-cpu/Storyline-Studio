@@ -2,7 +2,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import * as THREE from 'three';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
-import {ArrowUp,Camera,ChevronsDown,DoorOpen,Eye,Hand,Map as MapIcon,Megaphone,Music,Settings,Volume2,VolumeX,Wind,Zap} from 'lucide-react';
+import {ArrowUp,Camera,ChevronsDown,Clapperboard,DoorOpen,Eye,Hand,Map as MapIcon,Megaphone,Music,Settings,Volume2,VolumeX,Wind,Zap} from 'lucide-react';
 import {NAMES} from './cast.js';
 import {loadToys} from './walkToys.js';
 import {animate,DANCES} from './walkAnim.js';
@@ -16,6 +16,8 @@ import CharacterSelect,{PICKS} from './CharacterSelect.jsx';
 import {createStage} from './walkStage.js';
 import JobPanel from './JobPanel.jsx';
 import {KEYS,JOBS,progress} from './walkJobs.js';
+import {createStudio,studioQueue} from './walkStudio.js';
+import StudioPanel from './StudioPanel.jsx';
 import {createLook,autoLevel,LEVEL,LEVELS} from './walkGfx.js';
 import {createWorld,signFont,HALL,PLACES,NORTH_BELT,SOUTH_BELT} from './walkWorld.js';
 import './walk.css';
@@ -26,7 +28,7 @@ const turn=(a,b,rate,dt)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*(1-Math.exp(
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem('storyline-walk-'+k))??d}catch{return d}};
 const save=(k,v)=>{try{localStorage.setItem('storyline-walk-'+k,JSON.stringify(v))}catch{}};
 const REELS='reels-'+new Date().toISOString().slice(0,10); // they come back every day
-const DEFAULTS={fov:60,look:1,invert:false,sound:true,first:false,graphics:'auto',music:true,motion:!matchMedia('(prefers-reduced-motion:reduce)').matches};
+const DEFAULTS={autofilm:true,fov:60,look:1,invert:false,sound:true,first:false,graphics:'auto',music:true,motion:!matchMedia('(prefers-reduced-motion:reduce)').matches};
 const WALK=4.6,SPRINT=8.6,RUSH=10.6,RADIUS=.5; // RUSH is the fast opening burst of a sprint; a slide cancel refills it
 
 // The same rules the studio uses, so a phone and a PC add up rather than overwrite each other.
@@ -60,11 +62,16 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
       if(!r.ok||j.error)return j.error||j.detail||'The studio did not take that. Try again.';note('idea',j.episode_id);setToast('Sent to Research');return''}catch{return'Could not reach the studio. Try again.'}};
   const live=useRef({}),api=useRef({});
   const pickOne=i=>{if(i===who)return;setWho(i);save('who',i);api.current.choose?.(i)};
-  live.current={pickOne,note,claim,screen:screen||result,board,tracked,data,next,words,blocked,opts,menu,run,who,onStation,onEpisode,onNext,reels};
+  const [filming,setFilming]=useState(false);
+  live.current={pickOne,note,claim,screen:screen||result||(filming?'studio':''),board,tracked,data,next,words,blocked,opts,menu,run,who,onStation,onEpisode,onNext,reels};
   useEffect(()=>{save('opts',opts)},[opts]);
-  useEffect(()=>{if(blocked||menu||screen||result){if(document.pointerLockElement)document.exitPointerLock();api.current.release?.()}},[blocked,menu,screen,result]);
+  useEffect(()=>{if(blocked||menu||screen||result||filming){if(document.pointerLockElement)document.exitPointerLock();api.current.release?.()}},[blocked,menu,screen,result,filming]);
   useEffect(()=>{if(!toast)return;const t=setTimeout(()=>setToast(''),3200);return()=>clearTimeout(t)},[toast]);
 
+  const offered=useRef(new Set());
+  useEffect(()=>{if(phase!=='play'||!opts.autofilm||filming||hud.place!=='factory')return;
+    const check=()=>studioQueue().then(l=>{const s=l.find(x=>x.approved&&!offered.current.has(x.id));const now=live.current;if(!s||now.blocked||now.menu||now.screen||document.hidden)return;offered.current.add(s.id);setFilming(true)}).catch(()=>{});
+    const first=setTimeout(check,8000),every=setInterval(check,60000);return()=>{clearTimeout(first);clearInterval(every)}},[phase,opts.autofilm,filming,hud.place]);
   const [models,setModels]=useState(null);
   useEffect(()=>{let gone=false;Promise.all([loadToys(),signFont()]).then(([toys])=>{if(!gone)setModels(toys)}).catch(()=>{if(!gone)setFailed('The characters did not download. Check your connection and walk in again.')});return()=>{gone=true}},[]);
 
@@ -131,7 +138,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
     const boogie=()=>{dance=DANCES[danceN++%DANCES.length];sound.start()};
     api.current={jump,jumpEnd:()=>{player.held=false},call,act,view,release,wave,choose,spawn,toPick,power,slip,ride,boogie,snap:()=>{photo=true},travel:k=>game.travel(k),retry:()=>game.retry(),buy:k=>game.buy(k),wear:k=>game.wear(k),hover:i=>stage.hover(i),cheer:()=>{cheering=1.6;sound.reel()}};
     game.cheer=()=>{cheering=2.4};
-    window.__walk={renderer,scene,camera,load:()=>Promise.all([game.places.loadAll(),world.dress()]),info:()=>{renderer.info.autoReset=false;renderer.info.reset();look_.render(.016);const r={...renderer.info.render};renderer.info.autoReset=true;return r},player,cam,world,all,spawn,stage,game,powers,keys,act,near:()=>near,teleport:(x,z,yaw,y=0)=>{Object.assign(player,{x,z,y,vx:0,vz:0,vy:0,on:null});focus.set(x,y+1,z);if(yaw!=null)cam.yaw=yaw},
+    window.__walk={studio:()=>studio,renderer,scene,camera,load:()=>Promise.all([game.places.loadAll(),world.dress()]),info:()=>{renderer.info.autoReset=false;renderer.info.reset();look_.render(.016);const r={...renderer.info.render};renderer.info.autoReset=true;return r},player,cam,world,all,spawn,stage,game,powers,keys,act,near:()=>near,teleport:(x,z,yaw,y=0)=>{Object.assign(player,{x,z,y,vx:0,vz:0,vy:0,on:null});focus.set(x,y+1,z);if(yaw!=null)cam.yaw=yaw},
       // Runs the game forward without drawing, so a whole level can be checked in seconds.
       run:(n,dt=1/60)=>{for(let i=0;i<n;i++){T+=dt;since+=dt;step(dt,T,live.current,live.current.opts)}}};
 
@@ -166,8 +173,13 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
     const lock=()=>{setLocked(document.pointerLockElement===canvas);if(!document.pointerLockElement)keys.clear()};
     addEventListener('keydown',down);addEventListener('keyup',up);addEventListener('blur',release);document.addEventListener('pointerlockchange',lock);
     canvas.addEventListener('pointerdown',pdown);canvas.addEventListener('pointermove',pmove);canvas.addEventListener('pointerup',pup);canvas.addEventListener('pointercancel',pup);canvas.addEventListener('pointerleave',()=>stage.point(null));canvas.addEventListener('wheel',wheel,{passive:false});canvas.addEventListener('contextmenu',e=>e.preventDefault());
-    const size=()=>{const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;const pick=live.current.opts.graphics,name=pick==='auto'?auto:pick,full=Math.min(devicePixelRatio||1,LEVEL[name].ratio);
+    const size=()=>{if(api.current.studio?.rolling)return;const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;const pick=live.current.opts.graphics,name=pick==='auto'?auto:pick,full=Math.min(devicePixelRatio||1,LEVEL[name].ratio);
       if(!ratio||ratio>full)ratio=full;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h);look_.resize(w,h,name,ratio);host.dataset.level=name};
+    // The sound stage borrows the camera and the screen while it films, then hands them back.
+    const studio=createStudio({scene,toy:i=>world.toy(models[i],i),camera,renderer,look:look_,
+      frameSize:(w,h)=>{release();hands.tick(0,false,{});boardMesh.visible=false;shared.arm.value=0;shared.blur=true;look_.drain(0);look_.resize(w,h,auto==='low'?'low':'high',1)},quality:()=>auto,
+      restore:()=>{shared.blur=false;look_.mood(game.place.key==='factory'?null:game.place.look);ratio=0;size()}});
+    api.current.studio=studio;
     let graphics=live.current.opts.graphics;
     const watch=new ResizeObserver(size);watch.observe(host);size();
 
@@ -184,7 +196,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
     const marker=new THREE.Group(),paint=()=>new THREE.MeshBasicMaterial({transparent:true,opacity:.92,depthWrite:false,toneMapped:false});
     const point_=new THREE.Mesh(new THREE.OctahedronGeometry(.34),paint());point_.scale.y=1.5;const floor_=new THREE.Mesh(new THREE.RingGeometry(.75,.95,48),paint());floor_.rotation.x=-Math.PI/2;floor_.position.y=.13;marker.add(point_,floor_);marker.visible=false;scene.add(marker);let shown=false,dataAt=null;
     function frame(now){
-      raf=requestAnimationFrame(frame);const dt=Math.min(.05,(now-last)/1000);last=now;T+=dt;const t=T,l=live.current,o=l.opts;
+      raf=requestAnimationFrame(frame);const dt=Math.min(.05,(now-last)/1000);last=now;if(studio.rolling)return;T+=dt;const t=T,l=live.current,o=l.opts;
       if(l.data&&l.data!==dataAt){dataAt=l.data;world.update(l.data,l.words)}
       since+=dt;
       if(mode==='pick'){
@@ -261,6 +273,8 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
       const lean=Math.atan2(Math.sin(Math.atan2(wx,wz)-player.face),Math.cos(Math.atan2(wx,wz)-player.face)),lift=player.board?.36+Math.sin(t*3)*.03:0;
       me.g.position.set(player.x,player.y+lift,player.z);me.g.rotation.y=player.face+st.spin+(player.board?1.25:0);me.g.rotation.z=damp(me.g.rotation.z,mag>.05&&!o.first&&!player.board?-Math.max(-.6,Math.min(.6,lean))*Math.min(1,speed/SPRINT)*.3:0,8,dt);
       me.shade.visible=floor>-90&&player.y-floor<9;me.shade.position.y=.09-player.y-lift+floor;me.shade.scale.setScalar(Math.max(.35,1-(player.y-floor)*.08));
+      // Motion blur only when you are really moving.
+      shared.blur=mode==='play'&&speed>8;
       boardMesh.visible=player.board&&mode==='play'&&!o.first;if(boardMesh.visible){boardMesh.position.set(player.x,player.y+lift-.34,player.z);boardMesh.rotation.set(0,player.face,-lean*.4)}
       waving=Math.max(0,waving-dt);me.waveAmount=damp(me.waveAmount??0,waving>0?1:0,11,dt);
       const pose=st.pose||(sliding?'slide':dance||(player.board&&player.grounded?'ride':null));
@@ -345,7 +359,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
     }
     toPick();
     raf=requestAnimationFrame(frame);
-    return()=>{cancelAnimationFrame(raf);watch.disconnect();if(document.pointerLockElement)document.exitPointerLock();
+    return()=>{studio.stop();cancelAnimationFrame(raf);watch.disconnect();if(document.pointerLockElement)document.exitPointerLock();
       removeEventListener('keydown',down);removeEventListener('keyup',up);removeEventListener('blur',release);document.removeEventListener('pointerlockchange',lock);
       sound.close();game.dispose();hands.dispose();stage.dispose();look_.dispose();world.dispose();scene.environment?.dispose();renderer.dispose();renderer.forceContextLoss();canvas.remove();delete window.__walk};
   },[models]);
@@ -373,6 +387,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
       <button onClick={onLeave} aria-label="Leave the game"><DoorOpen size={20}/></button>
       <button onClick={()=>setMenu(m=>!m)} aria-expanded={menu} aria-label="Game settings"><Settings size={20}/></button>
       <button onClick={()=>set('sound',!opts.sound)} aria-label={opts.sound?'Mute':'Sound on'}>{opts.sound?<Volume2 size={20}/>:<VolumeX size={20}/>}</button>
+      {hud.place==='factory'&&<button onClick={()=>setFilming(true)} aria-label="Film studio"><Clapperboard size={20}/></button>}
       <button onClick={()=>setScreen('worlds')} aria-label="Worlds, shop and trophies"><MapIcon size={20}/></button>
       <button onClick={()=>api.current.boogie()} aria-label="Dance"><Music size={20}/></button>
       {(hud.place==='factory'||hud.place==='backlot')&&<button aria-pressed={hud.board} onClick={()=>api.current.ride()} aria-label="Hoverboard"><Wind size={20}/></button>}
@@ -405,6 +420,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
     {screen&&<GameMenu tab={screen} onTab={setScreen} won={won} place={hud.place} onGo={k=>{setScreen('');api.current.travel(k)}} onBuy={k=>api.current.buy(k)} onWear={k=>api.current.wear(k)} onClose={()=>setScreen('')}/>}
     {result&&<Results r={result} won={won} onRetry={()=>{setResult(null);api.current.retry()}} onNext={k=>{setResult(null);api.current.travel(k)}} onHome={()=>{setResult(null);api.current.travel('backlot')}}/>}
     </div>
+    {filming&&api.current.studio&&<StudioPanel studio={api.current.studio} auto={opts.autofilm} onAuto={v=>set('autofilm',v)} onClose={()=>setFilming(false)} onNote={s=>setToast('“'+s.title+'” has been filmed and cut')}/>}
     <div className={'g-wipe'+(closing?' on':'')} aria-hidden="true"/>
   </div>;
 }

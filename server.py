@@ -12,7 +12,7 @@ from studio import kit,notes
 from fastapi.responses import Response
 from studio.engine import Store, WorkflowError
 from studio.reference import analyze_local, ffprobe
-from studio import autopilot,publishing,social_queue,local_config,character_library,remote_render,production,missions,factory,jarvis
+from studio import autopilot,publishing,social_queue,local_config,character_library,remote_render,production,missions,factory,jarvis,gamefilm
 local_config.apply()
 from studio.voice import configured as voice_configured, estimate as voice_estimate
 from studio.kokoro_voice import status as kokoro_status
@@ -72,7 +72,7 @@ async def security(request:Request,call_next):
         # Enforce size before JSON decoding; multipart uploads have independent limits.
         try:cl=int(request.headers.get("content-length","0"))
         except ValueError:return JSONResponse({"error":"Invalid length"},status_code=400)
-        limit=remote_render.MAX_VIDEO+1024*1024 if remote_queue and remote_render.RESULT_PATH.fullmatch(request.url.path) else 52*1024*1024 if request.url.path=="/api/reference-file" else 250000
+        limit=gamefilm.MAX_TAKE if request.url.path.startswith(("/api/studio/take/","/api/studio/frames/")) else remote_render.MAX_VIDEO+1024*1024 if remote_queue and remote_render.RESULT_PATH.fullmatch(request.url.path) else 52*1024*1024 if request.url.path=="/api/reference-file" else 250000
         if cl>limit:
             return JSONResponse({"error":"Request too large"},status_code=413)
     response=await call_next(request)
@@ -352,6 +352,36 @@ async def jarvis_tts(payload:dict):
     try:audio=await jarvis.speech(payload.get("text") or "")
     except Exception:raise HTTPException(503,"Voice is unavailable")
     return Response(audio,media_type="audio/mpeg")
+
+@app.get("/api/studio/queue")
+def studio_queue():return {"scripts":gamefilm.queue(STORE,style,production.parked)}
+
+@app.get("/api/studio/voice/{episode_id}/{number}")
+def studio_voice(episode_id:int,number:int):
+    import asyncio
+    text=gamefilm.line(STORE,episode_id,number)
+    try:path=gamefilm.voice_file(STORE,text,lambda t:asyncio.run(jarvis.spoken(t)))
+    except WorkflowError:raise
+    except Exception:raise HTTPException(503,"Voice is unavailable")
+    return FileResponse(path,media_type="audio/mpeg",headers={"X-Word-Times":json.dumps(gamefilm.word_times(path,text))})
+
+async def _studio_body(request):
+    body=bytearray()
+    async for chunk in request.stream():
+        body+=chunk
+        if len(body)>gamefilm.MAX_TAKE:raise HTTPException(413,"That take is too big.")
+    return bytes(body)
+
+@app.post("/api/studio/frames/{episode_id}/{token}/{number}")
+async def studio_frames(episode_id:int,token:str,number:int,request:Request):
+    return gamefilm.frames(STORE,style,episode_id,token,number,await _studio_body(request))
+
+@app.post("/api/studio/take/{episode_id}")
+async def studio_take(episode_id:int,token:str,request:Request):
+    gamefilm.check(STORE,style,episode_id)
+    sound=await _studio_body(request)
+    from starlette.concurrency import run_in_threadpool
+    return await run_in_threadpool(gamefilm.finish,STORE,style,episode_id,token,sound)
 
 WRITING={"id":None,"at":0.}  # the one script the writer has in hand, so only that one says it is being written
 
@@ -929,7 +959,8 @@ async def scheduler():
     while True:
         try:
             await asyncio.to_thread(STORE.run_due)
-            if production.enabled():await asyncio.to_thread(production.tick,STORE,narration_providers(),render,lambda e:_awaiting_writer(e) or style.needs_ok(e))
+            # The game's own film studio films new scripts. The old renderer only does it if STUDIO_FILM=worker asks for it.
+            if production.enabled():await asyncio.to_thread(production.tick,STORE,narration_providers() if os.getenv('STUDIO_FILM')=='worker' else [],render,lambda e:_awaiting_writer(e) or style.needs_ok(e))
             else:await asyncio.to_thread(run_daily)
             n+=1
             await asyncio.to_thread(social_queue.run,STORE,poll=n%30==1)

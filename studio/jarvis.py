@@ -24,6 +24,18 @@ async def speech(text):
     return bytes(audio)
 
 
+async def spoken(text):
+    """The same voice, with when each word starts: (MP3 bytes, [[word, seconds]])."""
+    import edge_tts
+    audio, marks = bytearray(), []
+    async for chunk in edge_tts.Communicate(str(text)[:400], VOICE, rate="+6%", boundary="WordBoundary").stream():
+        if chunk["type"] == "audio":
+            audio += chunk["data"]
+        elif chunk["type"] == "WordBoundary":
+            marks.append([chunk["text"], chunk["offset"] / 1e7])
+    return bytes(audio), marks
+
+
 def quick_edit(title, scenes, request):
     """Return (title, scenes) for requests that need no language model, else None."""
     q = " ".join(request.strip().split())
