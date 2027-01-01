@@ -136,8 +136,16 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
     const powers=game.powers=createPowers(g);
     game.changed=p=>{const home=p.key==='factory';if(!home)game.places.made.backlot?.quiet?.();
       // Out in town the cast are in its buildings; back home they return to the floor.
-      cast.forEach((c,i)=>{const r=p.residents?.[i];c.g.visible=home||!!r;c.shade.visible=c.g.visible;c.call=c.due=c.wave=0;c.smooth=0;if(r){c.g.position.set(r.x,0,r.z);c.g.rotation.y=r.ry;c.shade.position.y=.09}else if(home){const at=ROAM[(i*2+1)%ROAM.length];c.g.position.set(at[0],0,at[1])}});look_.mood(home?null:p.look);setReelsShown(home);nearKey='';setPrompt(null)};
+      cast.forEach((c,i)=>{const r=p.residents?.[i];c.g.visible=home||!!r;c.shade.visible=c.g.visible;c.call=c.due=c.wave=0;c.smooth=0;if(r){c.g.position.set(r.x,0,r.z);c.g.rotation.y=r.ry;c.shade.position.y=.09}else if(home){const at=ROAM[(i*2+1)%ROAM.length];c.g.position.set(at[0],0,at[1])}});look_.mood(home?null:p.look);saddle(p);setReelsShown(home);nearKey='';setPrompt(null)};
     const setReelsShown=()=>{};
+    // Three of the others take boards and ride the circuit, each at their own pace and side of the deck.
+    const riders=[0,1,2].map(i=>{const b=createBoard({lamp:false});b.dress(['b-sunset','b-ocean','b-tiger'][i]);b.g.visible=false;scene.add(b.g);return{board:b,s:0,v:12.5+i*2,lat:[-.8,.8,.1][i],f:null,q:new THREE.Quaternion(),m:new THREE.Matrix4(),x:new THREE.Vector3()}});
+    const saddle=p=>{const rail=home_(p)?null:p.rail;riders.forEach((r,i)=>{const c=cast[i];r.board.g.visible=!!rail&&!!c;if(!c)return;if(!rail){if(c.ride){c.ride=null;c.g.rotation.set(0,c.g.rotation.y,0)}return}c.ride=r;r.s=rail.path.length*(i+.4)/3;c.g.visible=true;c.shade.visible=false;r.board.fit(c.t.info.height)})};
+    const home_=p=>p.key==='factory';
+    const gallop=(c,t,dt,rail)=>{const r=c.ride;r.s+=r.v*dt;r.f=rail.path.frame(r.s,r.f||{p:new THREE.Vector3(),t:new THREE.Vector3(),up:new THREE.Vector3(),side:new THREE.Vector3()});const f=r.f;
+      r.x.crossVectors(f.up,f.t).normalize();r.m.makeBasis(r.x,f.up,f.t);r.q.setFromRotationMatrix(r.m);const lift=.5+Math.sin(t*3+c.who)*.03;
+      c.g.position.copy(f.p).addScaledVector(f.side,r.lat).addScaledVector(f.up,.12+lift);r.board.g.position.copy(c.g.position).addScaledVector(f.up,-.04);r.board.g.quaternion.copy(r.q);c.g.quaternion.copy(r.q).multiply(yawQ.setFromAxisAngle(Y,1.25));
+      if(Math.hypot(f.p.x-player.x,f.p.z-player.z)<70){r.board.glow(t,.4,9);c.pose='ride';animate(c.t,{t:t+c.who*1.7,p:0,speed:0,vy:0,air:0,wave:0,squash:0,cheer:0,pose:'ride',poseK:1})}};
     const power=i=>{if(mode==='play'&&!g.busy)powers.use(i)};
     const slip=()=>{if(mode!=='play'||g.busy)return;if(player.slide>0){player.slide=0;rushLeft=2.4;return}player.wantSlide=.22};
     const ride=()=>{if(game.place.key!=='factory'&&game.place.key!=='backlot')return setToast('Hoverboards stay outside the levels');if(player.board&&game.place.rail?.on){if(!game.place.rail.canLeave)return setToast('Get off where the track is on the ground');game.place.rail.off()}player.board=!player.board;sound.grow();fx.burst(player.x,player.y+.2,player.z,12,{color:['#ff4d9d','#37d6ff'],speed:4});setHud(h=>({...h,board:player.board}))};
@@ -338,7 +346,8 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
       // Golden reels.
       if(indoor)for(const r of world.reels){const got=l.reels.includes(r.i);r.g.visible=!got;if(got)continue;r.g.rotation.y=t*2+r.i;r.g.position.y=1.1+Math.sin(t*2.4+r.i)*.15;
         if(Math.hypot(player.x-r.x,player.z-r.z)<1.1){const now_=[...l.reels,r.i];l.reels=now_;save(REELS,now_);setReels(now_);sound.reel();l.note('reels',r.i);setToast(now_.length===world.reels.length?'Every golden reel found!':'Golden reel '+now_.length+' of '+world.reels.length)}}
-      if(!indoor&&game.place.residents)for(const c of cast){const p=c.g.position,d=Math.hypot(player.x-p.x,player.z-p.z);if(!c.g.visible||d>45)continue;c.shade.position.set(p.x,.09,p.z);
+      if(!indoor&&game.place.rail&&!busy)for(const c of cast)if(c.ride)gallop(c,t,dt,game.place.rail);
+      if(!indoor&&game.place.residents)for(const c of cast){if(c.ride)continue;const p=c.g.position,d=Math.hypot(player.x-p.x,player.z-p.z);if(!c.g.visible||d>45)continue;c.shade.position.set(p.x,.09,p.z);
         const close=d<3.2;if(close)c.g.rotation.y=turn(c.g.rotation.y,Math.atan2(player.x-p.x,player.z-p.z),6,dt);c.wave=Math.max(0,c.wave-dt);if(c.due>0){c.due-=dt;if(c.due<=0)c.wave=2.2}c.waving=damp(c.waving,c.wave>0?1:0,11,dt);animate(c.t,{t:t+c.who*1.7,p:0,speed:0,vy:0,air:0,wave:c.waving,squash:0,cheer:0})}
       if(!indoor&&game.place.screens&&l.data&&game.place.shown!==l.data)game.place.screens((l.data.episodes||[]).filter(e=>e.video&&e.approval!=='rejected').sort((a,b)=>b.id-a.id).map(e=>e.id),game.place.shown=l.data);
       if(indoor)world.tick(t,dt,player.x,player.z);fx.tick(dt);

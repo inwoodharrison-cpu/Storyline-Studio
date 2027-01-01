@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {clouds,kit,meadow,piece,prepare,pool,random,shared,sky,water,wet} from './walkKit.js';
-import {loadProps} from './walkAssets.js';
+import {loadProps,texture} from './walkAssets.js';
 import {air,jets} from './walkAir.js';
 import {cloth} from './walkCloth.js';
 import {sign} from './walkWorld.js';
@@ -257,7 +257,11 @@ function backlot(){
   p.look={photo:'backlot',at:[.7,0,-.7],light:2.7,clouds:.34,lamp:'#ffeccb',near:110,far:330,env:.78,fill:.06,down:'#7a8a4a'};
   p.spawn={x:0,y:0,z:30,yaw:0};p.floor=(x,z)=>Math.hypot(x,z)<TOWN_R||onHQ(x,z)?0:-Infinity;p.fallAt=-3.4;
   q.with({tex:'grass',rough:.95}).isle('#567a33','#85603f',TOWN_R,0,0,0,20);
-  q.with({tex:'crumb',rough:1}).cyl('#ffe3a6',TOWN_R+5,TOWN_R+9,2,0,-2.2,0,0,0,64);
+  // The beach has its own sand: the shared surface material went black on the shaded side of a ring this big.
+  {const grain=(rx,ry,n)=>{const t=texture(n).clone();if(n==='sand-c')t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rx,ry);t.needsUpdate=true;return t};
+    const sand=(rx,ry)=>new THREE.MeshStandardMaterial({color:'#fff0c8',map:grain(rx,ry,'sand-c'),normalMap:grain(rx,ry,'sand-n'),roughness:.95,emissive:'#4a3a1c'});
+    const beach=new THREE.Mesh(new THREE.CylinderGeometry(TOWN_R+5,TOWN_R+9,2,96),[sand(200,1),sand(64,64),sand(1,1)]);beach.position.y=-2.2;beach.receiveShadow=true;p.group.add(beach);
+    const bank=new THREE.Mesh(new THREE.CylinderGeometry(TOWN_R+.15,TOWN_R+.9,1.2,96,1,true),new THREE.MeshStandardMaterial({color:'#d8b48c',map:grain(220,1,'soil-c'),normalMap:grain(220,1,'soil-n'),roughness:1,emissive:'#33200f'}));bank.material.map.colorSpace=THREE.SRGBColorSpace;bank.position.y=-.62;p.group.add(bank)}
   const pave=(w,d,x,z,ry=0,c='#d9b98c')=>q.with({tex:'brick',rough:.8}).box(c,w,.1,d,x,.01,z,ry,.04);
   q.with({tex:'brick',rough:.8}).cyl('#dcc096',13.5,13.5,.1,0,.02,4,0,0,56);q.ring('#e2a45f',13.5,.22,0,.06,4);pave(6,24,0,27);pave(26,5,24,22);pave(26,5,-24,22);
   const arrive=(x,z)=>LEVELS.some((l,i)=>{const a=(i-2.5)*.5,g=Math.sin(a),c=Math.cos(a),gx=g*29,gz=5-c*29;return[3,6,9].some(d=>Math.hypot(gx-g*d-x,gz+c*d-z)<6)});

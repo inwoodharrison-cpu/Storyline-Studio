@@ -82,7 +82,7 @@ export function kit(){
     cone:(c,r,h,x,y,z,rx=0,rz=0,seg=18)=>put(new THREE.ConeGeometry(r,h,seg),c,x,y,z,rx,0,rz),
     lathe:(c,points,x,y,z,sx=1,sz=1)=>put(new THREE.LatheGeometry(points.map(([a,b])=>new THREE.Vector2(a,b)),36),c,x,y,z,0,0,0,sx,1,sz),
     // A chunk of floating ground: flat on top, ragged underneath.
-    isle:(top,under,r,x,y,z,deep=6)=>{put(new THREE.CylinderGeometry(r,r*.97,.7,56),top,x,y-.35,z);const g=new THREE.ConeGeometry(r*.95,deep,40,6),p=g.attributes.position,R=rnd(71);for(let i=0;i<p.count;i++){const a=Math.atan2(p.getZ(i),p.getX(i)),j=1+.12*Math.sin(a*5)+.07*Math.sin(a*11+p.getY(i));p.setX(i,p.getX(i)*j);p.setZ(i,p.getZ(i)*j)}g.computeVertexNormals();put(g,under,x,y-.65-deep/2,z,Math.PI)},
+    isle:(top,under,r,x,y,z,deep=6)=>{put(new THREE.CylinderGeometry(r,r*.97,.7,56),top,x,y-.35,z);const g=new THREE.ConeGeometry(r*.95,deep,40,6),p=g.attributes.position,R=rnd(71);for(let i=0;i<p.count;i++){const a=Math.atan2(p.getZ(i),p.getX(i)),j=.86+.09*Math.sin(a*5)+.05*Math.sin(a*11+p.getY(i));p.setX(i,p.getX(i)*j);p.setZ(i,p.getZ(i)*j)}g.computeVertexNormals();put(g,under,x,y-.65-deep/2,z,Math.PI)},
     // A scanned model standing at x, y, z. Give it a height (h), a longest side (r) or an exact size (fit:[w,h,d]); top:true hangs it
     // from its upper face, which is how platforms use it; part picks one piece out of a set. Returns its finished size.
     prop(name,x,y,z,{h,r,fit,ry=0,rx=0,rz=0,part,top,lift=0}={}){
