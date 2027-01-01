@@ -5,7 +5,7 @@ import re
 # What a line has to mention for each object to appear.
 WORDS = {
     "alarm_clock": r"alarms?|snooz\w*", "fridge": r"fridges?|freezer", "milk": r"milk|carton", "sandwich": r"sandwich(?:es)?|tuna",
-    "crisps": r"crisps|chips|snacks?", "glue_stick": r"glue", "mug": r"mugs?|tea|coffee|cuppa|kettle", "toaster": r"toasters?|toast",
+    "crisps": r"crisps|chips|snacks?", "glue_stick": r"glue", "mug": r"mugs?|tea|coffee|cuppa", "kettle": r"kettles?", "toaster": r"toasters?|toast",
     "bread": r"bread|loaf", "bank_card": r"bank card|credit card|debit card|your card|free trial|subscriptions?|refund",
     "tablet": r"tablets?|ipads?", "laptop": r"laptops?|computers?|website|spreadsheets?|online form",
     "phone": r"phones?|apps?|text|texts|message|messages|group chat|photo|online|email|999|landline|call|calls",
@@ -16,7 +16,7 @@ WORDS = {
     "receipt": r"receipts?|bill|tickets?", "bell": r"bells?|doorbell", "clock": r"clock|watch", "warning_cone": r"cones?", "door": r"doors?|knock\w*",
     "umbrella": r"umbrellas?", "vending_machine": r"vending(?: machines?)?", "storm_cloud": r"rain\w*|storm|thunder|clouds?|drenched|soaked",
 }
-NEW = ("alarm_clock", "fridge", "milk", "sandwich", "crisps", "glue_stick", "mug", "toaster", "bread", "bank_card", "phone", "tablet", "laptop", "cash",
+NEW = ("alarm_clock", "fridge", "milk", "sandwich", "crisps", "glue_stick", "mug", "kettle", "toaster", "bread", "bank_card", "phone", "tablet", "laptop", "cash",
        "keys", "shopping_bag", "letter", "bin", "bus", "car")
 LARGE = ("fridge", "bin", "door", "vending_machine", "checkout", "trolley", "umbrella", "storm_cloud", "cloud")
 
@@ -270,6 +270,13 @@ def build(name, api, col, root):
         tube((0, 0, .22), .2, .42, "ff5fa2", .22, edge=.02)
         tube((0, 0, .425), .175, .02, "6b3a1e", .15)
         ring((.23, 0, .23), .11, .032, "ff5fa2", flat, rough=.22)
+    elif name == "kettle":
+        tube((0, 0, .03), .25, .06, "2a2233", .4, edge=.02)
+        tube((0, 0, .25), .24, .4, "3fc1c9", .2, top=.17, edge=.03)
+        tube((0, 0, .465), .165, .04, "2a2233", .3, edge=.015)
+        tube((0, 0, .51), .045, .06, "e3172b", .3, edge=.015)
+        tube((-.26, 0, .33), .035, .2, "3fc1c9", .2, (0, -.95, 0), top=.055)
+        ring((.21, 0, .28), .15, .034, "2a2233", flat, rough=.35)
     elif name == "toaster":
         box((0, 0, .26), (.72, .38, .46), "ff6b4a", .12, .2)
         box((0, 0, .03), (.66, .34, .06), "2a2233", .02)

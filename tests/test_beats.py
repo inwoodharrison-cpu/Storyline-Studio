@@ -22,7 +22,7 @@ class Beats(unittest.TestCase):
     def test_the_words_are_shown_literally(self):
         first = beats.fill(film())[0]["beats"]
         self.assertEqual([b["staging"] for b in first], ["feed", "follow", "bark"])
-        self.assertEqual((first[0]["with"], first[2]["with"]), ("crisps", "mug"))
+        self.assertEqual((first[0]["with"], first[2]["with"]), ("crisps", "kettle"))
         self.assertTrue(first[0]["plain"])  # it is only a machine until it follows him home
         self.assertNotIn("plain", first[1])
 

@@ -35,6 +35,7 @@ ACTS = {
     "says": ("somebody leans in and says it, with the words in a bubble", r"says?|said|asks?|asked|tells? you|told|shout\w* through|calls? through", "", [("pop", .1)]),
     "day": ("a page is torn off a giant calendar", r"mondays?|tuesdays?|wednesdays?|thursdays?|fridays?|saturdays?|sundays?|next week|weekend|tomorrow", "", [("paper", .3)]),
     "hug": ("he gives the thing a great big hug", r"hug\w*|cuddl\w*|love\w*|comfort\w*|cheer it up|pat\b|stroke\w*", "bedroom", [("squeak", .25)]),
+    "dig": ("the thing is nose down in the garden digging, with soil flying everywhere", r"digs?|digging|dug|holes?|bur(?:y|ies|ied)|flowerbeds?|(?:up|in) (?:the|your) garden", "field", [("leaves", .08), ("thud", .36), ("leaves", .6)]),
     "floor": ("the thing has the whole bed and he is flat out on the floor beside it", r"(?:take|have|on|sleep on) (?:the|your) (?:floor|sofa|settee|edge)|floor", "bedroom", [("thud", .06), ("squeak", .45)]),
     "fly": ("the thing floats off up into the sky and he hangs on", r"float\w*|fl(?:y|ies|ew)\b|takes? off|away it goes|gone", "field", [("whoosh", .1), ("gasp", .35)]),
 }
@@ -511,6 +512,24 @@ def _build(kind, c):
             settle = math.exp(-sec * 5) * math.sin(sec * 22) * .05
             place(prop, (.35, -.05, .62 + h * k / 2 + .9 * fall * fall + settle), k, (0, .03 * math.sin(sec * 2), .12))
             return {"L": (-.62, -.7, 1.18), "R": (-.42, -.6, 1.12)}, (math.radians(4), math.radians(-6))
+        return update, front
+
+    if kind == "dig":
+        k = fit(.95, 1.15, .8)
+        stand((-.95, .35, 0), 48)
+        people._ball("hole", col, None, (.3, -.15, .012), (.95, .6, .02), "3a2415", .95, 40)
+        for x, y, size in ((.95, .1, .34), (1.15, -.25, .24), (-.25, .35, .22)):
+            people._ball("heap", col, None, (x, y, .03), (size * 1.3, size, size * .8), "6b4226", .95, 24)
+        soil = [ball("soil", rng.choice(("6b4226", "553219", "7d5130")), rng.uniform(.03, .085), .95) for _ in range(34)]
+        way = [(rng.random(), rng.uniform(.5, 1.5), rng.uniform(1.9, 3.2), rng.uniform(-.5, .3)) for _ in soil]
+
+        def update(i, sec, t):
+            dip = abs(math.sin(sec * 7))
+            place(prop, (.22 + .05 * dip, -.05, h * k * .44 - .1 * dip), k, (.1, .42 + .2 * dip, .25))
+            for o, (phase, far, up, y) in zip(soil, way):
+                p = (sec * 1.35 + phase) % 1
+                o.location = (.45 + far * p, -.15 + y * p, max(.03, .12 + up * p - 2.9 * p * p))
+            return {"L": (-.98, -.12, 1.62), "R": (-.72, .02, 1.62)}, (math.radians(5), 0)
         return update, front
 
     if kind == "floor":

@@ -396,9 +396,9 @@ function Scene({data,crew,focus,floor,wide,paused,selected,onPick,onReady,tower:
         if(!p||first||still||e.replaced)return;phones.delete(e.id);bin.add(p.g,'−5 XP',()=>drop(e.id,p))});
       d.episodes.forEach(e=>{if(e.approval!=='approved'||approved.has(e.id))return;approved.add(e.id);const p=phones.get(e.id);if(p&&!first&&!still)bin.cheer(p.g.position,'+10 XP')});first=false;
       [...d.episodes].sort((a,b)=>(b.render_job?.status==='running')-(a.render_job?.status==='running')).filter(e=>e.approval!=='rejected').forEach(e=>{
-        const i=STATIONS.findIndex(s=>s[0]===e.station);if(i<0)return;const n=count[i]=(count[i]||0)+1;if(n>3)return;
+        const i=STATIONS.findIndex(s=>s[0]===e.station);if(i<0)return;const n=count[i]=(count[i]||0)+1;if(n>8)return;
         seen.add(e.id);let p=phones.get(e.id);if(!p){p=makePhone(e.id);phones.set(e.id,p);p.x=i*GAP-GAP;p.halo.material.color.set(STATIONS[i][3])}p.halo.material.color.set(STATIONS[i][3]);
-        p.target=i*GAP+(n-1)*.9-(Math.min(3,d.episodes.filter(x=>x.station===e.station&&x.approval!=='rejected').length)-1)*.45;p.busy=e.render_job?.status==='running';
+        const all=Math.min(8,mine[i].length),back=all>3?Math.floor(all/2):0,top=n>all-back,row=top?back:all-back,spot=top?n-1-(all-back):n-1;p.size=all>3?.66:1;p.lift=all>3?(top?.72:-.24):0;p.deep=top?-.32:0;p.target=i*GAP+(spot-(row-1)/2)*(all>3?.66:.9);p.busy=e.render_job?.status==='running';
         const state=[e.station,e.title,e.render_job?.status,e.render_job?.frames_rendered,!!e.video,e.approval,e.scenes.length].join('|');
         p.paint=()=>{drawPhone(p.c.getContext('2d'),e,i,p.photo);p.texture.needsUpdate=true};p.e=e;signs.marker(p,need.get(e.id));
         if(state!==p.drawn){p.drawn=state;p.paint()}
@@ -406,7 +406,7 @@ function Scene({data,crew,focus,floor,wide,paused,selected,onPick,onReady,tower:
           const img=new Image();img.onload=()=>{if(!p.photo){p.photo=img;p.paint()}};img.src=poster(e)}
       });
       for(const[id,p] of phones)if(!seen.has(id))drop(id,p);
-      STATIONS.forEach(([k],i)=>{signs.say(i,doing(d,k));signs.more(i,Math.max(0,(count[i]||0)-3))});
+      STATIONS.forEach(([k],i)=>{signs.say(i,doing(d,k));signs.more(i,Math.max(0,(count[i]||0)-8))});
       const done=d.episodes.find(e=>e.video&&!e.approval)||d.episodes.find(e=>e.video);
       if(done&&done.id!==screenId){screenId=done.id;video.src='/api/episodes/'+done.id+'/video';video.play().catch(()=>{});const id=done.id,put=m=>{if(screenId!==id)return;panel.material.map=m;panel.material.needsUpdate=true};video.onplaying=()=>put(videoTexture);new THREE.TextureLoader().load(poster(done),t=>{t.colorSpace=THREE.SRGBColorSpace;if(panel.material.map!==videoTexture||video.readyState<3)put(t)});panel.userData={type:'episode',id:done.id};if(!pick.includes(panel))pick.push(panel)}
     };
@@ -518,7 +518,7 @@ const held=()=>live.current.wide||live.current.tower!=null;
       for(const p of phones.values()){if(p.mark){p.mark.gem.rotation.y=t*1.6;p.mark.gem.position.y=1.2+Math.sin(t*2.6)*.05}p.x+=(p.target-p.x)*(1-Math.exp(-dt*1.6));p.g.visible=Math.abs(p.x-at.x)<reach;if(!p.g.visible){p.film&&!p.film.paused&&p.film.pause();continue}
         // Point at a card and it lifts, turns to you and lights up; press it and it pops.
         const chosen=(hover?.type==='episode'&&hover.id===p.id)||live.current.selected===p.id;p.glow+=((chosen?1:0)-p.glow)*(1-Math.exp(-dt*11));p.pop=Math.max(0,p.pop-dt*3.2);const kick=Math.sin(Math.PI*p.pop)*.16;
-        p.g.position.set(p.x,1.68+(p.busy?Math.sin(t*4)*.04:0)+p.glow*.1,.9+p.glow*.42);p.g.rotation.y=Math.sin(t*.7+p.target)*.14*(1-p.glow);p.g.scale.setScalar(1+p.glow*.1+kick);
+        p.g.position.set(p.x,1.68+p.lift+(p.busy?Math.sin(t*4)*.04:0)+p.glow*.1,.9+p.deep+p.glow*.42);p.g.rotation.y=Math.sin(t*.7+p.target)*.14*(1-p.glow);p.g.scale.setScalar(p.size*(1+p.glow*.1+kick));
         const light=Math.min(1,p.glow*.85+p.pop+(p.busy?.22+.12*Math.sin(t*3):0));p.halo.visible=light>.02;p.halo.material.opacity=light*.9;p.halo.scale.setScalar(1+p.pop*.35+.03*Math.sin(t*4));p.front.material.color.setScalar(.89+p.glow*.11);
         // Only the phones in front of you play, a few pictures a second.
         const near=Math.abs(p.x-at.x)<3.2;if(p.film&&!still){if(near&&p.film.paused&&!p.asked){p.asked=true;p.film.play().catch(()=>{}).finally(()=>{p.asked=false})}else if(!near&&!p.film.paused)p.film.pause()}

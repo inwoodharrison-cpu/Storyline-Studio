@@ -57,7 +57,7 @@ def run_job(url, password, job):
     out = work / f"job-{job['attempt_id']}"
     out.mkdir(parents=True, exist_ok=True)
     print(f"Rendering episode {job['episode_id']}...", flush=True)
-    finished = threading.Event()
+    finished, begun = threading.Event(), time.time() - 2
 
     def send(stage, done=0, total=0, picture=None):
         try:
@@ -72,7 +72,7 @@ def run_job(url, password, job):
     def report():
         while not finished.wait(8):
             try:
-                found = next(out.glob(".episode-work-*/render.json"), None)
+                found = max((f for f in out.glob(".episode-work-*/render.json") if f.stat().st_mtime > begun), key=lambda f: f.stat().st_mtime, default=None)  # not one left by an attempt that was stopped
                 if not found:
                     send("Recording the voice and matching the mouths")
                     continue
@@ -142,6 +142,8 @@ def writers_log(message):
 
 
 CARD = threading.Lock()  # one job at a time on the graphics card: filming, or writing with the big model
+WROTE = [0]  # scripts and changes finished since this window opened
+RESTING = threading.Event()  # set while the writer has nothing in front of them
 CAMERA = threading.Event()  # set while filming wants or has the card
 NOW = {}  # what the agents on this PC are doing, sent to the factory floor
 
@@ -255,6 +257,14 @@ def office(url, password, once=False):
         time.sleep(4)
 
 
+def writers_turn(most=3, minutes=12):
+    """Between two films the writer gets a proper go at the pile, so scripts do not queue up behind the camera."""
+    RESTING.clear()
+    start, stop = WROTE[0], time.time() + minutes * 60
+    while time.time() < stop and WROTE[0] - start < most and not RESTING.wait(5):
+        pass
+
+
 def opening_line(url, password):
     """When the owner has no opening line yet, or asks for more, finding one comes before anything else."""
     job = request(f"{url}/api/worker/research", password)
@@ -281,6 +291,7 @@ def _edit(url, password):
     except Exception:
         writer = 0
     edit = request(f"{url}/api/worker/edit?writer={writer}", password)["edit"]
+    RESTING.clear() if edit and edit["id"] != "ideas" else RESTING.set()
     if not edit:
         return
     if edit["id"] == "ideas":
@@ -317,6 +328,7 @@ def _edit(url, password):
         request(f"{url}/api/worker/edit/{edit['id']}", password, json.dumps(payload).encode(), "application/json")
     except urllib.error.HTTPError as exc:
         print(f"The change was rejected ({exc.code}).", flush=True)
+    WROTE[0] += 1
 
 
 def run_preview(url, password):
@@ -358,7 +370,7 @@ def main(once=False):
                     rest()
                     run_job(url, password, job)
                 CAMERA.clear()
-                time.sleep(20)  # let the writer in before the next video
+                writers_turn()
             else:
                 try:
                     if CARD.acquire(blocking=False):
