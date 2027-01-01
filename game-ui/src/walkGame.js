@@ -47,18 +47,20 @@ export function createGame({scene,factory,player,fx,sound,hud,store,who,tall,say
     place.gates?.forEach(g=>g.allow(open(s(),g.level)));hearts=full();invul=0;run=level()?{t:0,at:place.spawn,over:false}:null;
   }
   const seat=(m,x,y,z)=>{const b=m.b;m.dx=x-m.g.position.x;m.dy=y-m.g.position.y;m.dz=z-m.g.position.z;m.g.position.set(x,y,z);b.x0=x-m.w/2;b.x1=x+m.w/2;b.z0=z-m.d/2;b.z1=z+m.d/2;b.y0=y-m.high;b.h=y};
-  function enter(key){
+  function enter(key,at){
     place.group.visible=false;const from=place.key;place=key==='factory'?factory:places.get(key);place.group.visible=true;api.place=place;shared.arm.value=0;
     fx.clear();api.powers.stop();player.board=false;reset();
     let a=place.spawn;if(key==='backlot'){const g=place.gates.find(g=>g.key===from);if(g)a={x:g.x+sin(g.yaw)*9,y:0,z:g.z+cos(g.yaw)*9,yaw:g.yaw+PI}}if(key==='factory'&&from==='backlot')a={x:0,y:0,z:-1.2,yaw:PI};
-    warp(a.x,a.y,a.z,a.yaw);const l=level();const next=LEVELS.find((l,i)=>!s().levels[l.key]&&open(s(),i));
+    if(at)a=at;warp(a.x,a.y,a.z,a.yaw);if(at){safeSpot={...at};nudge(at)}const l=level();const next=LEVELS.find((l,i)=>!s().levels[l.key]&&open(s(),i));
     hud({place:key,title:place.title,hearts,full:full(),boss:l?.boss?1:null,racing:false,board:false,say:l?l.say:key==='backlot'?(next?'Next up: '+next.title:'You have finished every world'):''});showCoins();
     api.changed?.(place);if(l)sound.start();
   }
   // Close the curtain, change the set behind it, open it again.
-  function travel(key){if(travelling)return;travelling=true;armed=false;release();sound.whoosh();wipe(true);const done=()=>{travelling=false;setTimeout(()=>wipe(false),90)};
+  // A fast-travel spot that something is standing on gets shifted to the nearest clear ground.
+  function nudge(a){const clear=(x,z)=>!api.blocked(x,z,.5,0,1.6)&&place.floor(x,z)>-1e9;if(clear(a.x,a.z))return;for(let r=1;r<9;r+=.6)for(let i=0;i<16;i++){const x=a.x+sin(i*PI/8)*r,z=a.z+cos(i*PI/8)*r;if(clear(x,z)){warp(x,a.y,z,a.yaw);return}}}
+  function travel(key,at){if(travelling)return;travelling=true;armed=false;release();sound.whoosh();wipe(true);const done=()=>{travelling=false;setTimeout(()=>wipe(false),90)};
     // The curtain stays shut until that world's models have arrived.
-    Promise.all([key==='factory'?null:places.load(key),new Promise(r=>setTimeout(r,420))]).then(()=>{try{enter(key)}finally{done()}},e=>{console.error(e);done();say('That world would not load. Check your connection and try again')})}
+    Promise.all([key==='factory'?null:places.load(key),new Promise(r=>setTimeout(r,420))]).then(()=>{try{if(place.rail?.on)place.rail.off();enter(key,at)}finally{done()}},e=>{console.error(e);done();say('That world would not load. Check your connection and try again')})}
 
   function hurt(x,z){if(invul>0||powers().safe>0||!run||run.over)return;hearts--;invul=1.7;sound.ouch();shake(.7);hitch(.08);const d=hypot(player.x-x,player.z-z)||1;player.vx=(player.x-x)/d*11;player.vz=(player.z-z)/d*11;player.vy=6;player.grounded=false;fx.burst(player.x,player.y+1,player.z,16,{color:['#ff3d5f','#fff']});hud({hearts});if(hearts<=0)again()}
   function fall(){sound.splash();shared.splash.value.set(player.x,player.z,shared.time.value);fx.burst(player.x,place.fallAt+1,player.z,30,{color:place.splash||['#fff'],speed:7,up:9});shake(.4);

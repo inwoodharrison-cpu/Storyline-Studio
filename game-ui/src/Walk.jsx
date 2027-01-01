@@ -2,7 +2,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import * as THREE from 'three';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
-import {ArrowUp,Camera,ChevronsDown,Clapperboard,DoorOpen,Eye,Hand,Map as MapIcon,Megaphone,Music,Settings,Volume2,VolumeX,Wind,Zap} from 'lucide-react';
+import {ArrowUp,Camera,ChevronsDown,Clapperboard,DoorOpen,Eye,Hand,Map as MapIcon,Megaphone,Music,Settings,Trophy,Volume2,VolumeX,Wind,Zap} from 'lucide-react';
 import {NAMES} from './cast.js';
 import {loadToys} from './walkToys.js';
 import {animate,DANCES} from './walkAnim.js';
@@ -12,6 +12,9 @@ import {noises} from './walkSound.js';
 import {createPowers,createHands,POWERS} from './walkPowers.js';
 import {createMoves,ledge,OPEN,LEVELS as PACED,EYE,TAC} from './walkMoves.js';
 import {createDeck} from './walkDeck.js';
+import {createMap} from './walkMap.js';
+import {portrait} from './walkPortrait.js';
+import {buildDirector} from './walkDirector.js';
 import {OUTFITS,wearOutfit} from './walkOutfits.js';
 import {createPad,navigate,choose as padChoose} from './walkPad.js';
 import {blank,createGame,wallet} from './walkGame.js';
@@ -68,7 +71,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
       const added=got.current.add(KEYS[w],j.id,key??0);if(added)setCounts(tally(w));if(got.current.list(KEYS[w],j.id).length>=j.need)claim(w,j)}};
   const sendIdea=async text=>{try{const r=await fetch('/api/ideas/own',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({idea:text})}),j=await r.json().catch(()=>({}));
       if(!r.ok||j.error)return j.error||j.detail||'The studio did not take that. Try again.';note('idea',j.episode_id);setToast('Sent to Research');return''}catch{return'Could not reach the studio. Try again.'}};
-  const live=useRef({}),api=useRef({});
+  const live=useRef({}),api=useRef({}),atlasEl=useRef(null);
   const pickOne=i=>{if(i===who)return;setWho(i);save('who',i);api.current.choose?.(i)};
   const [filming,setFilming]=useState(false);
   live.current={pickOne,note,claim,screen:screen||result||(filming?'studio':''),board,tracked,data,next,words,blocked,opts,menu,run,who,onStation,onEpisode,onNext,reels};
@@ -124,6 +127,8 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
     const jump=()=>{player.buffer=.13;player.held=true};
     // Phones keep their own buttons where the instruments would sit.
     const touchOnly=matchMedia('(pointer:coarse)').matches,deck=createDeck(renderer);
+    // The map is built the first time it is opened.
+    let atlas=null;const theMap=()=>atlas||(atlas=createMap(renderer,atlasEl.current,{level:live.current.opts.graphics==='low'?'low':'high',onClose:()=>setScreen(''),onGo:p=>{setScreen('');sound.grow();const[world,x,z,yaw]=p.to;game.travel(world,x==null?{...(world==='factory'?{x:0,y:0,z:2.5,yaw:0}:{})}:{x,y:0,z,yaw})}}));
     // What the instruments show, read from the game each frame.
     const drawDeck=(dt,t,l,o)=>{const w=l.who,m=moves.m,sp=Math.hypot(player.vx,player.vz),st_=m.mantle?'mantle':player.board?'ride':m.stance!=='stand'?m.stance:!player.grounded?'air':m.sprinting?(m.tac?'tac':'sprint'):sp>.5?'walk':'stand';
       let turn=cam.yaw-deckYaw;turn=Math.atan2(Math.sin(turn),Math.cos(turn))/(dt||1);deckYaw=cam.yaw;
@@ -179,19 +184,20 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
     const back=()=>{if(live.current.menu)return setMenu(false);if(live.current.screen)return setScreen('');dispatchEvent(new KeyboardEvent('keydown',{code:'Escape',key:'Escape',bubbles:true}));document.querySelector('[role="dialog"] [aria-label^="Close"]')?.click()};
     const TRICK_PAD={x:'KeyA',b:'KeyS',y:'KeyW',lb:'KeyQ',rb:'KeyZ',lt:'KeyD',rt:'KeyR'};
     const padDown=n=>{sound.wake();
+      if(live.current.screen==='map'){atlas?.press(n);return}
       if(covered()){if(n==='up'||n==='down'||n==='left'||n==='right')navigate(n);else if(n==='a')padChoose();else if(n==='b'||n==='start'||n==='back')back();return}
       document.activeElement?.blur?.();
       if(player.board&&!player.grounded&&TRICK_PAD[n]){const k=ride_.start(TRICK_PAD[n],true);if(k){sound.trick();setTrick({name:k.name,n:Date.now()})}return}
       if(n==='a')jump();else if(n==='b')crouch();else if(n==='x')act();else if(n==='y')ride();else if(n==='lb')call();else if(n==='rb')boogie();
       else if(n==='rt')power(0);else if(n==='lt'){if(player.board)keys.add('KeyX');else power(1)}
       else if(n==='l3'){if(padSprint){moves.m.tac=moves.m.tacLeft>.3}else padSprint=true}else if(n==='r3')view();
-      else if(n==='up')wave();else if(n==='down')photo=true;else if(n==='back')setScreen('worlds');else if(n==='start')setMenu(true)};
+      else if(n==='up')wave();else if(n==='down')photo=true;else if(n==='back')setScreen('map');else if(n==='start')setMenu(true)};
     const padUp=n=>{if(n==='a')player.held=false;else if(n==='b')uncrouch();else if(n==='lt')keys.delete('KeyX')};
     const ride=()=>{if(game.place.key!=='factory'&&game.place.key!=='backlot')return setToast('Hoverboards stay outside the levels');if(player.board&&game.place.rail?.on){if(!game.place.rail.canLeave)return setToast('Get off where the track is on the ground');game.place.rail.off()}player.board=!player.board;sound.grow();fx.burst(player.x,player.y+.2,player.z,12,{color:['#ff4d9d','#37d6ff'],speed:4});setHud(h=>({...h,board:player.board}))};
     const boogie=()=>{dance=DANCES[danceN++%DANCES.length];sound.start()};
-    window.__walkStance=()=>moves.m.stance;api.current={outfit,jump,crouch,uncrouch,jumpEnd:()=>{player.held=false},call,act,view,release,wave,choose,spawn,toPick,power,slip,ride,boogie,snap:()=>{photo=true},travel:k=>game.travel(k),retry:()=>game.retry(),buy:k=>game.buy(k),wear:k=>game.wear(k),hover:i=>stage.hover(i),cheer:()=>{cheering=1.6;sound.reel()}};
+    window.__walkStance=()=>moves.m.stance;api.current={outfit,jump,crouch,uncrouch,jumpEnd:()=>{player.held=false},call,act,view,release,wave,choose,spawn,toPick,power,slip,ride,boogie,snap:()=>{photo=true},travel:(k,at)=>game.travel(k,at),retry:()=>game.retry(),buy:k=>game.buy(k),wear:k=>game.wear(k),hover:i=>stage.hover(i),cheer:()=>{cheering=1.6;sound.reel()}};
     game.cheer=()=>{cheering=2.4};
-    window.__walk={outfit:(i,n)=>api.current.outfit(i,n),studio:()=>studio,renderer,scene,camera,load:()=>Promise.all([game.places.loadAll(),world.dress()]),info:()=>{renderer.info.autoReset=false;renderer.info.reset();look_.render(.016);const r={...renderer.info.render};renderer.info.autoReset=true;return r},player,cam,world,all,spawn,stage,game,powers,keys,act,near:()=>near,teleport:(x,z,yaw,y=0)=>{Object.assign(player,{x,z,y,vx:0,vz:0,vy:0,on:null});focus.set(x,y+1,z);if(yaw!=null)cam.yaw=yaw},
+    window.__walk={portrait:o=>portrait(renderer,null,{...o,build:buildDirector}),map:()=>theMap(),openMap:()=>setScreen('map'),outfit:(i,n)=>api.current.outfit(i,n),studio:()=>studio,renderer,scene,camera,load:()=>Promise.all([game.places.loadAll(),world.dress()]),info:()=>{renderer.info.autoReset=false;renderer.info.reset();look_.render(.016);const r={...renderer.info.render};renderer.info.autoReset=true;return r},player,cam,world,all,spawn,stage,game,powers,keys,act,near:()=>near,teleport:(x,z,yaw,y=0)=>{Object.assign(player,{x,z,y,vx:0,vz:0,vy:0,on:null});focus.set(x,y+1,z);if(yaw!=null)cam.yaw=yaw},
       // Runs the game forward without drawing, so a whole level can be checked in seconds.
       run:(n,dt=1/60)=>{for(let i=0;i<n;i++){T+=dt;since+=dt;padTick(dt);step(dt,T,live.current,live.current.opts)}}};
 
@@ -203,7 +209,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
       keys.add(e.code);if(e.repeat)return;sound.wake();
       // On the board, Alt plus a key is a trick. It needs air under you.
       if(player.board&&(e.altKey||e.key==='Alt')){e.preventDefault();if(e.key==='Alt')return;const k=ride_.start(e.code,!player.grounded&&mode==='play');if(k){sound.trick();setTrick({name:k.name,n:Date.now()})}else if(TRICKS[e.code]&&player.grounded)setToast('Jump first: tricks need air');return}
-      if(e.code==='Space')jump();if(e.code==='KeyE'||e.code==='Enter')act();if(e.code==='KeyQ')call();if(e.code==='KeyF')wave();if(e.code==='KeyV')view();if(e.code==='KeyR'||e.code==='Digit1')power(0);if(e.code==='KeyT'||e.code==='Digit2')power(1);if(e.code==='KeyC')crouch();if(e.code==='KeyZ')prone();if(e.code==='ShiftLeft'||e.code==='ShiftRight')moves.tapSprint();if(e.code==='KeyH')ride();if(e.code==='KeyG')boogie();if(e.code==='KeyP')photo=true;if(e.code==='KeyM'||e.code==='Tab'){e.preventDefault();setScreen('worlds')}};
+      if(e.code==='Space')jump();if(e.code==='KeyE'||e.code==='Enter')act();if(e.code==='KeyQ')call();if(e.code==='KeyF')wave();if(e.code==='KeyV')view();if(e.code==='KeyR'||e.code==='Digit1')power(0);if(e.code==='KeyT'||e.code==='Digit2')power(1);if(e.code==='KeyC')crouch();if(e.code==='KeyZ')prone();if(e.code==='ShiftLeft'||e.code==='ShiftRight')moves.tapSprint();if(e.code==='KeyH')ride();if(e.code==='KeyG')boogie();if(e.code==='KeyP')photo=true;if(e.code==='KeyM'||e.code==='Tab'){e.preventDefault();setScreen('map')}};
     const up=e=>{if(e.key==='Alt'&&player.board)e.preventDefault();keys.delete(e.code);if(e.code==='Space')player.held=false;if(e.code==='KeyC')uncrouch()};
     // Mouse to look once clicked; on touch the left thumb walks and the right thumb looks.
     const pads=new Map(),canvas=renderer.domElement;
@@ -273,7 +279,8 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
       slow=slow*.95+(dt>.024?1:0)*.05;if(slow>.6&&frames>150){if(ratio>1){ratio=Math.max(1,ratio-.2);size()}else if(o.graphics==='auto'&&auto!=='low'){auto=LEVELS[LEVELS.indexOf(auto)-1];size()}slow=0;frames=150}
       if(o.graphics!==graphics){graphics=o.graphics;ratio=0;size()}
       look_.follow(player.x,player.z,game.place.key==='factory'?0:player.y);game.place.sky?.position.copy(camera.position);look_.drain(powers.st.freeze>0?Math.min(1,powers.st.freeze*2):0);
-      if(!l.blocked){look_.render(dt);if(mode==='play'&&!l.menu&&!l.screen&&!touchOnly)drawDeck(dt,t,l,o)}
+      if(l.screen==='map'){const m=theMap();if(!m.open)m.show({place:game.place.key,x:player.x,z:player.z});m.frame(dt,t);m.render(dt)}
+      else{if(atlas?.open)atlas.hide();if(!l.blocked){look_.render(dt);if(mode==='play'&&!l.menu&&!l.screen&&!touchOnly)drawDeck(dt,t,l,o)}}
       if(photo){photo=false;sound.shutter();canvas.toBlob(b=>{if(!b)return;const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='storyline-'+Date.now()+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000);setToast('Photo saved')},'image/png')}
       if(!shown){shown=true;setReady(true)}
     }
@@ -483,7 +490,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
     }
     toPick();
     raf=requestAnimationFrame(frame);
-    return()=>{studio.stop();cancelAnimationFrame(raf);watch.disconnect();if(document.pointerLockElement)document.exitPointerLock();
+    return()=>{studio.stop();atlas?.dispose();cancelAnimationFrame(raf);watch.disconnect();if(document.pointerLockElement)document.exitPointerLock();
       removeEventListener('keydown',down);removeEventListener('keyup',up);removeEventListener('blur',release);document.removeEventListener('pointerlockchange',lock);
       sound.close();game.dispose();hands.dispose();stage.dispose();look_.dispose();world.dispose();scene.environment?.dispose();deck.dispose();renderer.dispose();renderer.forceContextLoss();canvas.remove();delete window.__walk};
   },[models]);
@@ -512,7 +519,8 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
       <button onClick={()=>setMenu(m=>!m)} aria-expanded={menu} aria-label="Game settings"><Settings size={20}/></button>
       <button onClick={()=>set('sound',!opts.sound)} aria-label={opts.sound?'Mute':'Sound on'}>{opts.sound?<Volume2 size={20}/>:<VolumeX size={20}/>}</button>
       {hud.place==='factory'&&<button onClick={()=>setFilming(true)} aria-label="Film studio"><Clapperboard size={20}/></button>}
-      <button onClick={()=>setScreen('worlds')} aria-label="Worlds, shop and trophies"><MapIcon size={20}/></button>
+      <button onClick={()=>setScreen('map')} aria-label="City map"><MapIcon size={20}/></button>
+      <button onClick={()=>setScreen('worlds')} aria-label="Worlds, shop and trophies"><Trophy size={20}/></button>
       <button onClick={()=>api.current.boogie()} aria-label="Dance"><Music size={20}/></button>
       {(hud.place==='factory'||hud.place==='backlot')&&<button aria-pressed={hud.board} onClick={()=>api.current.ride()} aria-label="Hoverboard"><Wind size={20}/></button>}
       <button onClick={()=>api.current.snap()} aria-label="Take a photo"><Camera size={20}/></button>
@@ -527,7 +535,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
     </div>}
     {!menu&&<Powers ref={powersEl} who={who} touch={touch} onPower={i=>api.current.power(i)} tip={!hud.used}/>}
     {prompt&&!menu&&<button className="walk-prompt" style={{'--c':prompt.color}} onClick={()=>api.current.act()}>{touch?<Hand size={18}/>:<kbd>E</kbd>}{prompt.say}</button>}
-    {!touch&&!locked&&ready&&!menu&&<p className="walk-help"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move, <kbd>Shift</kbd> sprint, <kbd>Space</kbd> jump (twice to flip), <kbd>C</kbd> slide, <kbd>E</kbd> use, <kbd>M</kbd> worlds, <kbd>H</kbd> hoverboard, <kbd>G</kbd> dance, <kbd>V</kbd> first person. Click to look with the mouse.</p>}
+    {!touch&&!locked&&ready&&!menu&&<p className="walk-help"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move, <kbd>Shift</kbd> sprint, <kbd>Space</kbd> jump (twice to flip), <kbd>C</kbd> slide, <kbd>E</kbd> use, <kbd>M</kbd> map, <kbd>H</kbd> hoverboard, <kbd>G</kbd> dance, <kbd>V</kbd> first person. Click to look with the mouse.</p>}
     {touch&&<>
       <div className="walk-stick" ref={stick}><i ref={knob}/></div>
       <div className="walk-pad">
@@ -552,10 +560,11 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
       <button className="btn outline wide" onClick={()=>{setMenu(false);api.current.toPick()}}>Change character</button>
       <button className="btn outline wide" onClick={()=>{save(REELS,[]);setReels([]);setMenu(false)}}>Hide the golden reels again</button>
       <button className="btn primary wide" onClick={()=>setMenu(false)}>Back to the game</button></div>}
-    {screen&&<GameMenu tab={screen} onTab={setScreen} won={won} place={hud.place} onGo={k=>{setScreen('');api.current.travel(k)}} onBuy={k=>api.current.buy(k)} onWear={k=>api.current.wear(k)} onClose={()=>setScreen('')}/>}
+    {screen&&screen!=='map'&&<GameMenu tab={screen} onTab={setScreen} won={won} place={hud.place} onGo={k=>{setScreen('');api.current.travel(k)}} onBuy={k=>api.current.buy(k)} onWear={k=>api.current.wear(k)} onClose={()=>setScreen('')}/>}
     {result&&<Results r={result} won={won} onRetry={()=>{setResult(null);api.current.retry()}} onNext={k=>{setResult(null);api.current.travel(k)}} onHome={()=>{setResult(null);api.current.travel('backlot')}}/>}
     </div>
     {filming&&api.current.studio&&<StudioPanel studio={api.current.studio} auto={opts.autofilm} onAuto={v=>set('autofilm',v)} onClose={()=>setFilming(false)} onNote={s=>setToast('“'+s.title+'” has been filmed and cut')}/>}
+    <div className="atlas" ref={atlasEl} hidden/>
     <div className={'g-wipe'+(closing?' on':'')} aria-hidden="true"/>
   </div>;
 }

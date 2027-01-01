@@ -18,7 +18,7 @@ import pineappleManFace from './cast-art/pineapple-man-face.webp';
 import tinyGrandadFace from './cast-art/tiny-grandad-face.webp';
 
 export const PICKS=[
-  {color:'#ffc24b',art:director,face:directorFace,line:'The boss. Black and gold, megaphone in hand.'},
+  {color:'#1e7bff',art:director,face:directorFace,line:'The boss. A film-reel robot with a projector staff.'},
   {color:'#ff9a2e',art:bigEars,face:bigEarsFace,line:'Crochet cardigan, frog hat, yellow clogs.'},
   {color:'#ff4d9d',art:gingerMan,face:gingerManFace,line:'Pink suit, fluffy slippers, very tall.'},
   {color:'#ff6a5c',art:wideHead,face:wideHeadFace,line:'Striped rugby shirt and a red bag.'},
