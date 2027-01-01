@@ -15,7 +15,7 @@ import {clamp,createPacer,createSpin,glideIn,softMax,softRise,spring} from './mo
 import{createBin}from'./binFx.js';
 import{createSigns}from'./floorSigns.js';
 import Editor from'./Editor.jsx';
-import{ArrowUp,Award,Film,LogOut,Pause,Play,Radar,VenetianMask,Volume2,VolumeX,ChartColumn,ChevronLeft,ChevronRight,Clapperboard,Factory as Plant,LayoutGrid,Maximize2,Mic,Minimize2,PanelsTopLeft,PenLine,Send,ShieldCheck,SlidersHorizontal,Sparkles,Telescope,ThumbsUp,X}from'lucide-react';
+import{ArrowUp,Award,Film,LogOut,Pause,Play,Radar,VenetianMask,Volume2,VolumeX,ChartColumn,ChevronLeft,ChevronRight,Clapperboard,Factory as Plant,LayoutGrid,Maximize2,Mic,Minimize2,PanelsTopLeft,PenLine,Send,ShieldCheck,SlidersHorizontal,Sparkles,Telescope,ThumbsUp,X,Footprints}from'lucide-react';
 import{createCrew,glow}from'./crew.js';
 import{scatter}from'./fuse.js';
 import{createTower,TOWER,STEP,DOOR,films}from'./tower.js';
@@ -24,6 +24,7 @@ import{MeshoptDecoder}from'three/addons/libs/meshopt_decoder.module.js';
 import './studioJarvis.js';
 import './factory.css';
 import './hud.css';
+import Walk from './Walk.jsx';
 import {topics} from './talk.js';
 
 const PC=seen=>seen==null?'Your PC has not connected yet, so nothing can be filmed.':seen<120?'Your PC is connected.':'Your PC was last seen '+Math.round(seen/60)+' min ago.';
@@ -600,7 +601,7 @@ function KitItem({id,items,onChange}){
     <div className="ep-act">{i.status!=='approved'&&<button className="btn primary" disabled={busy} onClick={()=>decide('approved')}>Approve</button>}<button className="btn outline" disabled={busy} onClick={()=>decide('rejected')}>Remove</button></div></section>;
 }
 export default function Factory({onDecide,crew,visit:asked,onGo}){
-  const [tower,setTower]=useState(null),[reel,setReel]=useState(0),[playing,setPlaying]=useState(true),[loud,setLoud]=useState(false),[kit,setKit]=useState(null);
+  const [walking,setWalking]=useState(()=>/walk/.test(location.hash)),[tower,setTower]=useState(null),[reel,setReel]=useState(0),[playing,setPlaying]=useState(true),[loud,setLoud]=useState(false),[kit,setKit]=useState(null);
   const loadKit=()=>fetch('/api/kit',{credentials:'same-origin'}).then(r=>r.json()).then(j=>setKit(j.items)).catch(()=>{});
   useEffect(()=>{if(tower!==2)return;loadKit();const t=setInterval(loadKit,8000);return()=>clearInterval(t)},[tower]);
   const enter=n=>{setOpen(null);setList(false);setMore(false);setMode('floor');setTower(Math.max(0,Math.min(3,n)))};
@@ -609,7 +610,7 @@ export default function Factory({onDecide,crew,visit:asked,onGo}){
   // Full screen: the real thing where the browser has it, and the whole window everywhere else (iPhones).
   const fill=on=>{setFull(on);try{if(on)document.documentElement.requestFullscreen?.()?.catch?.(()=>{});else if(document.fullscreenElement)document.exitFullscreen()}catch{}};
   useEffect(()=>{document.body.classList.toggle('factory-full',full);return()=>document.body.classList.remove('factory-full')},[full]);
-  useEffect(()=>{const off=()=>{if(!document.fullscreenElement)setFull(false)},key=e=>{if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||editor)return;if(tower!=null&&mode==='floor'&&e.key.startsWith('Arrow')){if(e.key==='ArrowUp')enter(tower+1);else if(e.key==='ArrowDown')enter(tower-1);else if(tower===1)setReel(n=>n+(e.key==='ArrowRight'?1:-1));else dispatchEvent(new CustomEvent('storyline-spin',{detail:{x:e.key==='ArrowRight'?-.9:.9}}));e.preventDefault();return}if(tower!=null&&e.key==='Escape'&&!open){setTower(null);return}const turn={ArrowRight:[-.9,0],ArrowLeft:[.9,0],ArrowUp:[0,.6],ArrowDown:[0,-.6]}[e.key];if(turn&&wide&&mode==='floor')dispatchEvent(new CustomEvent('storyline-spin',{detail:{x:turn[0],y:turn[1]}}));else if(e.key==='ArrowRight')move(1);else if(e.key==='ArrowLeft')move(-1);else if(e.key==='ArrowUp')ride(1);else if(e.key==='ArrowDown')ride(0);else if(e.key==='Escape')open?setOpen(null):setFull(false);else if(e.key==='f'&&!e.ctrlKey&&!e.metaKey)fill(!full);else return;e.preventDefault()};document.addEventListener('fullscreenchange',off);addEventListener('keydown',key);return()=>{document.removeEventListener('fullscreenchange',off);removeEventListener('keydown',key)}});
+  useEffect(()=>{const off=()=>{if(!document.fullscreenElement)setFull(false)},key=e=>{if(walking||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||editor)return;if(tower!=null&&mode==='floor'&&e.key.startsWith('Arrow')){if(e.key==='ArrowUp')enter(tower+1);else if(e.key==='ArrowDown')enter(tower-1);else if(tower===1)setReel(n=>n+(e.key==='ArrowRight'?1:-1));else dispatchEvent(new CustomEvent('storyline-spin',{detail:{x:e.key==='ArrowRight'?-.9:.9}}));e.preventDefault();return}if(tower!=null&&e.key==='Escape'&&!open){setTower(null);return}const turn={ArrowRight:[-.9,0],ArrowLeft:[.9,0],ArrowUp:[0,.6],ArrowDown:[0,-.6]}[e.key];if(turn&&wide&&mode==='floor')dispatchEvent(new CustomEvent('storyline-spin',{detail:{x:turn[0],y:turn[1]}}));else if(e.key==='ArrowRight')move(1);else if(e.key==='ArrowLeft')move(-1);else if(e.key==='ArrowUp')ride(1);else if(e.key==='ArrowDown')ride(0);else if(e.key==='Escape')open?setOpen(null):setFull(false);else if(e.key==='f'&&!e.ctrlKey&&!e.metaKey)fill(!full);else return;e.preventDefault()};document.addEventListener('fullscreenchange',off);addEventListener('keydown',key);return()=>{document.removeEventListener('fullscreenchange',off);removeEventListener('keydown',key)}});
   const ride=to=>{if(to===floor&&mode==='floor'&&tower==null)return;setTower(null);setOpen(null);setList(false);setMore(false);setMode('floor');setWide(false);setFloor(to)};
   const load=async()=>{try{const r=await fetch('/api/factory',{credentials:'same-origin',cache:'no-store'});if(!r.ok)throw new Error('The studio returned '+r.status);setData(await r.json());setError('')}catch(x){setError(x.message)}};
   useEffect(()=>{load();const t=setInterval(load,5000);return()=>clearInterval(t)},[]);
@@ -636,8 +637,16 @@ export default function Factory({onDecide,crew,visit:asked,onGo}){
   const episode=open?.type==='episode'?data?.episodes.find(e=>e.id===open.id):null;
   const decide=async(id,d)=>{if(tower!=null){setEditor(null);setOpen(null);await onDecide(id,d);await load();return}const e=data.episodes.find(x=>x.id===id),i=STATIONS.findIndex(s=>s[0]===e?.station);setEditor(null);setMode('floor');setFloor(0);setWide(false);if(i>=0)setFocus(i);setOpen(null);await onDecide(id,d);await load();if(d==='approved')setTimeout(()=>setOpen(o=>o||{type:'episode',id}),3200)};
   const next=m=>{const e=data.episodes.find(x=>x.id===m.id);if(e)m.go==='editor'?(setList(false),setEditor(e.id)):show(e)};
-  return <div className={'factory3d'+(full?' full':'')}>
-    <Scene data={data} crew={crew} focus={focus} floor={floor} wide={wide} paused={!!editor||mode==='board'} selected={episode?.id} tower={tower} reel={reel} playing={playing} loud={loud} kit={kit} onPick={pick} onReady={()=>setReady(true)}/>
+  // On foot the factory takes the whole window; the same panels open over it.
+  useEffect(()=>{if(!walking)return;setOpen(null);setList(false);setMore(false);setMode('floor');setTower(null);fill(true);return()=>fill(false)},[walking]);
+  const words=(key,title)=>{const here=(data?.episodes||[]).filter(e=>e.station===key&&e.approval!=='rejected'),n=here.length+(key==='research'?data?.bank?.length||0:0);
+    return[n+' '+(key==='research'?(n===1?'idea':'ideas'):n===1?'video':'videos'),(data&&doing(data,key))||WRITERS_ROOM[key]||'']};
+  const job=mine[0],jobEp=job&&data.episodes.find(x=>x.id===job.id),jobAt=jobEp?STATIONS.findIndex(s=>s[0]===jobEp.station):-1;
+  const nextUp=jobAt>=0?{index:jobAt,say:job.say,title:short(jobEp.title),place:STATIONS[jobAt][1],color:STATIONS[jobAt][3]}:null;
+  return <div className={'factory3d'+(full?' full':'')+(walking?' walking':'')}>
+    {walking&&<Walk data={data} stations={STATIONS} words={words} next={nextUp} blocked={!!open||!!editor} onLeave={()=>{setOpen(null);setWalking(false)}}
+      onStation={i=>{setFocus(i);setOpen({type:'station',index:i})}} onEpisode={id=>{const e=data?.episodes.find(x=>x.id===id);if(e)visit(e)}} onNext={()=>job&&next(job)}/>}
+    <Scene data={data} crew={crew} focus={focus} floor={floor} wide={wide} paused={!!editor||mode==='board'||walking} selected={episode?.id} tower={tower} reel={reel} playing={playing} loud={loud} kit={kit} onPick={pick} onReady={()=>setReady(true)}/>
     {!ready&&<div className="factory-wait" aria-live="polite"><i/>Opening the factory</div>}
     {tower!=null?<div className="factory-lift" role="group" aria-label="Rooms in the tower">{TOWER.map((r,i)=>[r,i]).reverse().map(([r,i])=><button key={r.key} aria-pressed={tower===i&&mode==='floor'} onClick={()=>enter(i)} aria-label={r.title}><b>{i+1}</b><span>{['Hall','Films','Cast','Deck'][i]}</span></button>)}<button className="factory-fill" onClick={()=>setTower(null)} aria-label="Leave the tower"><LogOut size={20}/></button></div>:<div className="factory-lift" role="group" aria-label="Floors"><button onClick={()=>enter(0)}><b>T</b><span>Tower</span></button><button aria-pressed={floor===1&&mode==='floor'} onClick={()=>ride(1)}><b>1</b><span>Studio</span></button><button aria-pressed={floor===0&&mode==='floor'} onClick={()=>ride(0)}><b>G</b><span>Factory</span></button><button className="factory-fill" aria-pressed={full} onClick={()=>fill(!full)} aria-label={full?'Leave full screen':'Full screen'}>{full?<Minimize2 size={20}/>:<Maximize2 size={20}/>}</button></div>}
     {mode==='board'&&data&&<Board data={data} onOpen={e=>e.video&&!e.approval?setEditor(e.id):setOpen({type:'episode',id:e.id})}/>}
@@ -648,6 +657,7 @@ export default function Factory({onDecide,crew,visit:asked,onGo}){
       <nav className="factory-line" aria-label="Map of the line">{STATIONS.map(([k,t,,c],i)=>{const Icon=ICONS[i],n=floor&&mode==='floor'&&!wide?crew?.agents?.find(a=>a.name===ROOMS[i].key)?.level||1:(data?.episodes.filter(e=>e.station===k&&e.approval!=='rejected').length||0)+(k==='research'?data?.bank?.length||0:0);return <button key={k} style={{'--c':c}} className={(i===focus&&!wide&&mode==='floor'?'on':'')+(n?' has':'')} aria-label={floor&&!wide?ROOMS[i].title+', level '+n:t+', '+n+(k==='research'?(n===1?' idea':' ideas'):n===1?' video':' videos')} aria-current={i===focus?'step':undefined} onClick={()=>{setOpen(null);go(i)}}><i><Icon size={18} strokeWidth={2.2}/></i>{n&&!(floor&&mode==='floor'&&!wide)?<em>{n}</em>:null}</button>})}</nav>
     </div>}
     {data&&!(data.worker_last_seen_seconds<120&&data.worker_last_seen_seconds!=null)&&<div className="factory-pc">{PC(data.worker_last_seen_seconds)}</div>}
+    {!walking&&tower==null&&!open&&<button className="walk-start" onClick={()=>setWalking(true)}><Footprints size={20}/>Walk around</button>}
     <div className="factory-tools"><button className={mine.length?'yours':''} aria-expanded={list} onClick={()=>{setMore(false);setList(l=>!l)}}><Sparkles size={17}/>Your move{mine.length?<b>{mine.length}</b>:null}</button>
       <button aria-pressed={mode==='board'} onClick={()=>{setOpen(null);setList(false);setMore(false);setMode(m=>m==='board'?'floor':'board')}}>{mode==='board'?<Plant size={17}/>:<LayoutGrid size={17}/>}{mode==='board'?'Factory':'Board'}</button>
       <button aria-expanded={more} onClick={()=>{setList(false);setMore(m=>!m)}}><SlidersHorizontal size={17}/>Options</button></div>

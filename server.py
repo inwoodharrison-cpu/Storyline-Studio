@@ -100,7 +100,7 @@ def home():
 # The optional built React floor is served only inside the same local, authenticated app.
 # It never grants new permissions or publishes automatically. Vite base: /floor-assets/.
 FLOOR_CSP="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; media-src 'self' blob: data:; connect-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
-FLOOR_ASSET_TYPES={".js":"text/javascript",".css":"text/css",".svg":"image/svg+xml",".png":"image/png",".jpg":"image/jpeg",".jpeg":"image/jpeg",".webp":"image/webp",".woff2":"font/woff2",".ico":"image/x-icon",".glb":"model/gltf-binary",".gltf":"model/gltf+json",".bin":"application/octet-stream"}
+FLOOR_ASSET_TYPES={".js":"text/javascript",".css":"text/css",".svg":"image/svg+xml",".png":"image/png",".jpg":"image/jpeg",".jpeg":"image/jpeg",".webp":"image/webp",".woff2":"font/woff2",".ttf":"font/ttf",".ico":"image/x-icon",".glb":"model/gltf-binary",".gltf":"model/gltf+json",".bin":"application/octet-stream"}
 
 @app.get("/floor")
 def floor():
@@ -505,6 +505,12 @@ def worker_preview():return {"job":kit.preview_job(STORE)}
 
 @app.post("/api/worker/preview/{ident}")
 def worker_preview_done(ident:int,payload:dict):return kit.save_preview(STORE,ident,payload.get("png"))
+
+from studio import walk
+@app.get("/api/walk")
+def walk_view():return walk.view(STORE)
+@app.post("/api/walk/done")
+def walk_done(payload:dict):return walk.finish(STORE,payload.get("character"),payload.get("job"))
 
 @app.post("/api/ideas/own")
 def idea_own(payload:dict):return kit.own_idea(STORE,payload.get("idea"))

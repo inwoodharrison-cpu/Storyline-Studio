@@ -13,6 +13,8 @@
     "@gsap/react": "^2.1.2",
     "gsap": "^3.15.1",
     "lucide-react": "0.468.0",
+    "n8ao": "^2.1.2",
+    "postprocessing": "^6.39.7",
     "react": "19.1.1",
     "react-dom": "19.1.1",
     "smooothy": "^0.0.35",

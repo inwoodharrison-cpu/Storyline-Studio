@@ -1,0 +1,68 @@
+/* Character select: smoked glass standing in 3D over the live stage, the site's type, and the picked character's colour. */
+.select{position:absolute;inset:0;z-index:3;pointer-events:none;transition:--c .45s ease;color:#f3f6ff;font-family:'Mona Sans Variable',system-ui,sans-serif}
+.select:before{content:'';position:absolute;inset:0;transition:background .45s,opacity .25s;background:
+  radial-gradient(44% 46% at 100% -6%,color-mix(in oklab,var(--c) 34%,transparent),transparent 70%),
+  radial-gradient(40% 40% at 70% 112%,color-mix(in oklab,var(--c) 40%,transparent),transparent 70%),
+  linear-gradient(90deg,rgb(20 6 66/.95) 0,rgb(27 10 85/.72) 28%,rgb(27 10 85/0) 52%);animation:select-fade .5s both}
+.select button{pointer-events:auto;cursor:pointer;font:inherit;color:inherit;border:0;touch-action:manipulation}
+.select button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.select-back{position:absolute;left:clamp(14px,4vw,56px);top:max(14px,env(safe-area-inset-top));display:flex;gap:6px;align-items:center;min-height:44px;padding:0 16px 0 10px;border-radius:14px;background:linear-gradient(rgb(255 255 255/.16),rgb(255 255 255/.07));box-shadow:0 4px 0 rgb(8 2 36/.7),inset 0 1px 0 rgb(255 255 255/.25);font-weight:600!important;transition:translate .14s,box-shadow .14s}
+.select-back:hover{translate:0 -2px;box-shadow:0 6px 0 rgb(8 2 36/.7),inset 0 1px 0 rgb(255 255 255/.25)}.select-back:active{translate:0 3px;box-shadow:0 1px 0 rgb(8 2 36/.7)}
+.select-wrap{position:absolute;left:clamp(14px,4vw,56px);top:50%;translate:0 -45%;width:min(440px,38vw);min-width:340px;perspective:1300px;pointer-events:auto;--mx:0;--my:0}
+.select-panel{position:relative;box-sizing:border-box;padding:24px 24px 28px;border-radius:30px;display:grid;gap:18px;transform-style:preserve-3d;
+  transform:rotateY(calc(9deg + var(--mx)*7deg)) rotateX(calc(var(--my)*-5deg));transition:transform .25s ease-out;
+  background:linear-gradient(in oklab 165deg,rgb(168 130 255/.3),rgb(110 80 255/.1) 55%,rgb(110 80 255/.16)),rgb(17 6 52/.8);
+  box-shadow:inset 0 1px 0 rgb(255 255 255/.28),inset 0 0 0 1px rgb(255 255 255/.1),-14px 12px 0 -2px rgb(9 2 40/.75),0 40px 80px -20px rgb(5 0 25/.8);
+  animation:select-in .8s cubic-bezier(.2,1.15,.3,1) backwards}
+.select-top{display:grid;grid-template-columns:minmax(0,1fr) 150px;gap:8px;min-height:190px;transform-style:preserve-3d}
+.select-who{display:grid;gap:10px;align-content:center;transform:translateZ(36px);perspective:600px}
+.select h1{margin:0;font-weight:820;font-stretch:125%;font-size:clamp(32px,3.1vw,44px);line-height:1.02;letter-spacing:-.015em;text-shadow:0 2px 0 color-mix(in oklab,var(--c) 60%,#160740),0 4px 0 color-mix(in oklab,var(--c) 38%,#160740),0 12px 22px rgb(0 0 0/.45)}
+.select h1 span{display:inline-block;white-space:nowrap;margin-right:.24em}
+.select h1 i{display:inline-block;font-style:normal;transform-origin:50% 100%;animation:select-letter .55s cubic-bezier(.2,1.6,.4,1) both;animation-delay:calc(var(--i)*24ms)}
+.select-who p{margin:0;color:#dcd8f6;font-size:16px;line-height:1.45;animation:select-rise .45s .15s both}
+/* The picture stands proud of the glass and breaks out of the top of it. */
+.select-hero{position:relative;transform:translateZ(80px)}
+.select-hero img{position:absolute;bottom:0;right:-10px;height:250px;width:170px;object-fit:contain;object-position:bottom;filter:drop-shadow(0 14px 16px rgb(0 0 0/.55));animation:select-hero .55s cubic-bezier(.2,1.4,.4,1) both,select-float 4s .6s ease-in-out infinite}
+.select-roster{display:grid;grid-template-columns:repeat(3,1fr);gap:16px 12px;transform-style:preserve-3d;transform:translateZ(20px)}
+.select-roster button{position:relative;aspect-ratio:1;padding:0;background:none;perspective:500px;--mx:0;--my:0;animation:select-deal .6s cubic-bezier(.2,1.4,.4,1) backwards;animation-delay:calc(.15s + var(--i)*55ms)}
+.select-roster span{position:absolute;inset:0;border-radius:18px;transform-style:preserve-3d;transform:rotateY(calc(var(--mx)*22deg)) rotateX(calc(var(--my)*-22deg));transition:transform .18s ease-out,box-shadow .18s,translate .18s;
+  background:radial-gradient(120% 100% at 50% 100%,color-mix(in oklab,var(--own) 62%,#1b0a55),#2a1570 74%);box-shadow:0 7px 0 color-mix(in oklab,var(--own) 45%,#12063c),inset 0 1px 0 rgb(255 255 255/.3)}
+.select-roster img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top;border-radius:0 0 18px 18px;pointer-events:none;transform-origin:50% 100%;transition:transform .25s cubic-bezier(.2,1.6,.4,1),filter .25s}
+.select-roster button:hover span,.select-roster button:focus-visible span{translate:0 -6px;box-shadow:0 13px 0 color-mix(in oklab,var(--own) 45%,#12063c),0 20px 30px -10px var(--own),inset 0 1px 0 rgb(255 255 255/.4)}
+.select-roster button:hover img,.select-roster button:focus-visible img,.select-roster [aria-checked=true] img{transform:translateZ(38px) scale(1.13);filter:drop-shadow(0 8px 8px rgb(0 0 0/.5))}
+.select-roster button:active span{translate:0 4px;box-shadow:0 2px 0 color-mix(in oklab,var(--own) 45%,#12063c)}
+.select-roster [aria-checked=true] span{box-shadow:0 0 0 3px var(--own),0 7px 0 3px color-mix(in oklab,var(--own) 45%,#12063c),0 16px 30px -8px var(--own)}
+.select-go{position:relative;overflow:hidden;display:flex;justify-content:center;align-items:center;gap:10px;min-height:62px;margin-top:4px;border-radius:18px;font-weight:750!important;font-stretch:115%;font-size:19px!important;color:#0b0620!important;transform:translateZ(46px);
+  background:linear-gradient(in oklch 100deg,var(--c),color-mix(in oklab,var(--c) 55%,#fff));box-shadow:inset 0 2px 0 rgb(255 255 255/.6),0 8px 0 color-mix(in oklab,var(--c) 52%,#150744),0 18px 34px -8px var(--c);transition:translate .14s,box-shadow .14s,filter .16s}
+.select-go:hover{translate:0 -3px;filter:brightness(1.07);box-shadow:inset 0 2px 0 rgb(255 255 255/.6),0 11px 0 color-mix(in oklab,var(--c) 52%,#150744),0 26px 44px -8px var(--c)}
+.select-go:active{translate:0 6px;box-shadow:inset 0 2px 0 rgb(255 255 255/.6),0 2px 0 color-mix(in oklab,var(--c) 52%,#150744)}
+.select-go:after{content:'';position:absolute;top:0;bottom:0;width:70px;left:-90px;transform:skewX(-20deg);background:rgb(255 255 255/.55);animation:select-shine 3.2s 1s infinite}
+.select-go svg{transition:transform .18s}.select-go:hover svg{transform:translateX(5px)}
+.select-tip{position:absolute;left:67%;translate:-50% 0;bottom:16px;margin:0;color:#fff;font-size:15px;white-space:nowrap;text-shadow:0 2px 8px #12063c}
+.select-tag{position:absolute;left:0;top:0;z-index:3;pointer-events:none;opacity:0;white-space:nowrap;font:750 15px/1 'Mona Sans Variable',system-ui,sans-serif;color:#0b0620;background:var(--own,#fff);padding:9px 14px;border-radius:12px;box-shadow:0 5px 0 rgb(12 3 50/.6);translate:-50% -100%;transition:opacity .15s}
+.select-tag[data-on]{opacity:1}
+.select-tag[hidden]{display:none}
+.select.going .select-panel{transform:rotateY(70deg) translateX(-120%);opacity:0;transition:transform .35s ease-in,opacity .3s}
+.select.going:before,.select.going .select-back,.select.going .select-tip{opacity:0;transition:opacity .25s}
+@keyframes select-fade{from{opacity:0}}
+@keyframes select-in{from{opacity:0;transform:rotateY(75deg) translateX(-90px)}}
+@keyframes select-deal{from{opacity:0;transform:perspective(500px) rotateY(-90deg) translateY(20px)}}
+@keyframes select-hero{from{opacity:0;transform:translateX(34px) rotate(5deg) scale(.86)}}
+@keyframes select-float{50%{translate:0 -7px}}
+@keyframes select-rise{from{opacity:0;translate:0 14px}}
+@keyframes select-letter{from{opacity:0;transform:rotateX(-95deg) translateY(.4em)}}
+@keyframes select-shine{0%{left:-90px}30%,100%{left:120%}}
+.walk-hud[hidden]{display:none}
+@media (max-width:759px){
+  .select:before{background:linear-gradient(transparent 46%,rgb(27 10 85/.92) 68%)}
+  .select-wrap{left:10px;right:10px;top:auto;translate:none;bottom:max(14px,env(safe-area-inset-bottom));width:auto;min-width:0}
+  .select-panel{padding:14px 14px 18px;gap:14px;border-radius:24px;transform:none;animation-name:select-up}
+  .select-top{min-height:84px;grid-template-columns:minmax(0,1fr) 92px}.select-hero img{height:150px;width:104px;right:-4px}
+  .select-who{gap:4px}.select h1{font-size:29px}.select-who p{font-size:14px}
+  .select-roster{grid-template-columns:repeat(6,1fr);gap:7px}.select-roster span{border-radius:12px}.select-roster img{border-radius:0 0 12px 12px}
+  .select-go{min-height:54px}.select-tip{display:none}
+  .select.going .select-panel{transform:translateY(120%)}
+}
+@media (max-height:660px) and (min-width:760px){.select-panel{padding:16px 16px 20px;gap:12px}.select-top{min-height:104px;grid-template-columns:minmax(0,1fr) 100px}.select-hero img{height:150px;width:110px}.select h1{font-size:30px}.select-roster{grid-template-columns:repeat(6,1fr);gap:8px}.select-back{top:8px}}
+@keyframes select-up{from{opacity:0;transform:translateY(60px)}}
+@media (prefers-reduced-motion:reduce){.select *,.select:before,.select-go:after{animation:none!important;transition:none!important}.select-panel,.select-roster span{transform:none!important}}
