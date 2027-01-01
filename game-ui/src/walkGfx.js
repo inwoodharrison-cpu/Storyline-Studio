@@ -19,7 +19,7 @@ export function rimLight(root,color='#bfd8ff',strength=.5){
   const done=new Map();
   root.traverse(o=>{if(!o.isMesh||!o.material?.isMeshStandardMaterial)return;let m=done.get(o.material);
     if(!m){m=o.material.clone();const tint={value:new THREE.Color(color).multiplyScalar(strength)};
-      m.onBeforeCompile=shader=>{shader.uniforms.rimTint=tint;shader.fragmentShader='uniform vec3 rimTint;\n'+shader.fragmentShader.replace('#include <opaque_fragment>','outgoingLight+=rimTint*pow(1.-saturate(dot(normal,normalize(vViewPosition))),3.)*(.35+.65*saturate(normal.y+.5));\n#include <opaque_fragment>')};
+      m.onBeforeCompile=shader=>{shader.uniforms.rimTint=tint;shader.fragmentShader='uniform vec3 rimTint;\n'+shader.fragmentShader.replace('#include <opaque_fragment>','outgoingLight+=rimTint*(.15+.85*smoothstep(.01,.2,dot(diffuseColor.rgb,vec3(.3,.6,.1))))*pow(1.-saturate(dot(normal,normalize(vViewPosition))),3.)*(.35+.65*saturate(normal.y+.5));\n#include <opaque_fragment>')};
       m.customProgramCacheKey=()=>'rim';done.set(o.material,m)}
     o.material=m});
 }
@@ -70,27 +70,30 @@ function varnish(hall){
 export function createLook(renderer,scene,camera,hall){
   renderer.toneMapping=THREE.NoToneMapping;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;
   // Warm light bouncing up off the boards, cool light falling from the roof.
-  scene.add(new THREE.HemisphereLight('#cfd9ff','#d9945c',1.15));
+  const hemi=new THREE.HemisphereLight('#cfd9ff','#d9945c',1.15);scene.add(hemi);
   const sun=new THREE.DirectionalLight('#ffe6c2',2.35);sun.castShadow=true;scene.add(sun,sun.target);
   const back=new THREE.DirectionalLight('#8f7bff',.75);back.position.set(10,7,-14);scene.add(back);
   Object.assign(sun.shadow.camera,{left:-19,right:19,top:19,bottom:-19,near:1,far:60});sun.shadow.bias=-.0004;sun.shadow.normalBias=.03;sun.shadow.radius=3;
-  let composer=null,level='',mirror=null,size={w:1,h:1};
+  let composer=null,level='',mirror=null,size={w:1,h:1},shiny=true,colour=null,sat=.13,angle=[-11,24,13];
   const build=name=>{level=name;const q=LEVEL[name];composer?.dispose();
     sun.shadow.map?.dispose();sun.shadow.map=null;sun.shadow.mapSize.set(q.shadow,q.shadow);
     if(mirror){scene.remove(mirror);mirror.geometry.dispose();mirror.dispose();mirror=null}
-    if(q.mirror){mirror=varnish(hall);scene.add(mirror)}
+    if(q.mirror){mirror=varnish(hall);mirror.visible=shiny;scene.add(mirror)}
     composer=new EffectComposer(renderer,{frameBufferType:THREE.HalfFloatType,multisampling:0});
     composer.addPass(new RenderPass(scene,camera));
     if(q.ao){const ao=new N8AOPostPass(scene,camera,size.w,size.h);Object.assign(ao.configuration,{aoRadius:1.1,distanceFalloff:1,intensity:2.6,halfRes:true,transparencyAware:false});ao.configuration.color=new THREE.Color('#1c0f33');ao.setQualityMode(name==='high'?'Medium':'Performance');composer.addPass(ao)}
     const bloom=new BloomEffect({mipmapBlur:true,intensity:name==='low'?.5:.7,luminanceThreshold:.88,luminanceSmoothing:.2,radius:.65});
-    composer.addPass(new EffectPass(camera,bloom,new ToneMappingEffect({mode:ToneMappingMode.NEUTRAL}),new HueSaturationEffect({saturation:.13}),new BrightnessContrastEffect({contrast:.07}),new VignetteEffect({darkness:.42,offset:.3})));
+    composer.addPass(new EffectPass(camera,bloom,new ToneMappingEffect({mode:ToneMappingMode.NEUTRAL}),colour=new HueSaturationEffect({saturation:sat}),new BrightnessContrastEffect({contrast:.07}),new VignetteEffect({darkness:.42,offset:.3})));
     composer.addPass(new EffectPass(camera,new SMAAEffect({preset:q.smaa})));
   };
   return{
     get level(){return level},
     resize(w,h,name,ratio){size={w,h};if(name!==level)build(name);renderer.setPixelRatio(ratio);composer.setSize(w,h)},
     // The shadow box travels with the player, moved in whole shadow pixels so edges do not crawl.
-    follow(x,z){const step=38/sun.shadow.mapSize.x,sx=Math.round(x/step)*step,sz=Math.round(z/step)*step;sun.position.set(sx-11,24,sz+13);sun.target.position.set(sx,0,sz)},
+    follow(x,z,y=0){const step=38/sun.shadow.mapSize.x,sx=Math.round(x/step)*step,sz=Math.round(z/step)*step;sun.position.set(sx+angle[0],y+24,sz+angle[2]);sun.target.position.set(sx,y,sz)},
+    // The light and air of a place; nothing given means the factory.
+    mood(m){shiny=!m;if(mirror)mirror.visible=shiny;sun.color.set(m?.lamp||'#ffe6c2');sun.intensity=m?.light??2.35;hemi.color.set(m?.up||'#cfd9ff');hemi.groundColor.set(m?.down||'#d9945c');hemi.intensity=m?.95:1.15;scene.environmentIntensity=m?.3:.42;back.intensity=m?.3:.75;angle=m?[m.at[0]*22,24,m.at[2]<0?-9:13]:[-11,24,13];scene.fog.color.set(m?.fog||'#3a2a6b');scene.fog.near=m?.near||38;scene.fog.far=m?.far||90;scene.background.set(m?.fog||'#2a1d55')},
+    drain(k){const v=.13-k*.8;if(Math.abs(v-sat)>.004){sat=v;if(colour)colour.saturation=v}},
     render(dt){composer.render(dt)},
     dispose(){composer?.dispose();mirror?.geometry.dispose();mirror?.dispose();sun.shadow.map?.dispose()}
   };

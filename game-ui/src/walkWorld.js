@@ -4,6 +4,7 @@ import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {makeToy} from './walkToys.js';
 import {atmosphere,boards,rimLight} from './walkGfx.js';
+import {dissolve} from './walkKit.js';
 
 // The chunky face used on every board. Signs drawn before it arrives are drawn again.
 export const signFont=()=>document.fonts.load('820 40px "Mona Sans Variable"').catch(()=>{});
@@ -30,7 +31,7 @@ function builder(){
     ball:(color,r,x,y,z,sx=1,sy=1,sz=1,glow=false)=>put(new THREE.SphereGeometry(r,18,12),color,x,y,z,0,0,0,sx,sy,sz,glow),
     ring:(color,r,t,x,y,z,rx=Math.PI/2,glow=true)=>put(new THREE.TorusGeometry(r,t,8,40),color,x,y,z,rx,0,0,1,1,1,glow),
     finish(scene,made){
-      for(const[key,list]of buckets){const color=key.slice(1),mat=key[0]==='g'?new THREE.MeshBasicMaterial({color,toneMapped:false}):new THREE.MeshStandardMaterial({color,roughness:.5,metalness:.06});
+      for(const[key,list]of buckets){const color=key.slice(1),mat=key[0]==='g'?new THREE.MeshBasicMaterial({color,toneMapped:false}):dissolve(new THREE.MeshStandardMaterial({color,roughness:.5,metalness:.06}));
         const mesh=new THREE.Mesh(mergeGeometries(list),mat);mesh.castShadow=key[0]==='s';mesh.receiveShadow=key[0]!=='g';list.forEach(g=>g.dispose());mesh.matrixAutoUpdate=false;scene.add(mesh);made.push(mesh)}
       buckets.clear()}};
 }
@@ -100,17 +101,19 @@ const PROPS=[
     b.box(WOOD,2,2.4,.5,3.5,1.2,-1.6);for(let r=0;r<2;r++)for(let i=0;i<3;i++){b.cyl(GOLD,.18,.07,.3,2.9+i*.6,.95+r*1,-1.28);b.cyl(GOLD,.1,.14,.1,2.9+i*.6,.74+r*1,-1.28)}solid(3.5,-1.6,2.1,.6,2.5)}
 ];
 
-export function createWorld(scene,stations){
+export function createWorld(scene,stations,actors=scene){
   const made=[],b=builder(),boxes=[];
   const solid=(x,z,w,d,h,step=false)=>boxes.push({x0:x-w/2,x1:x+w/2,z0:z-d/2,z1:z+d/2,h,step});
   // Floor: warm boards with a painted walkway.
   const wood=boards();wood.repeat.set(HALL.x/5,HALL.z/5);const floor=new THREE.Mesh(new THREE.PlaneGeometry(HALL.x*2,HALL.z*2),new THREE.MeshStandardMaterial({map:wood,roughness:.42,metalness:0}));floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;scene.add(floor);made.push(floor);
   b.flat('#f0d9b8',60,.02,5,0,.012,-2.5);for(let x=-28;x<=28;x+=3)b.flat(GOLD,1.4,.025,.22,x,.018,-2.5);
   // Walls, windows, pillars and the roof beams.
-  for(const[x,z,w,d]of[[0,-HALL.z,HALL.x*2,.8],[0,HALL.z,HALL.x*2,.8],[-HALL.x,0,.8,HALL.z*2],[HALL.x,0,.8,HALL.z*2]]){b.flat('#6a4fa8',w,7,d,x,3.5,z);b.flat('#4a3580',w+.1,1.2,d+.1,x,.6,z)}
+  for(const[x,z,w,d]of[[0,-HALL.z,HALL.x*2,.8],[0,HALL.z,HALL.x*2,.8],[-HALL.x,0,.8,HALL.z*2],[HALL.x,0,.8,HALL.z*2]]){b.flat('#6a4fa8',w,10.4,d,x,5.2,z);b.flat('#4a3580',w+.1,1.2,d+.1,x,.6,z)}
   for(let x=-28;x<=28;x+=8)for(const s of[-1,1]){b.flat('#9fe2ff',4.4,2.6,.1,x,4.2,s*(HALL.z-.45),0,true);b.flat(PAPER,.14,2.6,.14,x,4.2,s*(HALL.z-.52));b.flat(PAPER,4.4,.14,.14,x,4.2,s*(HALL.z-.52))}
-  for(const x of[-30,-15,0,15,30])for(const z of[-22.6,22.6]){b.box(STEEL,.6,7,.6,x,3.5,z);solid(x,z,.6,.6,7)}
-  for(let x=-30;x<=30;x+=10){b.flat(DARK,.35,.35,HALL.z*2,x,7.3,0);for(const z of[-9,5])  {b.cyl(DARK,.03,.03,1,x,6.8,z);b.cyl('#332a5c',.2,.75,.5,x,6.1,z);b.ball('#fff1c9',.3,x,5.86,z,1,.5,1,true)}}
+  for(const x of[-30,-15,0,15,30])for(const z of[-22.6,22.6]){b.box('#8f86c9',.6,10,.6,x,5,z);solid(x,z,.6,.6,10)}
+  for(let x=-30;x<=30;x+=10){for(const z of[-9,5])  {b.cyl('#6a5aa8',.03,.03,4,x,8.2,z);b.cyl('#332a5c',.2,.75,.5,x,6.1,z);b.ball('#fff1c9',.3,x,5.86,z,1,.5,1,true)}}
+  // A proper roof: panels, pale ribs and skylights, all close in tone so nothing flicks past as you run.
+  b.flat('#4f3f93',HALL.x*2,.3,HALL.z*2,0,10.5,0,0,true);for(let x=-32;x<=32;x+=8)b.flat('#58479d',.7,.5,HALL.z*2,x,10.2,0,0,true);for(const z of[-16,-2,12])for(let x=-28;x<=28;x+=8)b.flat('#6f6fc4',5.4,.06,3.4,x,10.32,z,0,true);
   // Giant gears on the end walls.
   for(const[x,y,z,r]of[[-HALL.x+.5,4.2,-12,2],[-HALL.x+.5,2.9,-9,1.1],[HALL.x-.5,4,10,2.2]]){b.at(x,z,Math.PI/2);b.ring(GOLD,r,.22,0,y,0,0,false);for(let i=0;i<14;i++){const a=i/14*Math.PI*2;b.box(GOLD,.45,.6,.4,Math.cos(a)*(r+.35),y+Math.sin(a)*(r+.35),0,0,.06,a-Math.PI/2)}for(let i=0;i<3;i++)b.box(GOLD,r*2,.22,.22,0,y,0,0,.05,i*Math.PI/3);b.home()}
   // The conveyor: along the back of the north row, down the east side, back behind the south row.
@@ -159,19 +162,19 @@ export function createWorld(scene,stations){
     const s=sign(.9,.5,90);s.position.set(0,.02,.57);const s2=s.clone();s2.position.z=-.57;s2.rotation.y=Math.PI;s.userData.write(['#'+e.id],color);g.add(s,s2);g.children[0].castShadow=g.children[0].receiveShadow=true;scene.add(g);return g}
 
   // Golden reels to find.
-  const REELS=[[-31,-11],[-15,-21.6],[0,-9],[15,-21.6],[31.8,-21],[32,0],[31.8,21],[14,21],[-7,19.8],[-31,19],[-27,4],[0,-2.5]];
+  const REELS=[[-31,-11],[-15,-21.6],[0,-12],[15,-21.6],[31.8,-21],[32,0],[31.8,21],[14,21],[-7,19.8],[-31,19],[-27,4],[0,-2.5]];
   const reelGeo=new THREE.TorusGeometry(.34,.12,10,24),reelMat=new THREE.MeshStandardMaterial({color:GOLD,roughness:.22,metalness:.7,emissive:'#7a4d00'});
   const reels=REELS.map(([x,z],i)=>{const g=new THREE.Group();g.add(new THREE.Mesh(reelGeo,reelMat));for(let k=0;k<3;k++){const bar=new THREE.Mesh(new THREE.BoxGeometry(.66,.08,.08),reelMat);bar.rotation.z=k*Math.PI/3;g.add(bar)}g.position.set(x,1.1,z);scene.add(g);made.push(g);return{g,x,z,i}});
 
   // Soft dark circles under everything that walks.
   const soft=document.createElement('canvas');soft.width=soft.height=64;{const g=soft.getContext('2d'),d=g.createRadialGradient(32,32,4,32,32,31);d.addColorStop(0,'#000c');d.addColorStop(.55,'#0006');d.addColorStop(1,'#0000');g.fillStyle=d;g.fillRect(0,0,64,64)}
   const shadeMat=new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(soft),transparent:true,depthWrite:false,opacity:.45}),shadeGeo=new THREE.PlaneGeometry(1.5,1.2);
-  function toy(source,i){const t=makeToy(source,i),g=new THREE.Group();rimLight(t.root,'#d7e4ff',.42);g.add(t.root);const s=new THREE.Mesh(shadeGeo,shadeMat);s.rotation.x=-Math.PI/2;s.position.y=.09;g.add(s);scene.add(g);made.push(g);return{t,g,shade:s}}
+  function toy(source,i){const t=makeToy(source,i),g=new THREE.Group();rimLight(t.root,'#d7e4ff',.42);g.add(t.root);const s=new THREE.Mesh(shadeGeo,shadeMat);s.rotation.x=-Math.PI/2;s.position.y=.09;g.add(s);actors.add(g);made.push(g);return{t,g,shade:s}}
 
   const air=atmosphere(scene,{hall:HALL,lamps:[-30,-20,-10,0,10,20,30].flatMap(x=>[[x,-9],[x,5]]),
     pools:[...stations.map(([,,,color],i)=>[PLACES[i][0],PLACES[i][1],9,color,.17]),...[-20,-10,0,10,20].flatMap(x=>[[x,-2.5,6,'#ffcf8a',.16]])]});
   let data=null,videoId=null,video=null;
-  return{boxes,spots,beacons,robots,signs,reels,toy,screen,
+  return{group:scene,boxes,spots,beacons,robots,signs,reels,toy,screen,
     // Everything that depends on the studio's own records.
     update(d,words){data=d;
       stations.forEach(([key,title,,color],i)=>{const[big,small]=words(key,title);signs[i].userData.write([title,big,small].filter(Boolean),color)});

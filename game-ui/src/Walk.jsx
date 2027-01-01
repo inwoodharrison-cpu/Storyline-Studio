@@ -2,10 +2,16 @@
 import React,{useEffect,useRef,useState} from 'react';
 import * as THREE from 'three';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
-import {ArrowUp,DoorOpen,Eye,Hand,Megaphone,Settings,Volume2,VolumeX,Zap} from 'lucide-react';
+import {ArrowUp,Camera,ChevronsDown,DoorOpen,Eye,Hand,Map as MapIcon,Megaphone,Music,Settings,Volume2,VolumeX,Wind,Zap} from 'lucide-react';
 import {NAMES} from './cast.js';
 import {loadToys} from './walkToys.js';
-import {animate} from './walkAnim.js';
+import {animate,DANCES} from './walkAnim.js';
+import {shared} from './walkKit.js';
+import {createFx} from './walkFx.js';
+import {noises} from './walkSound.js';
+import {createPowers,createHands,POWERS} from './walkPowers.js';
+import {blank,createGame,makeBoard} from './walkGame.js';
+import {GameMenu,Powers,Results,WorldBar} from './GameHud.jsx';
 import CharacterSelect,{PICKS} from './CharacterSelect.jsx';
 import {createStage} from './walkStage.js';
 import JobPanel from './JobPanel.jsx';
@@ -13,37 +19,29 @@ import {KEYS,JOBS,progress} from './walkJobs.js';
 import {createLook,autoLevel,LEVEL,LEVELS} from './walkGfx.js';
 import {createWorld,signFont,HALL,PLACES,NORTH_BELT,SOUTH_BELT} from './walkWorld.js';
 import './walk.css';
+import './game.css';
 
 const damp=(a,b,rate,dt)=>a+(b-a)*(1-Math.exp(-rate*dt));
 const turn=(a,b,rate,dt)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*(1-Math.exp(-rate*dt));
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem('storyline-walk-'+k))??d}catch{return d}};
 const save=(k,v)=>{try{localStorage.setItem('storyline-walk-'+k,JSON.stringify(v))}catch{}};
 const REELS='reels-'+new Date().toISOString().slice(0,10); // they come back every day
-const DEFAULTS={fov:60,look:1,invert:false,sound:true,first:false,graphics:'auto',motion:!matchMedia('(prefers-reduced-motion:reduce)').matches};
-const WALK=4.6,SPRINT=8.6,RADIUS=.55;
+const DEFAULTS={fov:60,look:1,invert:false,sound:true,first:false,graphics:'auto',music:true,motion:!matchMedia('(prefers-reduced-motion:reduce)').matches};
+const WALK=4.6,SPRINT=8.6,RUSH=10.6,RADIUS=.5; // RUSH is the fast opening burst of a sprint; a slide cancel refills it
 
-// Tiny made-up sounds, so nothing has to be downloaded.
-function noises(on){
-  let ctx=null,noise=null,bed=null;
-  const ready=()=>{if(!on())return null;if(!ctx){const A=window.AudioContext||window.webkitAudioContext;if(!A)return null;ctx=new A();noise=ctx.createBuffer(1,ctx.sampleRate*.2,ctx.sampleRate);const d=noise.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}if(ctx.state==='suspended')ctx.resume();return ctx};
-  const tone=(from,to,len,vol,type='sine',wait=0)=>{const c=ready();if(!c)return;const o=c.createOscillator(),g=c.createGain(),at=c.currentTime+wait;o.type=type;o.frequency.setValueAtTime(from,at);o.frequency.exponentialRampToValueAtTime(to,at+len);g.gain.setValueAtTime(vol,at);g.gain.exponentialRampToValueAtTime(.001,at+len);o.connect(g).connect(c.destination);o.start(at);o.stop(at+len+.02)};
-  const puff=(freq,len,vol)=>{const c=ready();if(!c)return;const s=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain(),at=c.currentTime;s.buffer=noise;f.type='lowpass';f.frequency.value=freq;g.gain.setValueAtTime(vol,at);g.gain.exponentialRampToValueAtTime(.001,at+len);s.connect(f).connect(g).connect(c.destination);s.start(at);s.stop(at+len)};
-  return{wake:ready,step:run=>puff(run?900:620,.09,run?.22:.14),jump:()=>tone(220,480,.18,.12,'triangle'),land:()=>puff(300,.16,.35),
-    reel:()=>[660,880,1320].forEach((f,i)=>tone(f,f,.18,.1,'sine',i*.07)),open:()=>tone(420,700,.12,.09,'triangle'),hi:()=>{tone(520,780,.14,.1,'square');tone(780,620,.16,.08,'square',.13)},horn:()=>{tone(311,300,.5,.13,'sawtooth');tone(392,380,.5,.1,'sawtooth')},
-    // The factory floor: a low rumble, a motor hum, and now and then something clanks.
-    bed:()=>{const c=ready();if(!c||bed)return;const out=c.createGain(),n=c.createBufferSource(),f=c.createBiquadFilter(),o=c.createOscillator(),g=c.createGain();out.gain.value=0;out.gain.linearRampToValueAtTime(1,c.currentTime+2);
-      n.buffer=noise;n.loop=true;f.type='lowpass';f.frequency.value=170;const ng=c.createGain();ng.gain.value=.09;n.connect(f).connect(ng).connect(out);o.type='triangle';o.frequency.value=58;g.gain.value=.018;o.connect(g).connect(out);out.connect(c.destination);n.start();o.start();bed={out,stop:()=>{n.stop();o.stop();out.disconnect()}}},
-    clank:()=>{const f=380+Math.random()*500;tone(f,f*.92,.22,.018,'square');tone(f*2.7,f*2.6,.12,.01,'sine',.01)},
-    quiet:()=>{bed?.stop();bed=null},
-    close:()=>ctx?.close()};
-}
+// The same rules the studio uses, so a phone and a PC add up rather than overwrite each other.
+const join=(a,b)=>{if(!b)return a;const levels={};for(const k of new Set([...Object.keys(a.levels),...Object.keys(b.levels)])){const x=a.levels[k]||b.levels[k],y=b.levels[k]||a.levels[k];levels[k]={stars:x.stars|y.stars,best:Math.min(x.best,y.best)}}
+  const all=k=>[...new Set([...(a[k]||[]),...(b[k]||[])])],quick=[a.race,b.race].filter(t=>t>0);return{...blank(),coins:Math.max(a.coins,b.coins),goals:Math.max(a.goals,b.goals),squashed:Math.max(a.squashed,b.squashed),race:quick.length?Math.min(...quick):0,trail:a.trail||b.trail||'',levels,own:all('own'),trophies:all('trophies'),cast:all('cast')}};
 
 export default function Walk({data,stations,next,words,blocked,onStation,onEpisode,onNext,onLeave}){
   const box=useRef(),map=useRef(),arrow=useRef(),stick=useRef(),knob=useRef();
   const [opts,setOpts]=useState(()=>({...DEFAULTS,...load('opts',{})})),[menu,setMenu]=useState(false),[prompt,setPrompt]=useState(null),[reels,setReels]=useState(()=>load(REELS,[])),[toast,setToast]=useState(''),[ready,setReady]=useState(false),[run,setRun]=useState(false),[locked,setLocked]=useState(false),[touch]=useState(()=>matchMedia('(pointer:coarse)').matches),[failed,setFailed]=useState(''),[phase,setPhase]=useState('pick'),[who,setWho]=useState(()=>{const w=load('who',0);return w>=0&&w<6?w:0});
-  const tag=useRef();
+  const tag=useRef(),clockEl=useRef(),powersEl=useRef();
+  const [hud,setHud]=useState({place:'factory',title:'The factory',hearts:5,full:5,got:0,of:0,boss:null,racing:false,board:false,say:''}),[screen,setScreen]=useState(''),[result,setResult]=useState(null),[closing,setClosing]=useState(false),[won,setWon]=useState(()=>join({...blank(),...load('game',{})},null)),[fresh,setFresh]=useState(false);
+  const keepSave=s=>{save('game',s);fetch('/api/walk/save',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({save:s})}).catch(()=>{})};
+  const store=useRef(null);store.current||={now:won,show:s=>setWon(s),keep:()=>keepSave(store.current.now)};
   const [board,setBoard]=useState(null),[counts,setCounts]=useState({}),[tracked,setTracked]=useState(null),[gain,setGain]=useState(null),[atResearch,setAtResearch]=useState(false);
-  useEffect(()=>{fetch('/api/walk',{credentials:'same-origin',cache:'no-store'}).then(r=>r.ok?r.json():null).then(b=>b&&setBoard(b)).catch(()=>{})},[]);
+  useEffect(()=>{fetch('/api/walk',{credentials:'same-origin',cache:'no-store'}).then(r=>r.ok?r.json():null).then(b=>{if(!b)return;setBoard(b);if(b.save){store.current.now=join(store.current.now,b.save);setWon(store.current.now)}}).catch(()=>{})},[]);
   useEffect(()=>{if(!gain)return;const t=setTimeout(()=>setGain(null),2700);return()=>clearTimeout(t)},[gain]);
   useEffect(()=>{setTracked(null)},[who]);
   const got=useRef(null);got.current||=progress();
@@ -62,9 +60,9 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
       if(!r.ok||j.error)return j.error||j.detail||'The studio did not take that. Try again.';note('idea',j.episode_id);setToast('Sent to Research');return''}catch{return'Could not reach the studio. Try again.'}};
   const live=useRef({}),api=useRef({});
   const pickOne=i=>{if(i===who)return;setWho(i);save('who',i);api.current.choose?.(i)};
-  live.current={pickOne,note,claim,board,tracked,data,next,words,blocked,opts,menu,run,who,onStation,onEpisode,onNext,reels};
+  live.current={pickOne,note,claim,screen:screen||result,board,tracked,data,next,words,blocked,opts,menu,run,who,onStation,onEpisode,onNext,reels};
   useEffect(()=>{save('opts',opts)},[opts]);
-  useEffect(()=>{if(blocked||menu){if(document.pointerLockElement)document.exitPointerLock();api.current.release?.()}},[blocked,menu]);
+  useEffect(()=>{if(blocked||menu||screen||result){if(document.pointerLockElement)document.exitPointerLock();api.current.release?.()}},[blocked,menu,screen,result]);
   useEffect(()=>{if(!toast)return;const t=setTimeout(()=>setToast(''),3200);return()=>clearTimeout(t)},[toast]);
 
   const [models,setModels]=useState(null);
@@ -77,9 +75,10 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
     let auto=autoLevel(),ratio=0;host.appendChild(renderer.domElement);
     const scene=new THREE.Scene();scene.background=new THREE.Color('#2a1d55');scene.fog=new THREE.Fog('#3a2a6b',38,90);
     const pmrem=new THREE.PMREMGenerator(renderer);scene.environment=pmrem.fromScene(new RoomEnvironment(),.04).texture;scene.environmentIntensity=.42;pmrem.dispose();
-    const camera=new THREE.PerspectiveCamera(60,1,.1,140);camera.layers.enable(1);
-    const look_=createLook(renderer,scene,camera,HALL),world=createWorld(scene,stations),sound=noises(()=>live.current.opts.sound);
-        const player={x:0,z:2.5,y:0,vy:0,vx:0,vz:0,face:Math.PI,phase:0,stride:0,coyote:0,buffer:0,air:0,squash:0,shake:0,held:false,grounded:true};
+    const camera=new THREE.PerspectiveCamera(60,1,.08,420);camera.layers.enable(1);
+    const scenery=()=>scene.add(indoors);const look_=createLook(renderer,scene,camera,HALL),indoors=new THREE.Group(),world=createWorld(indoors,stations,scene),sound=noises(()=>live.current.opts.sound,()=>live.current.opts.music);
+    scene.add(camera);const fx=createFx(scene),hands=createHands(camera),boardMesh=makeBoard();boardMesh.visible=false;scene.add(boardMesh);
+        const player={x:0,z:2.5,y:0,vy:0,vx:0,vz:0,face:Math.PI,phase:0,stride:0,coyote:0,buffer:0,air:0,squash:0,held:false,grounded:true,on:null,board:false,boing:false};scenery();
     const cam={yaw:0,pitch:.3,dist:6.2,arm:6.2};
     const ROAM=[[-18,-6],[-3,-6],[12,-7],[19,0],[10,1],[-4,2],[-17,1],[-26,-8],[24,-8],[-12,-2.5],[4,-2.5],[18,18],[-18,18],[-2,19]];
     const all=models.map((m,who)=>({...world.toy(m,who),who,name:NAMES[who],waving:0,to:ROAM[(who*3)%ROAM.length],wait:who,phase:who,hop:0,call:0,stuck:0,wave:0,due:0}));
@@ -88,11 +87,11 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
     const STAGE={x:0,z:2.5};
     const stage=createStage(scene,camera,all,PICKS,STAGE);
     const choose=i=>{me=all[i];stage.choose(i)};
-    const toPick=()=>{release();if(document.pointerLockElement)document.exitPointerLock();mode='pick';marker.visible=false;world.beacons.forEach(b=>b.visible=false);me=all[live.current.who];stage.open(live.current.who);setPrompt(null);nearKey='';setPhase('pick')};
+    const toPick=()=>{release();powers.stop();if(game.place.key!=='factory')game.enter('factory');player.board=false;me.t.root.rotation.x=0;me.t.root.position.set(0,0,0);all.forEach(c=>{c.g.visible=true;c.shade.visible=true;c.shade.scale.setScalar(1);c.g.rotation.z=0});if(document.pointerLockElement)document.exitPointerLock();mode='pick';marker.visible=false;world.beacons.forEach(b=>b.visible=false);me=all[live.current.who];stage.open(live.current.who);setPrompt(null);nearKey='';setPhase('pick')};
     const spawn=()=>{if(mode!=='pick')return;sound.wake();sound.reel();mode='spawn';since=0;setPhase('play');canvas.style.cursor='';
       const face=stage.close(me);
       cast=all.filter(c=>c!==me);cast.forEach((c,i)=>{const at=ROAM[(i*2+1)%ROAM.length];c.g.position.set(at[0],0,at[1]);c.g.visible=true;c.shade.position.y=.09;c.call=c.wave=c.due=0});
-      Object.assign(player,{x:STAGE.x,z:STAGE.z,y:me.g.position.y,vx:0,vz:0,vy:7.4,grounded:false,face});const reach=2.3+me.t.info.height*1.4;Object.assign(cam,{yaw:0,pitch:.24,dist:reach,arm:reach});focus.set(player.x,1.5,player.z);from.copy(camera.position);fromAim.copy(stage.aim)};
+      Object.assign(player,{x:STAGE.x,z:STAGE.z,y:me.g.position.y,vx:0,vz:0,vy:7.4,grounded:false,face,on:null,board:false,slide:0});const reach=2.3+me.t.info.height*1.4;Object.assign(cam,{yaw:0,pitch:.24,dist:reach,arm:reach});focus.set(player.x,1.5,player.z);from.copy(camera.position);fromAim.copy(stage.aim)};
     const from=new THREE.Vector3(),fromAim=new THREE.Vector3(),aim=new THREE.Vector3(),toward=new THREE.Vector3();
     const dust=[...Array(14)].map(()=>{const m=new THREE.Mesh(new THREE.SphereGeometry(.16,8,6),new THREE.MeshBasicMaterial({color:'#f7e3c4',transparent:true,opacity:0,depthWrite:false}));scene.add(m);return{m,life:0}});let puffAt=0;
     const keys=new Set(),stickV={x:0,y:0};let raf=0,last=performance.now(),slow=0,frames=0,near=null,nearKey='';
@@ -103,36 +102,54 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
       if(!hit(o.x+dx,o.z))o.x+=dx;if(!hit(o.x,o.z+dz))o.z+=dz};
     // A press is remembered for a moment, so jumping just before landing or just after stepping off still works.
     const jump=()=>{player.buffer=.13;player.held=true};
-    const ground=()=>{let top=0;for(const b of world.boxes)if(b.step&&b.h<=player.y+.08&&b.h>top&&player.x>b.x0-.3&&player.x<b.x1+.3&&player.z>b.z0-.3&&player.z<b.z1+.3)top=b.h;return top};
-    const call=()=>{live.current.note('call');sound.horn();cast.forEach(c=>{c.call=10;c.wait=0});setToast('Everyone, over here!')};
+    // The same sliding along things for you, in whichever world you are in. If something has moved into you, you can always walk out.
+    const glide=(dx,dz)=>{const r=RADIUS,h=player.tall*(player.slide>0?.5:.9),hit=(x,z)=>!game.inside(x,z,r)||game.blocked(x,z,r,player.y,h),stuck=hit(player.x,player.z);if(stuck||!hit(player.x+dx,player.z))player.x+=dx;if(stuck||!hit(player.x,player.z+dz))player.z+=dz};
+    const call=()=>{if(game.place.key!=='factory')return setToast('The cast are back at the factory');live.current.note('call');sound.horn();cast.forEach(c=>{c.call=10;c.wait=0});setToast('Everyone, over here!')};
     const act=()=>{const p=near;if(!p)return;const l=live.current;
+      if(p.kind==='shop'){sound.open();setScreen('shop');return}if(/go|shut|race/.test(p.kind)){game.act(p);return}
       if(p.kind==='station'){sound.open();l.note('desks',p.index);l.onStation(p.index)}
       else if(p.kind==='film'){sound.open();l.onEpisode(world.latest())}
       else if(p.kind==='cast'){l.note('hello',p.c.who);p.c.hop=1.2;sound.hi();setToast(p.c.name+' says hello back')}};
     let waving=0;
-    const wave=()=>{if(waving>0)return;waving=1.8;sound.hi();const seen=world.waveAt(player.x,player.z);seen.forEach(i=>live.current.note('agents',i));let n=seen.length;
+    const wave=()=>{if(waving>0)return;waving=1.8;sound.hi();if(game.place.key!=='factory')return;const seen=world.waveAt(player.x,player.z);seen.forEach(i=>live.current.note('agents',i));let n=seen.length;
       for(const c of cast)if(Math.hypot(player.x-c.g.position.x,player.z-c.g.position.z)<8){c.due=.35+n*.12;n++}};
     const view=()=>setOpts(o=>({...o,first:!o.first}));
     const release=()=>{keys.clear();stickV.x=stickV.y=0;pads.clear();if(stick.current)stick.current.style.opacity=0};
-    api.current={jump,jumpEnd:()=>{player.held=false},call,act,view,release,wave,choose,spawn,toPick,hover:i=>stage.hover(i),cheer:()=>{cheering=1.6;sound.reel()}};
-    let cheering=0;
-    window.__walk={player,cam,world,all,spawn,stage,teleport:(x,z,yaw)=>{player.x=x;player.z=z;if(yaw!=null)cam.yaw=yaw}};
+    let cheering=0,dance='',danceN=0,kick=0,trauma=0,hit=0,T=performance.now()/1000,rushLeft=2.4,boost=0,landed=9,flip=0,photo=false,bladeAt=0,wantYaw=null;
+    const factory={key:'factory',title:'The factory',group:indoors,boxes:world.boxes,ticks:[],spawn:{x:0,y:0,z:2.5,yaw:0},floor:()=>0,inside:(x,z,r)=>Math.abs(x)<HALL.x-.4-r&&Math.abs(z)<HALL.z-.4-r,fallAt:-50};
+    const game=createGame({scene,factory,player,fx,sound,store:store.current,who:()=>live.current.who,tall:()=>player.tall,say:setToast,hud:o=>setHud(h=>({...h,...o})),
+      award:(id,say)=>live.current.claim(live.current.who,{id,say}),shake:k=>{trauma=Math.min(1,trauma+k)},hitch:k=>{hit=Math.max(hit,k)},results:setResult,wipe:setClosing,release:()=>release(),look:yaw=>{cam.yaw=yaw;cam.pitch=.24;focus.set(player.x,player.y+1,player.z)},cast:()=>cast});
+    const g={fx,player,sound,scene,dt:0,get who(){return live.current.who},get tall(){return player.tall},get floorY(){return game.under(player.x,player.y,player.z).top},get busy(){return mode!=='play'||!!live.current.screen||live.current.blocked||live.current.menu},get quick(){return store.current.now.own.includes('quick')},
+      heading:()=>Math.hypot(player.vx,player.vz)>1?Math.atan2(player.vx,player.vz):live.current.opts.first?cam.yaw+Math.PI:player.face,aimYaw:()=>cam.yaw+Math.PI,shake:k=>{trauma=Math.min(1,trauma+k)},kick:k=>{kick=k},hitch:k=>{hit=Math.max(hit,k)},damp,say:setToast,
+      blast:(...v)=>game.blast(...v),stun:(...v)=>game.stun(...v),drag:(...v)=>game.drag(...v),floorAt:(x,y,z)=>game.under(x,y,z).top,foeNear:(...v)=>game.foeNear(...v),used:(w,i)=>{dance='';setHud(h=>h.used?h:{...h,used:true})}};
+    const powers=game.powers=createPowers(g);
+    game.changed=p=>{const home=p.key==='factory';cast.forEach(c=>{c.g.visible=home});look_.mood(home?null:p.look);setReelsShown(home);nearKey='';setPrompt(null)};
+    const setReelsShown=()=>{};
+    const power=i=>{if(mode==='play'&&!g.busy)powers.use(i)};
+    const slip=()=>{if(mode!=='play'||g.busy)return;if(player.slide>0){player.slide=0;rushLeft=2.4;return}player.wantSlide=.22};
+    const ride=()=>{if(game.place.key!=='factory'&&game.place.key!=='backlot')return setToast('Hoverboards stay outside the levels');player.board=!player.board;sound.grow();fx.burst(player.x,player.y+.2,player.z,12,{color:['#ff4d9d','#37d6ff'],speed:4});setHud(h=>({...h,board:player.board}))};
+    const boogie=()=>{dance=DANCES[danceN++%DANCES.length];sound.start()};
+    api.current={jump,jumpEnd:()=>{player.held=false},call,act,view,release,wave,choose,spawn,toPick,power,slip,ride,boogie,snap:()=>{photo=true},travel:k=>game.travel(k),retry:()=>game.retry(),buy:k=>game.buy(k),wear:k=>game.wear(k),hover:i=>stage.hover(i),cheer:()=>{cheering=1.6;sound.reel()}};
+    game.cheer=()=>{cheering=2.4};
+    window.__walk={info:()=>{renderer.info.autoReset=false;renderer.info.reset();look_.render(.016);const r={...renderer.info.render};renderer.info.autoReset=true;return r},player,cam,world,all,spawn,stage,game,powers,keys,act,near:()=>near,teleport:(x,z,yaw,y=0)=>{Object.assign(player,{x,z,y,vx:0,vz:0,vy:0,on:null});focus.set(x,y+1,z);if(yaw!=null)cam.yaw=yaw},
+      // Runs the game forward without drawing, so a whole level can be checked in seconds.
+      run:(n,dt=1/60)=>{for(let i=0;i<n;i++){T+=dt;since+=dt;step(dt,T,live.current,live.current.opts)}}};
 
     const typing=e=>/INPUT|TEXTAREA|SELECT|VIDEO/.test(e.target?.tagName);
-    const down=e=>{if(typing(e))return;if(live.current.blocked||mode==='pick')return;
+    const down=e=>{if(typing(e))return;if(live.current.blocked||live.current.screen||mode==='pick')return;
       if(e.code==='Escape'){if(live.current.menu)setMenu(false);return}
       if(/^(Key[WASD]|Arrow|Shift|Space)/.test(e.code))e.preventDefault();
       if(live.current.menu)return;
       keys.add(e.code);if(e.repeat)return;sound.wake();
-      if(e.code==='Space')jump();if(e.code==='KeyE'||e.code==='Enter')act();if(e.code==='KeyQ')call();if(e.code==='KeyF')wave();if(e.code==='KeyV')view()};
+      if(e.code==='Space')jump();if(e.code==='KeyE'||e.code==='Enter')act();if(e.code==='KeyQ')call();if(e.code==='KeyF')wave();if(e.code==='KeyV')view();if(e.code==='KeyR'||e.code==='Digit1')power(0);if(e.code==='KeyT'||e.code==='Digit2')power(1);if(e.code==='KeyC')slip();if(e.code==='KeyH')ride();if(e.code==='KeyG')boogie();if(e.code==='KeyP')photo=true;if(e.code==='KeyM'||e.code==='Tab'){e.preventDefault();setScreen('worlds')}};
     const up=e=>{keys.delete(e.code);if(e.code==='Space')player.held=false};
     // Mouse to look once clicked; on touch the left thumb walks and the right thumb looks.
     const pads=new Map(),canvas=renderer.domElement;
     const look=(dx,dy,rate)=>{const o=live.current.opts;if(Math.abs(dx)+Math.abs(dy)>1)looked=performance.now();cam.yaw-=dx*rate*o.look;cam.pitch=Math.max(o.first?-1.1:-.12,Math.min(1.15,cam.pitch+dy*rate*o.look*(o.invert?-1:1)))};
-    let turning=null,looked=0,clankIn=4,roll=0,pull=0;
-    const pdown=e=>{if(live.current.blocked||live.current.menu)return;sound.wake();
+    let turning=null,looked=0,roll=0,pull=0;
+    const pdown=e=>{if(live.current.blocked||live.current.menu||live.current.screen)return;sound.wake();
       if(mode==='pick'){turning={id:e.pointerId,x:e.clientX,from:e.clientX};stage.point(e,canvas);return}
-      if(e.pointerType==='mouse'){if(e.button!==0)return;if(!document.fullscreenElement){try{document.documentElement.requestFullscreen?.()?.catch?.(()=>{})}catch{}}if(!document.pointerLockElement){try{canvas.requestPointerLock()?.catch?.(()=>{})}catch{}}}
+      if(e.pointerType==='mouse'){if(document.pointerLockElement===canvas){if(e.button===0)power(0);if(e.button===2)power(1);return}if(e.button!==0)return;if(!document.fullscreenElement){try{document.documentElement.requestFullscreen?.()?.catch?.(()=>{})}catch{}}if(!document.pointerLockElement){try{canvas.requestPointerLock()?.catch?.(()=>{})}catch{}}}
       const r=host.getBoundingClientRect(),walker=e.pointerType!=='mouse'&&e.clientX-r.left<r.width*.45&&![...pads.values()].some(p=>p.walk);
       pads.set(e.pointerId,{walk:walker,x:e.clientX,y:e.clientY,ox:e.clientX,oy:e.clientY});try{canvas.setPointerCapture(e.pointerId)}catch{}
       if(walker&&stick.current){Object.assign(stick.current.style,{opacity:1,left:e.clientX-r.left+'px',top:e.clientY-r.top+'px'});knob.current.style.transform=''}};
@@ -148,7 +165,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
     const wheel=e=>{e.preventDefault();if(mode==='pick')return;cam.dist=Math.max(3,Math.min(11,cam.dist+e.deltaY*.005))};
     const lock=()=>{setLocked(document.pointerLockElement===canvas);if(!document.pointerLockElement)keys.clear()};
     addEventListener('keydown',down);addEventListener('keyup',up);addEventListener('blur',release);document.addEventListener('pointerlockchange',lock);
-    canvas.addEventListener('pointerdown',pdown);canvas.addEventListener('pointermove',pmove);canvas.addEventListener('pointerup',pup);canvas.addEventListener('pointercancel',pup);canvas.addEventListener('pointerleave',()=>stage.point(null));canvas.addEventListener('wheel',wheel,{passive:false});
+    canvas.addEventListener('pointerdown',pdown);canvas.addEventListener('pointermove',pmove);canvas.addEventListener('pointerup',pup);canvas.addEventListener('pointercancel',pup);canvas.addEventListener('pointerleave',()=>stage.point(null));canvas.addEventListener('wheel',wheel,{passive:false});canvas.addEventListener('contextmenu',e=>e.preventDefault());
     const size=()=>{const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;const pick=live.current.opts.graphics,name=pick==='auto'?auto:pick,full=Math.min(devicePixelRatio||1,LEVEL[name].ratio);
       if(!ratio||ratio>full)ratio=full;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h);look_.resize(w,h,name,ratio);host.dataset.level=name};
     let graphics=live.current.opts.graphics;
@@ -167,48 +184,91 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
     const marker=new THREE.Group(),paint=()=>new THREE.MeshBasicMaterial({transparent:true,opacity:.92,depthWrite:false,toneMapped:false});
     const point_=new THREE.Mesh(new THREE.OctahedronGeometry(.34),paint());point_.scale.y=1.5;const floor_=new THREE.Mesh(new THREE.RingGeometry(.75,.95,48),paint());floor_.rotation.x=-Math.PI/2;floor_.position.y=.13;marker.add(point_,floor_);marker.visible=false;scene.add(marker);let shown=false,dataAt=null;
     function frame(now){
-      raf=requestAnimationFrame(frame);const dt=Math.min(.05,(now-last)/1000);last=now;const t=now/1000,l=live.current,o=l.opts;
+      raf=requestAnimationFrame(frame);const dt=Math.min(.05,(now-last)/1000);last=now;T+=dt;const t=T,l=live.current,o=l.opts;
       if(l.data&&l.data!==dataAt){dataAt=l.data;world.update(l.data,l.words)}
       since+=dt;
       if(mode==='pick'){
         stage.frame(t,dt,host.clientWidth,host.clientHeight);
-        for(const r of world.reels)r.g.visible=false;
+        for(const r of world.reels)r.g.visible=false;hands.tick(0,false,{});boardMesh.visible=false;shared.arm.value=0;
         const name=tag.current,over=stage.tag(host.clientWidth,host.clientHeight);
         if(name){if(over){name.textContent=NAMES[over.i];name.style.setProperty('--own',PICKS[over.i].color);name.style.transform='translate('+over.x+'px,'+over.y+'px)';name.dataset.on=1}else delete name.dataset.on}
-        world.tick(t,dt,STAGE.x,STAGE.z);look_.follow(STAGE.x,STAGE.z);if(o.graphics!==graphics){graphics=o.graphics;ratio=0;size()}
+        world.tick(t,dt,STAGE.x,STAGE.z);look_.follow(STAGE.x,STAGE.z);if(o.graphics!==graphics){graphics=o.graphics;ratio=0;size()}fx.tick(dt);
         if(!l.blocked)look_.render(dt);
         if(!shown){shown=true;setReady(true)}
         return}
-      const busy=l.blocked||l.menu||(mode==='spawn'&&since<.9);
+      step(dt,t,l,o);
+      const target=l.next?.index??-1;if(game.place.key==='factory'&&frames%4===0)draw(target);frames++;
+      // Keep it smooth on slower machines by drawing slightly fewer pixels. Changed before drawing, never after, or that frame would be blank.
+      slow=slow*.95+(dt>.024?1:0)*.05;if(slow>.6&&frames>150){if(ratio>1){ratio=Math.max(1,ratio-.2);size()}else if(o.graphics==='auto'&&auto!=='low'){auto=LEVELS[LEVELS.indexOf(auto)-1];size()}slow=0;frames=150}
+      if(o.graphics!==graphics){graphics=o.graphics;ratio=0;size()}
+      look_.follow(player.x,player.z,game.place.key==='factory'?0:player.y);game.place.sky?.position.copy(camera.position);look_.drain(powers.st.freeze>0?Math.min(1,powers.st.freeze*2):0);
+      if(!l.blocked)look_.render(dt);
+      if(photo){photo=false;sound.shutter();canvas.toBlob(b=>{if(!b)return;const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='storyline-'+Date.now()+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000);setToast('Photo saved')},'image/png')}
+      if(!shown){shown=true;setReady(true)}
+    }
+    function step(real,t,l,o){
+      const st=powers.st,busy=l.blocked||l.menu||!!l.screen||(mode==='spawn'&&since<.9),out=game.place.key!=='factory';
+      // A hit freezes everything for an instant, which is what makes it feel solid.
+      hit=Math.max(0,hit-real);const dt=hit>0?real*.08:real;g.dt=dt;player.tall=me.t.info.height;
+      if(!busy||mode==='spawn')powers.tick(dt);
       // Walking: speed builds and fades instead of snapping, and follows where the camera looks.
       let fwd=(keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-stickV.y,side=(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0)+stickV.x;
-      if(busy)fwd=side=0;const mag=Math.min(1,Math.hypot(fwd,side)),sprint=mag>.1&&(keys.has('ShiftLeft')||keys.has('ShiftRight')||l.run),top=sprint?SPRINT:WALK;
+      if(busy)fwd=side=0;const mag=Math.min(1,Math.hypot(fwd,side)),sprint=mag>.1&&(keys.has('ShiftLeft')||keys.has('ShiftRight')||l.run);
+      if(mag>.1||busy)dance='';
+      // Sprinting opens with a burst that runs down and comes back with rest, or at once from a slide cancel.
+      if(sprint&&player.grounded)rushLeft=Math.max(0,rushLeft-dt);else if(!sprint)rushLeft=Math.min(2.4,rushLeft+dt*1.3);
+      player.wantSlide=Math.max(0,(player.wantSlide||0)-dt);player.slide=Math.max(0,(player.slide||0)-dt);landed+=dt;
+      if(player.wantSlide&&player.grounded&&!player.board&&Math.hypot(player.vx,player.vz)>6&&!(player.slide>0)){player.wantSlide=0;player.slide=.85;boost=Math.max(boost,5.2);kick=Math.max(kick,7);sound.dash();player.slideYaw=Math.atan2(player.vx,player.vz)}
+      const sliding=player.slide>0&&player.grounded;
+      // Speed from slides and hops: grinds away on the floor, barely fades in the air, and a well-timed hop keeps it.
+      boost=Math.max(0,boost-dt*(player.grounded?(sliding?4.6:landed<.16?0:11):.7));
+      const base=player.board?(sprint?15.5:12):sliding?SPRINT:sprint?(rushLeft>0?RUSH:SPRINT):WALK,top=(base+boost)*st.fast;
       // On a phone, pushing the stick forward and sideways also steers the view, so one thumb can drive.
       if(o.motion&&!o.first&&mode==='play'&&stickV.y<-.3&&performance.now()-looked>900)cam.yaw-=stickV.x*.9*dt;
-      // Factory sounds.
-      if(o.sound){sound.bed();if((clankIn-=dt)<0){clankIn=3+Math.random()*7;sound.clank()}}else sound.quiet();
-      const sin=Math.sin(cam.yaw),cos=Math.cos(cam.yaw),len=Math.hypot(fwd,side)||1,wx=(-sin*fwd+cos*side)/len*mag*top,wz=(-cos*fwd-sin*side)/len*mag*top,rate=mag>.01?10:14;
-      player.vx=damp(player.vx,wx,rate,dt);player.vz=damp(player.vz,wz,rate,dt);
-      const bx=player.x,bz=player.z;slide(player,player.vx*dt,player.vz*dt,RADIUS,player.y);
-      const gone=Math.hypot(player.x-bx,player.z-bz),speed=gone/(dt||1);
-      const floor=ground(),wasUp=!player.grounded;
-      player.buffer-=dt;player.coyote=player.grounded?.12:player.coyote-dt;
-      if(player.buffer>0&&player.coyote>0&&!busy){player.vy=7.4;player.buffer=player.coyote=0;player.grounded=false;player.squash=-.55;sound.jump()}
+      sound.play(game.place.key,dt);
+      const sin=Math.sin(cam.yaw),cos=Math.cos(cam.yaw),len=Math.hypot(fwd,side)||1;let wx=(-sin*fwd+cos*side)/len*mag*top,wz=(-cos*fwd-sin*side)/len*mag*top;
+      if(sliding){wx=Math.sin(player.slideYaw)*top*.85+wx*.15;wz=Math.cos(player.slideYaw)*top*.85+wz*.15}
+      const rate=player.board?3.4:!player.grounded?(boost>1?3.2:6.5):sliding?9:mag>.01?11:14;
+      if(st.push){player.vx=st.push.x;player.vz=st.push.z}else{player.vx=damp(player.vx,wx,rate,dt);player.vz=damp(player.vz,wz,rate,dt)}
+      const bx=player.x,bz=player.z;
+      // Fast moves are taken in short steps so nothing thin can be jumped through.
+      const far=Math.hypot(player.vx,player.vz)*dt,bits=Math.max(1,Math.ceil(far/.4));for(let i=0;i<bits;i++)glide(player.vx*dt/bits,player.vz*dt/bits);
+      const gone=Math.hypot(player.x-bx,player.z-bz),speed=gone/(dt||1);if(out||true){if(speed<far/(dt||1)*.3)boost*=.8}
+      const under=game.under(player.x,player.y,player.z),floor=under.top,wasUp=!player.grounded;
+      player.buffer-=dt;player.coyote=player.grounded?.13:player.coyote-dt;
+      if(player.buffer>0&&!busy){
+        if(player.coyote>0){const hop=landed<.17&&speed>6.5;if(player.slide>0){player.slide=0;rushLeft=2.4;boost=Math.max(boost,3.4)}else if(hop){boost=Math.min(6.4,boost+1.1);kick=Math.max(kick,3)}
+          player.vy=7.4*st.jump;player.buffer=player.coyote=0;player.grounded=false;player.boing=false;player.squash=-.55;game.jumps(0);sound.jump()}
+        else if(game.jumps()<game.air()&&!player.grounded){game.jumps(game.jumps()+1);player.vy=7.1*st.jump;player.buffer=0;player.boing=false;flip=.44;sound.flip();fx.ring(player.x,player.y+.1,player.z,{color:PICKS[l.who].color,to:1.5,life:.3});fx.burst(player.x,player.y+.1,player.z,8,{color:['#fff',PICKS[l.who].color],speed:3,up:-1})}}
       // Letting go early gives a smaller hop; falling is quicker than rising.
-      player.vy-=(player.vy<0?25:player.held?18:34)*dt;const fell=player.vy;player.y+=player.vy*dt;
-      if(player.y<=floor&&player.vy<=0){player.y=floor;player.vy=0;player.grounded=true;if(wasUp&&fell<-3){sound.land();player.squash=Math.min(1,-fell/11);player.shake=Math.min(.12,-fell/90);const d=dust[puffAt++%dust.length];d.life=1;d.m.position.set(player.x,floor+.15,player.z)}}
-      else if(player.y>floor+.02)player.grounded=false;
-      player.air=damp(player.air,player.grounded?0:1,player.grounded?22:14,dt);player.squash=damp(player.squash,0,12,dt);player.shake=damp(player.shake,0,9,dt);
-      if(mag>.05&&!o.first)player.face=turn(player.face,Math.atan2(wx,wz),12,dt);if(o.first)player.face=cam.yaw+Math.PI;
-      player.phase+=gone*(sprint?1.5:2.15);
+      if(player.vy<=0)player.boing=false;player.vy-=(player.vy<0?25:player.held||player.boing||st.push?18:34)*dt;player.vy=Math.max(player.vy,-st.fall,-32);const fell=player.vy;
+      if(player.vy>0&&game.roof(player.x,player.y,player.z,player.tall))player.vy=0;
+      player.y+=player.vy*dt;
+      if(player.y<=floor&&player.vy<=0&&player.y>floor-1.6){player.y=floor;player.vy=0;player.on=under.on;if(!player.grounded){landed=0;game.jumps(0)}player.grounded=true;
+        if(wasUp&&fell<-3){sound.land();player.squash=Math.min(1,-fell/11);trauma=Math.min(1,trauma+Math.max(0,-fell-8)/40);const d=dust[puffAt++%dust.length];d.life=1;d.m.position.set(player.x,floor+.15,player.z);if(st.bounce){player.vy=st.bounce;player.grounded=false;player.boing=true;sound.boing();game.blast(player.x,player.y,player.z,2.2,1);fx.ring(player.x,player.y+.1,player.z,{color:'#4f8cff',to:2.4,life:.35})}}}
+      else if(player.y>floor+.02){player.grounded=false;player.on=null}
+      if(mode==='play')game.tick(dt,t);
+      player.air=damp(player.air,player.grounded?0:1,player.grounded?22:14,dt);player.squash=damp(player.squash,0,12,dt);flip=Math.max(0,flip-dt);trauma=Math.max(0,trauma-real*1.5);kick=damp(kick,0,5,real);
+      if(st.push||sliding)player.face=turn(player.face,Math.atan2(player.vx,player.vz),16,dt);else if(mag>.05&&!o.first)player.face=turn(player.face,Math.atan2(wx,wz),player.board?5:12,dt);if(o.first&&!st.push)player.face=cam.yaw+Math.PI;
+      player.phase+=player.board||sliding?0:gone*(sprint?1.5:2.15)*Math.min(1,1.9/player.tall+.15);
       const steps=Math.floor(player.phase/Math.PI);if(steps!==player.stride&&player.grounded&&speed>1){sound.step(sprint);if(sprint){const d=dust[puffAt++%dust.length];d.life=1;d.m.position.set(player.x,player.y+.15,player.z)}}player.stride=steps;
-      for(const d of dust){if(d.life>0){d.life-=dt*2.4;d.m.scale.setScalar(1.8-d.life);d.m.position.y+=dt*.5}d.m.material.opacity=Math.max(0,d.life)*.5}
-      const lean=Math.atan2(Math.sin(Math.atan2(wx,wz)-player.face),Math.cos(Math.atan2(wx,wz)-player.face));
-      me.g.position.set(player.x,player.y,player.z);me.g.rotation.y=player.face;me.g.rotation.z=damp(me.g.rotation.z,mag>.05&&!o.first?-Math.max(-.6,Math.min(.6,lean))*Math.min(1,speed/SPRINT)*.3:0,8,dt);me.shade.position.y=.09-player.y+floor;
+      if(sliding&&(bladeAt+=dt)>.03){bladeAt=0;fx.trail(player.x,player.y+.12,player.z,{color:['#fff3dc','#ffd9a0'],size:1.1,spread:.5,up:1.2,pull:6})}
+      if(player.board&&(bladeAt+=dt)>.04&&speed>2){bladeAt=0;fx.trail(player.x-Math.sin(player.face)*.8,player.y+.2,player.z-Math.cos(player.face)*.8,{color:['#ff4d9d','#37d6ff'],size:.9,spread:.25})}
+      for(const d of dust){if(d.life>0){d.life-=dt*2.4;d.m.scale.setScalar(1.8-d.life);d.m.position.y+=dt*.5}d.m.visible=d.life>0;d.m.material.opacity=Math.max(0,d.life)*.5}
+      const lean=Math.atan2(Math.sin(Math.atan2(wx,wz)-player.face),Math.cos(Math.atan2(wx,wz)-player.face)),lift=player.board?.36+Math.sin(t*3)*.03:0;
+      me.g.position.set(player.x,player.y+lift,player.z);me.g.rotation.y=player.face+st.spin+(player.board?1.25:0);me.g.rotation.z=damp(me.g.rotation.z,mag>.05&&!o.first&&!player.board?-Math.max(-.6,Math.min(.6,lean))*Math.min(1,speed/SPRINT)*.3:0,8,dt);
+      me.shade.visible=floor>-90&&player.y-floor<9;me.shade.position.y=.09-player.y-lift+floor;me.shade.scale.setScalar(Math.max(.35,1-(player.y-floor)*.08));
+      boardMesh.visible=player.board&&mode==='play'&&!o.first;if(boardMesh.visible){boardMesh.position.set(player.x,player.y+lift-.34,player.z);boardMesh.rotation.set(0,player.face,-lean*.4)}
       waving=Math.max(0,waving-dt);me.waveAmount=damp(me.waveAmount??0,waving>0?1:0,11,dt);
-      animate(me.t,{t,p:player.phase,speed,vy:player.vy,air:player.air,wave:me.waveAmount,squash:player.squash,cheer:Math.min(1,cheering)});cheering=Math.max(0,cheering-dt);me.g.visible=!o.first&&cam.arm>1.4;
+      const pose=st.pose||(sliding?'slide':dance||(player.board&&player.grounded?'ride':null));
+      me.poseK=damp(me.poseK??0,pose&&!st.pose?1:0,12,dt);if(pose&&!st.pose)me.pose=pose;
+      animate(me.t,{t,p:player.phase,speed:player.board||sliding?0:speed,vy:player.vy,air:player.air,wave:me.waveAmount,squash:player.squash,cheer:Math.min(1,cheering),pose:st.pose||me.pose,poseK:st.pose?st.k:me.poseK,throw:st.throw,head:st.head,ears:st.ears,sx:st.sx,sy:st.sy});cheering=Math.max(0,cheering-dt);
+      // Somersaults and headstands turn about the middle of the body, not the feet.
+      {const a=st.tip||(flip>0?(1-flip/.44)*Math.PI*2:0),c=player.tall*.5*st.sy,root=me.t.root;root.rotation.x=a;root.position.y=a?c-c*Math.cos(a):0;root.position.z=a?-c*Math.sin(a):0}
+      me.g.visible=!o.first&&cam.arm>1.1&&!(game.invul>0&&Math.floor(t*16)%2);
+      const indoor=!out;
       // The five wander about, stop to look around, and come running when you call.
-      for(const c of cast){const p=c.g.position;let tx=c.to[0],tz=c.to[1],pace=1.6;
+      if(indoor)for(const c of cast){const p=c.g.position;let tx=c.to[0],tz=c.to[1],pace=1.6;
         if(c.call>0){c.call-=dt;const a=cast.indexOf(c)/cast.length*Math.PI*2;tx=player.x+Math.cos(a)*2.2;tz=player.z+Math.sin(a)*2.2;pace=5}
         const dx=tx-p.x,dz=tz-p.z,d=Math.hypot(dx,dz),close=Math.hypot(player.x-p.x,player.z-p.z)<2.4;let moved=0;
         if(c.wait>0&&!c.call){c.wait-=dt}else if(d>.4&&!(close&&c.call<=0)){const s=Math.min(d,pace*dt),o2={x:p.x,z:p.z};slide(o2,dx/d*s,dz/d*s,.45);moved=Math.hypot(o2.x-p.x,o2.z-p.z);p.x=o2.x;p.z=o2.z;c.stuck=moved<s*.4?c.stuck+dt:0;
@@ -220,12 +280,13 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
         c.hop=Math.max(0,c.hop-dt);p.y=c.hop?Math.abs(Math.sin(c.hop*8))*.55:0;c.shade.position.y=.09-p.y;c.waving=damp(c.waving,c.wave>0?1:0,11,dt);
         animate(c.t,{t:t+c.who*1.7,p:c.phase,speed:c.smooth*2,vy:Math.cos(c.hop*8)*5,air:c.hop?Math.min(1,p.y*4):0,wave:c.waving,squash:0,cheer:c.hop?1:0})}
       // Golden reels.
-      for(const r of world.reels){const got=l.reels.includes(r.i);r.g.visible=!got;if(got)continue;r.g.rotation.y=t*2+r.i;r.g.position.y=1.1+Math.sin(t*2.4+r.i)*.15;
+      if(indoor)for(const r of world.reels){const got=l.reels.includes(r.i);r.g.visible=!got;if(got)continue;r.g.rotation.y=t*2+r.i;r.g.position.y=1.1+Math.sin(t*2.4+r.i)*.15;
         if(Math.hypot(player.x-r.x,player.z-r.z)<1.1){const now_=[...l.reels,r.i];l.reels=now_;save(REELS,now_);setReels(now_);sound.reel();l.note('reels',r.i);setToast(now_.length===world.reels.length?'Every golden reel found!':'Golden reel '+now_.length+' of '+world.reels.length)}}
-      world.tick(t,dt,player.x,player.z);
+      if(indoor)world.tick(t,dt,player.x,player.z);fx.tick(dt);
       // Jobs done by being somewhere, and where the one you are following is.
       let goal=null;
-      {const w=l.who,done=l.board?.done?.[KEYS[w]]||[],list=JOBS[w],job=list.find(j=>j.id===l.tracked&&!done.includes(j.id))||list.find(j=>!done.includes(j.id));
+      if(!indoor){const a=game.goal();if(a)goal={...a,far:Math.hypot(player.x-a.x,player.z-a.z)}}
+      else{const w=l.who,done=l.board?.done?.[KEYS[w]]||[],list=JOBS[w],job=list.find(j=>j.id===l.tracked&&!done.includes(j.id))||list.find(j=>!done.includes(j.id));
         for(const j of list){if(done.includes(j.id))continue;const had=got.current.list(KEYS[w],j.id);if(had.length>=j.need){l.claim(w,j);continue}
           if(j.kind==='places'){const i=j.at.findIndex(([x,z])=>Math.hypot(player.x-x,player.z-z)<j.reach);
             const here=i>=0&&!had.includes(i)&&(!j.above||(player.grounded&&player.y>=j.above))&&(!j.stay||speed<.4);
@@ -241,50 +302,49 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
           else if(job.kind==='idea')spots_=[[world.spots[0].x,world.spots[0].z]];
           else if(job.kind==='dash')spots_=[[dashFrom?-23*dashFrom:(player.x>0?23:-23),-2.5]];
           let best=null,far=1e9;for(const[x,z]of spots_){const d=Math.hypot(player.x-x,player.z-z);if(d<far){far=d;best=[x,z]}}
-          if(best)goal={...goal,x:best[0],z:best[1],far,color:PICKS[w].color}}}
-      marker.visible=!!(goal&&goal.x!=null);if(marker.visible){marker.position.set(goal.x,0,goal.z);marker.children[0].position.y=3.1+Math.sin(t*4)*.18;marker.children[0].rotation.y=t*2;marker.children[1].scale.setScalar(1+Math.sin(t*4)*.08-(goal.holding||0)*.5);for(const m of marker.children)m.material.color.set(goal.color)}
-      const near_=Math.hypot(player.x-world.spots[0].x,player.z-world.spots[0].z)<4;if(near_!==wasAtResearch){wasAtResearch=near_;setAtResearch(near_)}
+          if(best)goal={...goal,x:best[0],z:best[1],far,color:PICKS[w].color}}
+        else if(l.board){const d=game.door;goal={x:d.x,z:d.z+1.4,far:Math.hypot(player.x-d.x,player.z-d.z),color:'#37d6ff'}}}
+      marker.visible=!!(goal&&goal.x!=null);if(marker.visible){marker.position.set(goal.x,goal.y||0,goal.z);marker.children[0].position.y=3.1+Math.sin(t*4)*.18;marker.children[0].rotation.y=t*2;marker.children[1].scale.setScalar(1+Math.sin(t*4)*.08-(goal.holding||0)*.5);for(const m of marker.children)m.material.color.set(goal.color)}
+      const near_=indoor&&Math.hypot(player.x-world.spots[0].x,player.z-world.spots[0].z)<4;if(near_!==wasAtResearch){wasAtResearch=near_;setAtResearch(near_)}
       // What can be used from where you stand.
-      near=null;for(const s of world.spots)if(Math.hypot(player.x-s.x,player.z-s.z)<2.6){near={kind:'station',index:s.index,say:'Open '+s.title,color:s.color};break}
+      near=mode==='play'?game.near():null;if(indoor){if(!near)for(const s of world.spots)if(Math.hypot(player.x-s.x,player.z-s.z)<2.6){near={kind:'station',index:s.index,say:'Open '+s.title,color:s.color};break}
       if(!near&&world.latest()&&Math.hypot(player.x+28,player.z+2.5)<4)near={kind:'film',say:'Watch the latest film',color:'#ff3d9a'};
-      if(!near){const c=cast.find(c=>Math.hypot(player.x-c.g.position.x,player.z-c.g.position.z)<2.4);if(c)near={kind:'cast',c,say:'Say hi to '+c.name,color:'#ff9bc8'}}
+      if(!near){const c=cast.find(c=>Math.hypot(player.x-c.g.position.x,player.z-c.g.position.z)<2.4);if(c)near={kind:'cast',c,say:'Say hi to '+c.name,color:'#ff9bc8'}}}
       const key=near?near.say:'';if(key!==nearKey){nearKey=key;setPrompt(near?{say:near.say,color:near.color}:null)}
-      // The camera: a sprung arm over the shoulder that pulls in rather than going through things.
-      focus.x=damp(focus.x,player.x,18,dt);focus.z=damp(focus.z,player.z,18,dt);focus.y=damp(focus.y,(o.first?me.t.info.height*.85:.3+me.t.info.height*.68)+player.y*.7-(o.motion?player.squash*.28:0),14,dt);
-      const pace=o.motion&&player.grounded?Math.min(1.4,speed/WALK):0,bob=Math.sin(player.phase*2)*pace;pull=damp(pull,sprint&&o.motion?.7:0,3,dt);
+      // The camera: a sprung arm over the shoulder that looks slightly ahead and pulls in rather than going through walls.
+      const tall=player.tall*(sliding?.5:1)*Math.min(1.7,st.sy);focus.x=damp(focus.x,player.x+(o.motion?player.vx*.05:0),18,real);focus.z=damp(focus.z,player.z+(o.motion?player.vz*.05:0),18,real);
+      focus.y=damp(focus.y,(o.first?tall*.85:.3+tall*.68)+lift+player.y-(player.grounded?0:Math.max(-.6,Math.min(.6,player.vy*.04)))-(o.motion?player.squash*.28:0),player.vy<-12?24:14,real);
+      const pace=o.motion&&player.grounded&&!player.board&&!sliding?Math.min(1.4,speed/WALK):0,sway=Math.sin(player.phase*2)*pace;pull=damp(pull,(sprint||player.board)&&o.motion?.7:0,3,real);
       const cp=Math.cos(cam.pitch),bk=Math.sin(cam.yaw),bz2=Math.cos(cam.yaw),narrow=camera.aspect<1;
-      if(o.first){const eyes=me.t.info.height*.85;const up=eyes+bob*.045-(o.motion?player.squash*.2:0);camera.position.set(player.x,up+player.y,player.z);camera.lookAt(player.x-bk*cp,up+player.y-Math.sin(cam.pitch),player.z-bz2*cp);cam.arm=0}
-      else{const want=cam.dist*(narrow?1.15:1)+pull;let clear=want;
-        for(let s=.6;s<=want;s+=.25){const x=focus.x+bk*cp*s,z=focus.z+bz2*cp*s,y=focus.y+Math.sin(cam.pitch)*s;if(Math.abs(x)>HALL.x-.8||Math.abs(z)>HALL.z-.8||world.boxes.some(b=>x>b.x0-.2&&x<b.x1+.2&&z>b.z0-.2&&z<b.z1+.2&&y<b.h+.2)){clear=Math.max(1,s-.35);break}}
-        cam.arm=clear<cam.arm?damp(cam.arm,clear,25,dt):damp(cam.arm,clear,4,dt);
-        camera.position.set(focus.x+bk*cp*cam.arm,Math.max(.4,focus.y+Math.sin(cam.pitch)*cam.arm),focus.z+bz2*cp*cam.arm);camera.position.y+=bob*.022;camera.lookAt(focus.x,focus.y+.25,focus.z)}
-      // A slight bank into sideways steps.
-      roll=damp(roll,o.motion&&mode==='play'?-side*Math.min(1,speed/SPRINT)*.028:0,6,dt);camera.rotateZ(roll);
-      camera.position.y+=Math.sin(t*55)*player.shake;
+      if(o.first){camera.position.set(player.x+Math.cos(cam.yaw)*Math.cos(player.phase)*pace*.018,focus.y+sway*.04,player.z-Math.sin(cam.yaw)*Math.cos(player.phase)*pace*.018);const ey=camera.position.y;camera.lookAt(camera.position.x-bk*cp,ey-Math.sin(cam.pitch),camera.position.z-bz2*cp);cam.arm=0}
+      else{const want=(cam.dist+Math.max(0,st.sy-1)*2.2)*(narrow?1.15:1)*(out?1.18:1)+pull;let clear=want;
+        for(let s=.6;s<=want;s+=.25){const x=focus.x+bk*cp*s,z=focus.z+bz2*cp*s,y=focus.y+Math.sin(cam.pitch)*s;if(indoor&&(Math.abs(x)>HALL.x-.8||Math.abs(z)>HALL.z-.8||y>9.8)||game.place.boxes.some(b=>b.x1-b.x0>.95&&b.z1-b.z0>.45&&x>b.x0-.2&&x<b.x1+.2&&z>b.z0-.2&&z<b.z1+.2&&y<b.h+.2&&y>(b.y0??0)-.2)){clear=Math.max(1,s-.35);break}}
+        cam.arm=clear<cam.arm?damp(cam.arm,clear,25,real):damp(cam.arm,clear,4,real);
+        camera.position.set(focus.x+bk*cp*cam.arm,Math.max(out?-1e3:.4,focus.y+Math.sin(cam.pitch)*cam.arm),focus.z+bz2*cp*cam.arm);camera.position.y+=sway*.022;camera.lookAt(focus.x,focus.y+.25,focus.z)}
+      shared.arm.value=cam.arm;
+      // A slight bank into sideways steps, more in a slide; shakes come from every direction and die away fast.
+      roll=damp(roll,o.motion&&mode==='play'?-side*Math.min(1,speed/SPRINT)*(player.board?.07:.028)+(sliding?.05:0):0,6,real);camera.rotateZ(roll);
+      if(o.motion&&trauma>0){const k=trauma*trauma;camera.position.x+=Math.sin(t*61)*k*.3;camera.position.y+=Math.sin(t*73+2)*k*.3;camera.rotateZ(Math.sin(t*47+1)*k*.05)}
       // A wider view while sprinting gives the sense of speed; tall phones need more to see sideways.
-      const fov=o.fov-(2.15-me.t.info.height)*6+(narrow?10:0)+(sprint&&speed>WALK+.5?9:0);if(Math.abs(camera.fov-fov)>.05){camera.fov=damp(camera.fov,fov,8,dt);camera.updateProjectionMatrix()}
+      const fov=o.fov-(o.first?0:(2.15-player.tall)*6)+(narrow?10:0)+Math.min(13,Math.max(0,speed-WALK-.5)*1.5)*(sprint||player.board||sliding||st.push?1:.3)+(o.motion?kick:0);if(Math.abs(camera.fov-fov)>.05){camera.fov=damp(camera.fov,fov,8,real);camera.updateProjectionMatrix()}
+      hands.tick(l.who,o.first&&mode==='play',{t,dt:real,phase:player.phase,speed:player.board||sliding?0:speed,air:player.air,wave:me.waveAmount,st,yaw:cam.yaw,pitch:cam.pitch,ready:powers.ready,narrow});
+      if(clockEl.current){const c=game.clock();if(c!=null)clockEl.current.textContent=Math.floor(c/60)+':'+String((c%60).toFixed(1)).padStart(4,'0')}
+      if(powersEl.current)for(const i of[0,1]){const b=powersEl.current.children[i],k=Math.min(1,powers.ready[i]/(POWERS[l.who][i].cool*(g.quick?.72:1))),v=k.toFixed(2);if(b&&b.dataset.k!==v){b.dataset.k=v;b.style.setProperty('--k',v);b.dataset.ready=v==='0.00'?1:0}}
       // The arrow points at your job; the light beam marks the studio's next one.
-      const target=l.next?.index??-1;world.beacons.forEach((b,i)=>{b.visible=i===target;b.material.opacity=.14+Math.sin(t*3)*.06;b.scale.x=b.scale.z=1+Math.sin(t*3)*.08});
+      const target=indoor?l.next?.index??-1:-1;world.beacons.forEach((b,i)=>{b.visible=i===target;b.material.opacity=.14+Math.sin(t*3)*.06;b.scale.x=b.scale.z=1+Math.sin(t*3)*.08});
       if(arrow.current){if(goal?.x!=null&&goal.far>3){const a=Math.atan2(goal.x-player.x,-(goal.z-player.z))+cam.yaw;arrow.current.style.opacity=1;arrow.current.style.color=goal.color;arrow.current.style.transform='rotate('+a+'rad)';arrow.current.style.setProperty('--a',a+'rad');arrow.current.dataset.far=Math.round(goal.far)}else arrow.current.style.opacity=0}
       // Fly from the menu shot round to behind the shoulder.
       if(mode==='spawn'){const k=Math.min(1,since/1.15),ease=k<.5?4*k*k*k:1-Math.pow(-2*k+2,3)/2;
         toward.set(focus.x,focus.y+.25,focus.z);camera.position.lerpVectors(from,camera.position,ease);aim.lerpVectors(fromAim,toward,ease);camera.lookAt(aim);
         const w=host.clientWidth,h=host.clientHeight,phone=w<760;camera.setViewOffset(w,h,phone?0:-w*.17*(1-ease),phone?h*.17*(1-ease):0,w,h);
         stage.fade(1-k);if(k>=1){mode='play';camera.clearViewOffset()}}
-      const rushing=sprint&&speed>WALK+.5;if(host.dataset.rush!==String(+rushing))host.dataset.rush=+rushing;
-      if(frames++%4===0)draw(target);
-      look_.follow(player.x,player.z);if(o.graphics!==graphics){graphics=o.graphics;ratio=0;size()}
-      if(!(l.blocked))look_.render(dt);
-      
-      // Keep it smooth on slower machines by drawing slightly fewer pixels.
-      slow=slow*.95+(dt>.024?1:0)*.05;if(slow>.6&&frames>150){if(ratio>1){ratio=Math.max(1,ratio-.2);size()}else if(o.graphics==='auto'&&auto!=='low'){auto=LEVELS[LEVELS.indexOf(auto)-1];size()}slow=0;frames=150}
-      if(!shown){shown=true;setReady(true)}
+      const rushing=speed>9;if(host.dataset.rush!==String(+rushing))host.dataset.rush=+rushing;
     }
     toPick();
     raf=requestAnimationFrame(frame);
     return()=>{cancelAnimationFrame(raf);watch.disconnect();if(document.pointerLockElement)document.exitPointerLock();
       removeEventListener('keydown',down);removeEventListener('keyup',up);removeEventListener('blur',release);document.removeEventListener('pointerlockchange',lock);
-      sound.close();stage.dispose();look_.dispose();world.dispose();scene.environment?.dispose();renderer.dispose();renderer.forceContextLoss();canvas.remove();delete window.__walk};
+      sound.close();game.dispose();hands.dispose();stage.dispose();look_.dispose();world.dispose();scene.environment?.dispose();renderer.dispose();renderer.forceContextLoss();canvas.remove();delete window.__walk};
   },[models]);
 
   const set=(k,v)=>setOpts(o=>({...o,[k]:v}));
@@ -295,29 +355,36 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
     <div className="select-tag" ref={tag} aria-hidden="true" hidden={phase!=='pick'}/>
     {!ready&&<div className="factory-wait" aria-live="polite"><i/>Walking in</div>}
     <div className="walk-hud" hidden={phase!=='play'}>
+    {hud.place==='factory'?<>
     <div className="walk-top">
       {next?<button className="walk-next" style={{'--c':next.color}} onClick={onNext}><small>Your next job, at {next.place}</small><b>{next.say}: {next.title}</b></button>
         :<div className="walk-next" style={{'--c':'#f4b93a'}}><small>Nothing needs you</small><b>Find the golden reels</b></div>}
       <span className="walk-reels" aria-label={reels.length+' of 12 golden reels found'}><i/>{reels.length}/12</span>
     </div>
     <canvas ref={map} className="walk-map" width="200" height="142" aria-hidden="true"/>
-    <div className="walk-arrow" ref={arrow} aria-hidden="true"><ArrowUp size={34} strokeWidth={3}/></div>
     <JobPanel who={who} state={board?{xp:board.xp[KEYS[who]],done:board.done[KEYS[who]]}:null} counts={counts} active={tracked} onTrack={setTracked} canType={atResearch&&JOBS[who].some(j=>j.kind==='idea')} onIdea={sendIdea}/>
+    </>:<WorldBar hud={hud} won={won} clockRef={clockEl}/>}
+    <div className="walk-arrow" ref={arrow} aria-hidden="true"><ArrowUp size={34} strokeWidth={3}/></div>
     {gain&&<div className="walk-gain" key={gain.n} role="status" style={{'--c':gain.color}}><b>+{gain.xp} XP</b><span>{gain.say}</span></div>}
     <div className="walk-side">
-      <button onClick={onLeave} aria-label="Leave the factory floor"><DoorOpen size={20}/></button>
+      <button onClick={onLeave} aria-label="Leave the game"><DoorOpen size={20}/></button>
       <button onClick={()=>setMenu(m=>!m)} aria-expanded={menu} aria-label="Game settings"><Settings size={20}/></button>
       <button onClick={()=>set('sound',!opts.sound)} aria-label={opts.sound?'Mute':'Sound on'}>{opts.sound?<Volume2 size={20}/>:<VolumeX size={20}/>}</button>
-      <button onClick={()=>api.current.wave()} aria-label="Wave"><Hand size={20}/></button>
+      <button onClick={()=>setScreen('worlds')} aria-label="Worlds, shop and trophies"><MapIcon size={20}/></button>
+      <button onClick={()=>api.current.boogie()} aria-label="Dance"><Music size={20}/></button>
+      {(hud.place==='factory'||hud.place==='backlot')&&<button aria-pressed={hud.board} onClick={()=>api.current.ride()} aria-label="Hoverboard"><Wind size={20}/></button>}
+      <button onClick={()=>api.current.snap()} aria-label="Take a photo"><Camera size={20}/></button>
       <button onClick={()=>api.current.view()} aria-label={opts.first?'Third person view':'First person view'}><Eye size={20}/></button>
     </div>
     {toast&&<div className="walk-toast" role="status">{toast}</div>}
+    {!menu&&<Powers ref={powersEl} who={who} touch={touch} onPower={i=>api.current.power(i)} tip={!hud.used}/>}
     {prompt&&!menu&&<button className="walk-prompt" style={{'--c':prompt.color}} onClick={()=>api.current.act()}>{touch?<Hand size={18}/>:<kbd>E</kbd>}{prompt.say}</button>}
-    {!touch&&!locked&&ready&&!menu&&<p className="walk-help">Click to look with the mouse. <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk, <kbd>Shift</kbd> sprint, <kbd>Space</kbd> jump, <kbd>E</kbd> use, <kbd>Q</kbd> call everyone, <kbd>F</kbd> wave, <kbd>V</kbd> view, <kbd>Esc</kbd> frees the mouse.</p>}
+    {!touch&&!locked&&ready&&!menu&&<p className="walk-help"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move, <kbd>Shift</kbd> sprint, <kbd>Space</kbd> jump (twice to flip), <kbd>C</kbd> slide, <kbd>E</kbd> use, <kbd>M</kbd> worlds, <kbd>H</kbd> hoverboard, <kbd>G</kbd> dance, <kbd>V</kbd> first person. Click to look with the mouse.</p>}
     {touch&&<>
       <div className="walk-stick" ref={stick}><i ref={knob}/></div>
       <div className="walk-pad">
-        <button onClick={()=>api.current.call()} aria-label="Call everyone"><Megaphone size={22}/></button>
+        {hud.place==='factory'&&<button onClick={()=>api.current.call()} aria-label="Call everyone"><Megaphone size={22}/></button>}
+        <button onPointerDown={()=>api.current.slip()} aria-label="Slide"><ChevronsDown size={24}/></button>
         <button aria-pressed={run} onClick={()=>setRun(r=>!r)} aria-label="Sprint"><Zap size={22}/></button>
         <button className="big" onPointerDown={()=>api.current.jump()} onPointerUp={()=>api.current.jumpEnd()} onPointerLeave={()=>api.current.jumpEnd()} aria-label="Jump"><ArrowUp size={28}/></button>
       </div></>}
@@ -327,10 +394,14 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
       <label>Look speed <b>{opts.look.toFixed(1)}</b><input type="range" min=".4" max="2.2" step=".1" value={opts.look} onChange={e=>set('look',+e.target.value)}/></label>
       <fieldset><legend>Graphics</legend>{[['auto','Auto'],['high','High'],['medium','Medium'],['low','Fast']].map(([k,n])=><button key={k} aria-pressed={opts.graphics===k} onClick={()=>set('graphics',k)}>{n}</button>)}</fieldset>
       <label className="row"><input type="checkbox" checked={opts.invert} onChange={e=>set('invert',e.target.checked)}/>Flip up and down</label>
-      <label className="row"><input type="checkbox" checked={opts.motion} onChange={e=>set('motion',e.target.checked)}/>Camera movement (head bob, lean)</label>
+      <label className="row"><input type="checkbox" checked={opts.motion} onChange={e=>set('motion',e.target.checked)}/>Camera movement (head bob, lean, shake)</label>
+      <label className="row"><input type="checkbox" checked={opts.music} onChange={e=>set('music',e.target.checked)}/>Music</label>
       <button className="btn outline wide" onClick={()=>{setMenu(false);api.current.toPick()}}>Change character</button>
       <button className="btn outline wide" onClick={()=>{save(REELS,[]);setReels([]);setMenu(false)}}>Hide the golden reels again</button>
-      <button className="btn primary wide" onClick={()=>setMenu(false)}>Back to the floor</button></div>}
+      <button className="btn primary wide" onClick={()=>setMenu(false)}>Back to the game</button></div>}
+    {screen&&<GameMenu tab={screen} onTab={setScreen} won={won} place={hud.place} onGo={k=>{setScreen('');api.current.travel(k)}} onBuy={k=>api.current.buy(k)} onWear={k=>api.current.wear(k)} onClose={()=>setScreen('')}/>}
+    {result&&<Results r={result} won={won} onRetry={()=>{setResult(null);api.current.retry()}} onNext={k=>{setResult(null);api.current.travel(k)}} onHome={()=>{setResult(null);api.current.travel('backlot')}}/>}
     </div>
+    <div className={'g-wipe'+(closing?' on':'')} aria-hidden="true"/>
   </div>;
 }

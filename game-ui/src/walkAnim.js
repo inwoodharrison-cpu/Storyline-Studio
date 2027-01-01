@@ -32,6 +32,27 @@ export const TAKES={
     highHello(s,o,k,side){const a=sin(s.t*9);o.arms[k]=[-.35,2.6+a*.14];o.elbows[k]=[-.2,side*a*.5];o.y+=abs(sin(s.t*9))*.035;o.headZ=side*.07}
   }
 };
+// Poses for powers and dances. They sit on top of whatever the legs are doing.
+export const POSES={
+  shout(s,o){o.arms=[[-1.75,.25],[-.5,.9]];o.elbows=[[-.35,0],[-.3,0]];o.lean=-.14;o.headX=-.18},
+  cheer(s,o){o.arms=[[-.2,2.5],[-.2,2.5]];o.headX=-.15},
+  glide(s,o){const f=sin(s.t*9)*.14;o.arms=[[0,1.5+f],[0,1.5+f]];o.legs=[.5,.35];o.lean=.42;o.headX=-.35},
+  listen(s,o){o.arms=[[-.5,2.1],[-.5,2.1]];o.elbows=[[-1.5,0],[-1.5,0]];o.headZ=sin(s.t*3)*.15},
+  dash(s,o){o.arms=[[1.2,.3],[1.2,.3]];o.legs=[.9,-.9];o.lean=.55;o.headX=-.45},
+  tuck(s,o){o.arms=[[-1,.3],[-1,.3]];o.elbows=[[-1.2,0],[-1.2,0]];o.legs=[-1,-1];o.lift=[.2,.2];o.lean=.3},
+  star(s,o){o.arms=[[0,1.5],[0,1.5]];o.legs=[-.15,.15]},
+  hang(s,o){const w=sin(s.t*7);o.arms=[[w*.25,.5],[-w*.25,.5]];o.legs=[w*.4,-w*.4];o.roll=w*.07},
+  spin(s,o){o.arms=[[-.15,1.55],[-.15,1.55]];o.legs=[.12,-.12]},
+  throw(s,o){const k=s.throw||0;o.arms=[[.3,.4],[-2.6+k*2.9,.25]];o.twist=.5-k;o.lean=k*.22},
+  frog(s,o){const up=s.vy>0;o.legs=up?[.55,.55]:[-.9,-.9];o.lift=up?[0,0]:[.2,.2];o.arms=up?[[-2.6,.3],[-2.6,.3]]:[[-.6,1.2],[-.6,1.2]];o.lean=up?.35:-.1},
+  slide(s,o){o.legs=[-1.45,-1.15];o.lift=[0,.05];o.lean=-.75;o.y=-.28*(s.reach?1:1);o.arms=[[.7,.9],[-.5,1.1]];o.elbows=[[-.3,0],[-.5,0]];o.headX=.5},
+  ride(s,o){o.arms=[[-.1,1.1+sin(s.t*2)*.15],[-.1,1.1-sin(s.t*2)*.15]];o.legs=[-.2,.2];o.lift=[.05,.05];o.lean=.05;o.y=-.03},
+  floss(s,o){const a=sin(s.t*9),side=a*.9;o.arms=[[sin(s.t*4.5)*.5,.35+side*.6],[-sin(s.t*4.5)*.5,.35-side*.6]];o.roll=-a*.16;o.twist=a*.18;o.y=abs(a)*.03;o.headZ=a*.1},
+  disco(s,o){const b=sin(s.t*7),up=sin(s.t*3.5)>0;o.arms=up?[[-.2,.5],[-.35,2.5]]:[[-.9,.35],[-.9,-.25]];o.elbows=[[-.5,0],[up?-.1:-.7,0]];o.roll=b*.1;o.y=abs(b)*.05;o.legs=[b*.14,-b*.14];o.headZ=-b*.12;o.twist=up?.3:-.3},
+  robot(s,o){const n=Math.floor(s.t*3)%4;o.arms=[[[-1.5,.1],[0,.1],[-1.5,1.4],[0,.1]][n],[[0,.1],[-1.5,.1],[0,.1],[-1.5,1.4]][n]];o.elbows=[[n%2?-1.4:0,0],[n%2?0:-1.4,0]];o.headY=[.6,0,-.6,0][n];o.twist=[.25,-.25,0,.1][n]},
+  hop(s,o){const a=abs(sin(s.t*7));o.y=a*.16;o.sy=.94+a*.12;o.sx=1.05-a*.08;o.arms=[[0,1.2+a*1.2],[0,1.2+a*1.2]];o.legs=[a*.25,-a*.25];o.headX=-a*.2}
+};
+export const DANCES=['floss','disco','robot','hop'];
 export const PICK={idle:'sway',walk:'springy',run:'pump',jump:'tuck',wave:'forearm'};
 
 const mix=(a,b,k)=>{if(Array.isArray(a))return a.map((v,i)=>mix(v,b[i],k));return a+(b-a)*k};
@@ -49,7 +70,9 @@ export function animate(toy,s,takes=PICK){
   for(let k=0;k<2;k++)if(info.carry[k]){const c=info.carry[k],hold=[0,.1];o.arms[k]=mix(o.arms[k],hold,c);o.elbows[k]=mix(o.elbows[k],[0,0],c)}
   if(s.wave>0){const w=take('wave',takes.wave,s,info.free,side),k=info.free;o.arms[k]=mix(o.arms[k],w.arms[k],s.wave);o.elbows[k]=mix(o.elbows[k],w.elbows[k],s.wave);o.headZ+=w.headZ*s.wave;o.roll+=w.roll*s.wave;o.y+=w.y*s.wave}
   if(s.cheer>0){const hop=abs(sin(s.t*12));for(let k=0;k<2;k++)if(!info.carry[k])o.arms[k]=mix(o.arms[k],[-.2,2.4+hop*.25],s.cheer)}
-  const q=s.squash||0;o.sy*=1-q*.22;o.sx*=1+q*.16;
+  if(s.pose&&s.poseK>0){const p=blank();p.legs=[...o.legs];p.lift=[...o.lift];p.y=o.y;POSES[s.pose](s,p);o=blend(o,p,s.poseK)}
+  o.headY+=s.head||0;
+  const q=s.squash||0;o.sy*=(1-q*.22)*(s.sy||1);o.sx*=(1+q*.16)*(s.sx||1);
   toy.root.scale.set(toy.scale*o.sx,toy.scale*o.sy,toy.scale*o.sx);
   if(toy.rig)return toy.rig(o,s,toy.scale,toy.hip,info.free);
   // Joints. As the legs spread, the hips drop so the feet stay on the floor.
@@ -58,6 +81,6 @@ export function animate(toy,s,takes=PICK){
   toy.body.position.y=toy.hip-drop+o.y;toy.body.rotation.set(o.lean,o.twist,o.roll);
   for(let k=0;k<2;k++){const dir=k?1:-1;toy.arms[k].rotation.set(o.arms[k][0],0,dir*o.arms[k][1]);toy.fores[k].rotation.set(o.elbows[k][0],0,o.elbows[k][1]);
     // Both hands stay on the pineapple unless this one is waving.
-    if(info.single&&!(k===info.free&&s.wave>0))toy.arms[k].rotation.set(0,0,0),toy.fores[k].rotation.set(0,0,0)}
-  toy.head.rotation.set(o.headX,o.headY,o.headZ);
+    if(info.single&&!(k===info.free&&(s.wave>0||s.pose==='throw')))toy.arms[k].rotation.set(0,0,0),toy.fores[k].rotation.set(0,0,0)}
+  toy.head.rotation.set(o.headX,o.headY,o.headZ);toy.head.scale.set(s.ears||1,1,1);
 }

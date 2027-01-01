@@ -511,6 +511,8 @@ from studio import walk
 def walk_view():return walk.view(STORE)
 @app.post("/api/walk/done")
 def walk_done(payload:dict):return walk.finish(STORE,payload.get("character"),payload.get("job"))
+@app.post("/api/walk/save")
+def walk_save(payload:dict):return walk.save(STORE,payload.get("save"))
 
 @app.post("/api/ideas/own")
 def idea_own(payload:dict):return kit.own_idea(STORE,payload.get("idea"))
