@@ -142,7 +142,7 @@ export function createGame({scene,factory,player,fx,sound,hud,store,who,tall,say
           im.setMatrixAt(c.i,M.compose(P.set(c.x,c.y+sin(t*2.4+c.i*.6)*.1,c.z),Q,S.setScalar(1)))}im.instanceMatrix.needsUpdate=true;if(changed){change(v=>{v.coins++});showCoins()}}
       for(const p of place.pads){p.t=max(0,p.t-dt);if(p.mesh){const k=p.t>0?sin(p.t*22)*p.t*.7:0;p.mesh.scale.set(1+k*.4,1-k,1+k*.4)}if(player.grounded&&!p.t&&hypot(player.x-p.x,player.z-p.z)<p.r&&abs(player.y-p.y)<.7){player.vy=p.power;player.launch=null;
         // With somewhere to go, the throw is worked out so it lands there: 2 above it, whoever you are and however you ran in.
-        if(p.to){const h=p.to.y-player.y,peak=h+2.1,vy=Math.sqrt(36*peak);player.vy=vy;player.launch={x:p.to.x,z:p.to.z,from:player.y,t:vy/18+Math.sqrt(2*(peak-h)/25)}}
+        if(p.to){const h=p.to.y-player.y,peak=p.peak??h+2.1,vy=Math.sqrt(36*peak);player.vy=vy;player.launch={x:p.to.x,z:p.to.z,from:player.y,t:vy/18+Math.sqrt(2*(peak-h)/25)}}
         player.grounded=false;player.boing=true;player.squash=-.8;player.coyote=0;p.t=.45;jumps=0;sound.boing();fx.ring(p.x,p.y+.5,p.z,{color:'#fff',to:2.4,life:.35});fx.burst(p.x,p.y+.4,p.z,12,{color:['#fff','#ffd84d'],speed:4,up:5})}}
       // Glitches wander, chase, get stamped on.
       for(const f of place.foes){if(f.dead){f.dead+=dt;const k=max(0,1-(f.dead-1)*5);f.g.scale.set(1.5-k*.5,k,1.5-k*.5);f.g.visible=k>0;continue}

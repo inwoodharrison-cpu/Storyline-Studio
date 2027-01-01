@@ -68,7 +68,7 @@ export function kit(){
     g.computeBoundingBox();const b=g.boundingBox,p=g.attributes.position,n=g.attributes.normal,c=new Float32Array(p.count*3),tall=Math.max(.001,b.max.y-b.min.y);col.set(color);
     for(let i=0;i<p.count;i++){const up=n.getY(i),k=glow?1:Math.min(1.05,.66+.34*Math.pow((p.getY(i)-b.min.y)/tall,.7)+Math.max(0,up)*.08-Math.max(0,-up)*.14);c[i*3]=col.r*k;c[i*3+1]=col.g*k;c[i*3+2]=col.b*k}
     g.setAttribute('color',new THREE.BufferAttribute(c,3));
-    const key=[glow?'glow':tex,glow?0:rough,glow?0:metal,glow?0:wind,Math.floor((b.min.x+b.max.x)/80),Math.floor((b.min.z+b.max.z)/80)].join('|');if(!buckets.has(key))buckets.set(key,[]);buckets.get(key).push(g)};
+    const key=[glow?'glow':tex,glow?0:rough,glow?0:metal,glow?0:wind,Math.floor((b.min.x+b.max.x)/80),Math.floor((b.min.z+b.max.z)/80)].join('|');if(!buckets.has(key))buckets.set(key,[]);buckets.get(key).push(g);return k};
   const k={
     with(o){tex=o.tex??'paint';rough=o.rough??.7;wind=o.wind??0;metal=o.metal??0;return k},
     at(x,y,z,ry=0){base=new THREE.Matrix4().makeRotationY(ry).setPosition(x,y,z);return k},home(){base=new THREE.Matrix4();return k},
@@ -77,6 +77,8 @@ export function kit(){
     cyl:(c,r0,r1,h,x,y,z,rx=0,rz=0,seg=28,glow=false)=>put(new THREE.CylinderGeometry(r0,r1,h,seg),c,x,y,z,rx,0,rz,1,1,1,glow),
     ball:(c,r,x,y,z,sx=1,sy=1,sz=1,glow=false,fine=22)=>put(new THREE.SphereGeometry(r,fine,Math.round(fine*.7)),c,x,y,z,0,0,0,sx,sy,sz,glow),
     ring:(c,r,t,x,y,z,rx=Math.PI/2,ry=0,glow=false)=>put(new THREE.TorusGeometry(r,t,14,44),c,x,y,z,rx,ry,0,1,1,1,glow),
+    // A flat slab shaped like part of a ring, from angle a0 to a1 (0 is +x, a quarter turn is +z).
+    arc:(c,r0,r1,h,x,y,z,a0,a1,seg=24)=>{const s=new THREE.Shape();s.absarc(0,0,r1,-a1,-a0,false);s.absarc(0,0,r0,-a0,-a1,true);const g=new THREE.ExtrudeGeometry(s,{depth:h,bevelEnabled:false,curveSegments:seg});g.translate(0,0,-h/2);return put(g,c,x,y,z,-Math.PI/2)},
     cone:(c,r,h,x,y,z,rx=0,rz=0,seg=18)=>put(new THREE.ConeGeometry(r,h,seg),c,x,y,z,rx,0,rz),
     lathe:(c,points,x,y,z,sx=1,sz=1)=>put(new THREE.LatheGeometry(points.map(([a,b])=>new THREE.Vector2(a,b)),36),c,x,y,z,0,0,0,sx,1,sz),
     // A chunk of floating ground: flat on top, ragged underneath.

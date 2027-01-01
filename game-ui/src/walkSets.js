@@ -13,7 +13,7 @@ const pane=(k,x,y,z,w=2,h=1.5,sky='#bfe6ff')=>{
   k.flat(sky,w,h,.04,x,y,z+.08,0,true);
   k.with({rough:.4}).box(PAPER,.07,h,.06,x,y,z+.12,0,.01).box(PAPER,w,.07,.06,x,y,z+.12,0,.01);
 };
-const car=(k,x,z,body,ry=0)=>{
+export const car=(k,x,z,body,ry=0)=>{
   k.at(x,0,z,ry);
   k.with({tex:'paint',rough:.22,metal:.35}).box(body,2.6,.6,1.3,0,.62,0,0,.24).box(body,1.5,.55,1.22,-.15,1.1,0,0,.22);
   k.with({rough:.08,metal:.6}).box('#203047',1.36,.38,1.25,-.15,1.14,0,0,.14);

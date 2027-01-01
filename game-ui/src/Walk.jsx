@@ -39,7 +39,7 @@ const join=(a,b)=>{if(!b)return a;const levels={};for(const k of new Set([...Obj
 export default function Walk({data,stations,next,words,blocked,onStation,onEpisode,onNext,onLeave}){
   const box=useRef(),map=useRef(),arrow=useRef(),stick=useRef(),knob=useRef();
   const [opts,setOpts]=useState(()=>({...DEFAULTS,...load('opts',{})})),[menu,setMenu]=useState(false),[prompt,setPrompt]=useState(null),[reels,setReels]=useState(()=>load(REELS,[])),[toast,setToast]=useState(''),[ready,setReady]=useState(false),[run,setRun]=useState(false),[locked,setLocked]=useState(false),[touch]=useState(()=>matchMedia('(pointer:coarse)').matches),[failed,setFailed]=useState(''),[phase,setPhase]=useState('pick'),[who,setWho]=useState(()=>{const w=load('who',0);return w>=0&&w<6?w:0});
-  const tag=useRef(),clockEl=useRef(),powersEl=useRef(),boostEl=useRef();
+  const tag=useRef(),clockEl=useRef(),powersEl=useRef(),boostEl=useRef(),nitroEl=useRef();
   const [trick,setTrick]=useState(null);
   useEffect(()=>{if(!trick)return;const id=setTimeout(()=>setTrick(null),2200);return()=>clearTimeout(id)},[trick]);
   const [hud,setHud]=useState({place:'factory',title:'The factory',hearts:5,full:5,got:0,of:0,boss:null,racing:false,board:false,say:''}),[screen,setScreen]=useState(''),[result,setResult]=useState(null),[closing,setClosing]=useState(false),[won,setWon]=useState(()=>join({...blank(),...load('game',{})},null)),[fresh,setFresh]=useState(false);
@@ -87,7 +87,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
     const pmrem=new THREE.PMREMGenerator(renderer);scene.environment=pmrem.fromScene(new RoomEnvironment(),.04).texture;scene.environmentIntensity=.42;pmrem.dispose();
     const camera=new THREE.PerspectiveCamera(60,1,.08,420);camera.layers.enable(1);
     const scenery=()=>scene.add(indoors);const look_=createLook(renderer,scene,camera,HALL),indoors=new THREE.Group(),world=createWorld(indoors,stations,scene),sound=noises(()=>live.current.opts.sound,()=>live.current.opts.music);world.dress().catch(e=>console.error('dress',e));
-    scene.add(camera);const fx=createFx(scene),hands=createHands(camera),board_=createBoard(),boardMesh=board_.g,ride_=createRide();boardMesh.visible=false;scene.add(boardMesh,board_.ribbon);
+    scene.add(camera);const fx=createFx(scene),hands=createHands(camera),board_=createBoard(),boardMesh=board_.g,ride_=createRide();let nitro=1,onRail=false,dry=false;const ahead={p:new THREE.Vector3(),t:new THREE.Vector3(),up:new THREE.Vector3(),side:new THREE.Vector3()},tilt=new THREE.Quaternion(),yawQ=new THREE.Quaternion(),Y=new THREE.Vector3(0,1,0);boardMesh.visible=false;scene.add(boardMesh,board_.ribbon);
         const player={x:0,z:2.5,y:0,vy:0,vx:0,vz:0,face:Math.PI,phase:0,stride:0,coyote:0,buffer:0,air:0,squash:0,held:false,grounded:true,on:null,board:false,boing:false};scenery();
     const cam={yaw:0,pitch:.3,dist:6.2,arm:6.2};
     const ROAM=[[-18,-6],[-3,-6],[12,-7],[19,0],[10,1],[-4,2],[-17,1],[-26,-8],[24,-8],[-12,-2.5],[4,-2.5],[18,18],[-18,18],[-2,19]];
@@ -140,7 +140,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
     const setReelsShown=()=>{};
     const power=i=>{if(mode==='play'&&!g.busy)powers.use(i)};
     const slip=()=>{if(mode!=='play'||g.busy)return;if(player.slide>0){player.slide=0;rushLeft=2.4;return}player.wantSlide=.22};
-    const ride=()=>{if(game.place.key!=='factory'&&game.place.key!=='backlot')return setToast('Hoverboards stay outside the levels');player.board=!player.board;sound.grow();fx.burst(player.x,player.y+.2,player.z,12,{color:['#ff4d9d','#37d6ff'],speed:4});setHud(h=>({...h,board:player.board}))};
+    const ride=()=>{if(game.place.key!=='factory'&&game.place.key!=='backlot')return setToast('Hoverboards stay outside the levels');if(player.board&&game.place.rail?.on){if(!game.place.rail.canLeave)return setToast('Get off where the track is on the ground');game.place.rail.off()}player.board=!player.board;sound.grow();fx.burst(player.x,player.y+.2,player.z,12,{color:['#ff4d9d','#37d6ff'],speed:4});setHud(h=>({...h,board:player.board}))};
     const boogie=()=>{dance=DANCES[danceN++%DANCES.length];sound.start()};
     api.current={jump,jumpEnd:()=>{player.held=false},call,act,view,release,wave,choose,spawn,toPick,power,slip,ride,boogie,snap:()=>{photo=true},travel:k=>game.travel(k),retry:()=>game.retry(),buy:k=>game.buy(k),wear:k=>game.wear(k),hover:i=>stage.hover(i),cheer:()=>{cheering=1.6;sound.reel()}};
     game.cheer=()=>{cheering=2.4};
@@ -242,7 +242,10 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
       const sliding=player.slide>0&&player.grounded;
       // Speed from slides and hops: grinds away on the floor, barely fades in the air, and a well-timed hop keeps it.
       boost=Math.max(0,boost-dt*(player.grounded?(sliding?4.6:landed<.16?0:11):.7));
-      const base=player.board?(ride_.boosting?20:12.5):sliding?SPRINT:sprint?(rushLeft>0?RUSH:SPRINT):WALK,top=(base+boost)*st.fast;
+      // Nitrous: hold X on the board. Its own tank, which fills again when you let go.
+      const rail=game.place.rail;if(rail){rail.tick(dt);if(!player.board&&rail.on)rail.off();if(player.board&&!rail.on&&!busy&&mode==='play')rail.try(player)}
+      if(nitro<=.02)dry=true;else if(nitro>.2)dry=false;const burn=player.board&&!busy&&keys.has('KeyX')&&!dry;nitro=Math.max(0,Math.min(1,nitro+(burn?-.33:.12)*dt));
+      const base=player.board?(burn?27:ride_.boosting?20:12.5):sliding?SPRINT:sprint?(rushLeft>0?RUSH:SPRINT):WALK,top=(base+boost)*st.fast;
       // On a phone, pushing the stick forward and sideways also steers the view, so one thumb can drive.
       if(o.motion&&!o.first&&mode==='play'&&stickV.y<-.3&&performance.now()-looked>900)cam.yaw-=stickV.x*.9*dt;
       sound.play(game.place.key,dt);
@@ -253,23 +256,36 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
       if(player.launch){player.launch.t-=dt;if(player.grounded||player.y<player.launch.from-4)player.launch=null}
       const go=player.launch;
       if(st.push){player.vx=st.push.x;player.vz=st.push.z}else if(go){const left=Math.max(go.t,.22);player.vx=(go.x-player.x)/left+wx*.15;player.vz=(go.z-player.z)/left+wz*.15}else{player.vx=damp(player.vx,wx,rate,dt);player.vz=damp(player.vz,wz,rate,dt)}
+      let under,floor,wasUp,fell,gone,speed;
+      onRail=!!rail?.on&&player.board;
+      if(onRail){
+        // Held to the circuit: the track does the steering, you choose pace, side and hops.
+        wasUp=!player.grounded;fell=Math.min(0,rail.hv);const px=rail.pos.x,py=rail.pos.y,pz=rail.pos.z;
+        const ev=rail.step(dt,{fwd,side,boost:sprint,nitro:burn,jump:player.buffer>0&&!busy});player.buffer=Math.max(0,player.buffer-dt);
+        const q=rail.pos,k=dt||1;player.x=q.x;player.y=q.y;player.z=q.z;player.vx=(q.x-px)/k;player.vz=(q.z-pz)/k;player.vy=(q.y-py)/k;
+        speed=rail.v;gone=rail.v*dt;player.grounded=!ev.air;player.coyote=0;player.launch=null;floor=q.y-rail.hop;under={top:floor,on:null};player.on=null;
+        player.face=Math.atan2(rail.f.t.x,rail.f.t.z);
+        if(ev.landed){sound.land();game.jumps(0)}
+        if(ev.left){onRail=false;player.vy=0}
+      }else{
       const bx=player.x,bz=player.z;
       // Fast moves are taken in short steps so nothing thin can be jumped through.
       const far=Math.hypot(player.vx,player.vz)*dt,bits=Math.max(1,Math.ceil(far/.4));for(let i=0;i<bits;i++)glide(player.vx*dt/bits,player.vz*dt/bits);
-      const gone=Math.hypot(player.x-bx,player.z-bz),speed=gone/(dt||1);if(out||true){if(speed<far/(dt||1)*.3)boost*=.8}
-      const under=game.under(player.x,player.y,player.z),floor=under.top,wasUp=!player.grounded;
+      gone=Math.hypot(player.x-bx,player.z-bz);speed=gone/(dt||1);if(out||true){if(speed<far/(dt||1)*.3)boost*=.8}
+      under=game.under(player.x,player.y,player.z);floor=under.top;wasUp=!player.grounded;
       player.buffer-=dt;player.coyote=player.grounded?.13:player.coyote-dt;
       if(player.buffer>0&&!busy){
         if(player.coyote>0){const hop=landed<.17&&speed>6.5;if(player.slide>0){player.slide=0;rushLeft=2.4;boost=Math.max(boost,3.4)}else if(hop){boost=Math.min(6.4,boost+1.1);kick=Math.max(kick,3)}
           player.vy=7.4*st.jump;player.buffer=player.coyote=0;player.grounded=false;player.boing=false;player.squash=-.55;game.jumps(0);sound.jump()}
         else if(game.jumps()<game.air()&&!player.grounded){game.jumps(game.jumps()+1);player.vy=7.1*st.jump;player.launch=null;player.buffer=0;player.boing=false;flip=.44;sound.flip();fx.ring(player.x,player.y+.1,player.z,{color:PICKS[l.who].color,to:1.5,life:.3});fx.burst(player.x,player.y+.1,player.z,8,{color:['#fff',PICKS[l.who].color],speed:3,up:-1})}}
       // Letting go early gives a smaller hop; falling is quicker than rising.
-      if(player.vy<=0)player.boing=false;player.vy-=(player.vy<0?25:player.held||player.boing||st.push?18:34)*dt;player.vy=Math.max(player.vy,-st.fall,-32);const fell=player.vy;
+      if(player.vy<=0)player.boing=false;player.vy-=(player.vy<0?25:player.held||player.boing||st.push?18:34)*dt;player.vy=Math.max(player.vy,-st.fall,-32);fell=player.vy;
       if(player.vy>0&&game.roof(player.x,player.y,player.z,player.tall))player.vy=0;
       player.y+=player.vy*dt;
       if(player.y<=floor&&player.vy<=0&&player.y>floor-1.6){player.y=floor;player.vy=0;player.on=under.on;if(!player.grounded){landed=0;game.jumps(0)}player.grounded=true;
         if(wasUp&&fell<-3){sound.land();player.squash=Math.min(1,-fell/11);trauma=Math.min(1,trauma+Math.max(0,-fell-8)/40);const d=dust[puffAt++%dust.length];d.life=1;d.m.position.set(player.x,floor+.15,player.z);if(st.bounce){player.vy=st.bounce;player.grounded=false;player.boing=true;sound.boing();game.blast(player.x,player.y,player.z,2.2,1);fx.ring(player.x,player.y+.1,player.z,{color:'#4f8cff',to:2.4,life:.35})}}}
       else if(player.y>floor+.02){player.grounded=false;player.on=null}
+      }
       if(mode==='play')game.tick(dt,t);
       player.air=damp(player.air,player.grounded?0:1,player.grounded?22:14,dt);player.squash=damp(player.squash,0,12,dt);flip=Math.max(0,flip-dt);trauma=Math.max(0,trauma-real*1.5);kick=damp(kick,0,5,real);
       if(st.push||sliding)player.face=turn(player.face,Math.atan2(player.vx,player.vz),16,dt);else if(mag>.05&&!o.first)player.face=turn(player.face,Math.atan2(wx,wz),player.board?5:12,dt);if(o.first&&!st.push)player.face=cam.yaw+Math.PI;
@@ -292,11 +308,13 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
       }else{if(!player.board)ride_.reset();sound.hum(0)}
       const lift=player.board?ride_.lift:0,off=ride_.offs,hop=ride_.trick?Math.sin(Math.PI*Math.min(1,ride_.trick.t/ride_.trick.dur))*(ride_.trick.roll?.3:.08):0;
       me.g.position.set(player.x,player.y+lift+hop,player.z);me.g.rotation.y=player.face+st.spin+(player.board?1.25+off.spin+Math.sin(t*23)*ride_.wobble*.25:0);me.g.rotation.z=damp(me.g.rotation.z,mag>.05&&!o.first&&!player.board?-Math.max(-.6,Math.min(.6,lean))*Math.min(1,speed/SPRINT)*.3:0,8,dt);
-      me.shade.visible=floor>-90&&player.y-floor<9;me.shade.position.y=.09-player.y-lift-hop+floor;me.shade.scale.setScalar(Math.max(.35,1-(player.y-floor)*.08));
+      me.shade.visible=floor>-90&&player.y-floor<9&&!(onRail&&floor>.4);me.shade.position.y=.09-player.y-lift-hop+floor;me.shade.scale.setScalar(Math.max(.35,1-(player.y-floor)*.08));
+      // On the circuit the rider and board lean with the deck, right round the loops.
+      if(onRail){me.g.quaternion.copy(rail.quat).multiply(yawQ.setFromAxisAngle(Y,1.25+off.spin));me.g.position.copy(rail.pos).addScaledVector(rail.f.up,lift+hop)}else if(Math.abs(me.g.rotation.x)>1e-3)me.g.rotation.x=0;
       // Motion blur only when you are really moving.
       shared.blur=mode==='play'&&speed>8;
-      boardMesh.visible=player.board&&mode==='play'&&!o.first;if(boardMesh.visible){board_.dress(store.current.now.board);boardMesh.position.set(player.x,player.y+lift-.04,player.z);boardMesh.rotation.set(0,player.face+off.spin,0);board_.tilt.rotation.set(ride_.pitch,0,ride_.roll+Math.sin(t*19)*ride_.wobble*.3);board_.flip.rotation.set(0,off.yaw,off.roll);const drop=player.y+lift-Math.max(floor,0);board_.fit(player.tall);board_.glow(t,ride_.boosting?1:Math.min(.4,speed/34),floor>-90?drop:9)}
-      board_.streak(ride_.boosting?1:Math.min(.45,Math.max(0,speed-5)/22),boardMesh.visible);
+      boardMesh.visible=player.board&&mode==='play'&&!o.first;if(boardMesh.visible){board_.dress(store.current.now.board);boardMesh.position.set(player.x,player.y+lift-.04,player.z);boardMesh.rotation.set(0,player.face+off.spin,0);board_.tilt.rotation.set(ride_.pitch,0,ride_.roll+Math.sin(t*19)*ride_.wobble*.3);board_.flip.rotation.set(0,off.yaw,off.roll);if(onRail){boardMesh.quaternion.copy(rail.quat).multiply(yawQ.setFromAxisAngle(Y,off.spin));boardMesh.position.copy(rail.pos).addScaledVector(rail.f.up,lift-.04)}const drop=player.y+lift-Math.max(floor,0);board_.fit(player.tall);board_.glow(t,ride_.boosting||speed>26?1:Math.min(.4,speed/34),floor>-90?drop:9)}
+      board_.streak(ride_.boosting||speed>26?1:Math.min(.45,Math.max(0,speed-5)/22),boardMesh.visible);
       waving=Math.max(0,waving-dt);me.waveAmount=damp(me.waveAmount??0,waving>0?1:0,11,dt);
       const pose=st.pose||(sliding?'slide':dance||(player.board?ride_.trick?.pose||(player.grounded?'ride':null):null));
       me.poseK=damp(me.poseK??0,pose&&!st.pose?1:0,12,dt);if(pose&&!st.pose)me.pose=pose;
@@ -372,6 +390,10 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
       hands.tick(l.who,o.first&&mode==='play',{t,dt:real,phase:player.phase,speed:player.board||sliding?0:speed,air:player.air,wave:me.waveAmount,st,yaw:cam.yaw,pitch:cam.pitch,ready:powers.ready,narrow});
       if(clockEl.current){const c=game.clock();if(c!=null)clockEl.current.textContent=Math.floor(c/60)+':'+String((c%60).toFixed(1)).padStart(4,'0')}
       if(powersEl.current)for(const i of[0,1]){const b=powersEl.current.children[i],k=Math.min(1,powers.ready[i]/(POWERS[l.who][i].cool*(g.quick?.72:1))),v=k.toFixed(2);if(b&&b.dataset.k!==v){b.dataset.k=v;b.style.setProperty('--k',v);b.dataset.ready=v==='0.00'?1:0}}
+      // Behind you on the circuit, the camera follows the deck itself, so loops turn the world over.
+      if(onRail&&mode==='play'&&!o.first){const R=rail.path.frame(rail.s-cam.dist*1.25,ahead);camera.up.copy(R.up);camera.position.copy(R.p).addScaledVector(R.side,rail.lat*.7).addScaledVector(R.up,2.9);
+        const L=rail.path.frame(rail.s+4,ahead);camera.lookAt(L.p.x+L.side.x*rail.lat*.5+L.up.x*1.2,L.p.y+L.up.y*1.2+L.side.y*rail.lat*.5,L.p.z+L.side.z*rail.lat*.5+L.up.z*1.2);camera.up.set(0,1,0);cam.yaw=Math.atan2(-rail.f.t.x,-rail.f.t.z);cam.arm=cam.dist;focus.set(player.x,player.y+1.5,player.z)}
+      const nbar=nitroEl.current;if(nbar){const v=nitro.toFixed(2);if(nbar.dataset.k!==v){nbar.dataset.k=v;nbar.style.setProperty('--k',v)}}
       // The arrow points at your job; the light beam marks the studio's next one.
       const target=indoor?l.next?.index??-1:-1;world.beacons.forEach((b,i)=>{b.visible=i===target;b.material.opacity=.14+Math.sin(t*3)*.06;b.scale.x=b.scale.z=1+Math.sin(t*3)*.08});
       if(arrow.current){if(goal?.x!=null&&goal.far>3){const a=Math.atan2(goal.x-player.x,-(goal.z-player.z))+cam.yaw;arrow.current.style.opacity=1;arrow.current.style.color=goal.color;arrow.current.style.transform='rotate('+a+'rad)';arrow.current.style.setProperty('--a',a+'rad');arrow.current.dataset.far=Math.round(goal.far)}else arrow.current.style.opacity=0}
@@ -423,7 +445,8 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
     {hud.board&&phase==='play'&&<div className="ride-hud">
       {trick&&<div className={'ride-trick'+(trick.bad?' bad':'')} key={trick.n}><b>{trick.name}</b>{trick.score&&<span>{trick.score} points{trick.combo>1?', combo '+trick.combo:''}, {trick.coins} {trick.coins===1?'coin':'coins'}</span>}</div>}
       <div className="ride-boost" ref={boostEl}><span>Boost (Shift)</span><i/></div>
-      {!touch&&<p className="ride-keys">Space to jump. In the air, hold Alt: A kickflip, D heelflip, S shove-it, W 360 flip, Q indy, Z method, R 360 spin</p>}
+      <div className="ride-boost nitro" ref={nitroEl}><span>Nitrous (hold X)</span><i/></div>
+      {!touch&&<p className="ride-keys">Space to jump, X for nitrous. In the air, hold Alt: A kickflip, D heelflip, S shove-it, W 360 flip, Q indy, Z method, R 360 spin</p>}
     </div>}
     {!menu&&<Powers ref={powersEl} who={who} touch={touch} onPower={i=>api.current.power(i)} tip={!hud.used}/>}
     {prompt&&!menu&&<button className="walk-prompt" style={{'--c':prompt.color}} onClick={()=>api.current.act()}>{touch?<Hand size={18}/>:<kbd>E</kbd>}{prompt.say}</button>}

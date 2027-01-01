@@ -74,6 +74,7 @@
 .ride-trick b{font-size:1.9rem;color:#ffd84d}.ride-trick.bad b{color:#ff6b7f}.ride-trick span{font-size:.95rem;font-weight:700}
 @keyframes ride-keys{to{opacity:0;height:0;padding:0;overflow:hidden}}
 @keyframes ride-pop{from{transform:scale(.6);opacity:0}}
+.ride-boost.nitro i::after{background:linear-gradient(90deg,#7b5cff,#37ffd0)}
 .ride-boost{width:240px;display:grid;gap:4px;font-size:.78rem;font-weight:700;text-shadow:0 1px 3px #000}
 .ride-boost i{height:12px;border-radius:7px;background:#0c0a1299;border:1px solid #ffffff55;overflow:hidden;position:relative}
 .ride-boost i::after{content:'';position:absolute;inset:0;transform-origin:left;transform:scaleX(var(--k,1));background:linear-gradient(90deg,#37d6ff,#ff4d9d)}

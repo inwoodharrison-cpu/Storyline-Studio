@@ -11,7 +11,9 @@ const WOOD='#8a5a34',CREAM='#fff1d6',PLUM='#3a2a86',PINK='#ff4d9d',TEAL='#37d6ff
 export function buildShop(p){
   const q=p.k,{x,z,w,d}=SHOP,x0=x-w/2,x1=x+w/2,z0=z-d/2,z1=z+d/2,H=4.4,DOOR=3.4,side=(w-DOOR)/2;
   const wall=(cx,cz,ww,dd)=>{q.with({tex:'brick',rough:.85}).box('#c9655a',ww,H,dd,cx,H/2,cz,0,.06);q.with({tex:'plank',rough:.55}).box(WOOD,ww+.1,1,dd+.1,cx,.5,cz,0,.04);p.solid(cx,0,cz,ww,H,dd,false)};
-  wall(x,z1,w,.35);wall(x0,z,.35,d);wall(x1,z,.35,d);
+  wall(x,z1,w,.35);
+  // The deck runs across the front of the room, so each side wall stops short of it and has a lit frame over the gap.
+  for(const[i,sx]of[x0,x1].entries()){const b=z-1.05;wall(sx,(b+z1)/2,.35,z1-b);q.with({tex:'brick',rough:.85}).box('#c9655a',.35,H-3.6,b-z0,sx,(H+3.6)/2,(z0+b)/2,0,.05);q.with({rough:.3,metal:.6}).box(i?TEAL:PINK,.6,.12,b-z0,sx,3.62,(z0+b)/2,0,.04)}
   // The front is low walls and big glass, so you can see in from the street.
   for(const s of[-1,1]){const cx=x+s*(DOOR/2+side/2);q.with({tex:'brick',rough:.85}).box('#c9655a',side,1,.35,cx,.5,z0,0,.06);p.solid(cx,0,z0,side,H,.35,false)}
   q.with({tex:'plank',rough:.5});for(const s of[-1,1]){q.box(PLUM,.28,H,.45,x+s*DOOR/2,H/2,z0,0,.06);q.box(PLUM,.28,H,.45,s<0?x0:x1,H/2,z0,0,.06)}
@@ -21,12 +23,12 @@ export function buildShop(p){
   q.with({tex:'plank',rough:.4}).box(WOOD,3.6,1.05,.9,x,.53,z1-2,0,.08);q.with({tex:'tile',rough:.25}).box(CREAM,3.9,.12,1.15,x,1.12,z1-2,0,.04);q.with({rough:.3,metal:.6}).box('#2b2f3a',.6,.34,.45,x+1.2,1.35,z1-2,0,.06);q.box(TEAL,.42,.22,.03,x+1.2,1.62,z1-2.12,0,.01);p.solid(x,0,z1-2,3.8,1.15,1,false);
   // Shelves down the side walls, each holding scanned things.
   const things=['alarm','megaphone','teaset','projector','pot','treasure'];
-  for(let r=0;r<3;r++){q.with({tex:'plank',rough:.5}).box(WOOD,.6,.09,4.6,x0+.5,1.2+r*.95,z+.3,0,.02);for(let i=0;i<4;i++){const n=things[(r*4+i)%things.length];q.prop(n,x0+.5,1.25+r*.95,z-1.5+i*1.2,{r:.55,ry:1.57})}}
-  p.solid(x0+.55,0,z+.3,.8,3.4,4.7,false);
+  for(let r=0;r<3;r++){q.with({tex:'plank',rough:.5}).box(WOOD,.6,.09,3.6,x0+.5,1.2+r*.95,z+1.3,0,.02);for(let i=0;i<4;i++){const n=things[(r*4+i)%things.length];q.prop(n,x0+.5,1.25+r*.95,z+i*.85,{r:.55,ry:1.57})}}
+  p.solid(x0+.55,0,z+1.3,.8,3.4,3.7,false);
   // The fitting corner: a rail of outfits in real cloth and a standing mirror.
-  q.with({rough:.25,metal:.9}).cyl('#c9ced8',.04,.04,3.4,x1-.8,2.25,z-.2,Math.PI/2);for(const s of[-1,1]){q.cyl('#c9ced8',.04,.04,2.25,x1-.8,1.12,z-.2+s*1.7)}
-  ['#ff4d9d','#37d6ff','#ffc83d','#5fd47a','#8f7bff','#ff7a1a','#f4f1ea'].forEach((c,i)=>{const cz=z-1.6+i*.47;q.with({tex:i%2?'denim':'knit',rough:1}).box(c,.75,.95,.13,x1-.8,1.62,cz,0,.06);for(const s of[-1,1])q.box(c,.16,.6,.11,x1-.8+s*.44,1.76,cz,0,.05,0,s*.4);q.with({rough:.3,metal:.8}).ring('#c9ced8',.07,.012,x1-.8,2.2,cz,0,Math.PI/2)});
-  p.solid(x1-.8,0,z-.2,1.1,2.4,3.5,false);
+  q.with({rough:.25,metal:.9}).cyl('#c9ced8',.04,.04,3.4,x1-.8,2.25,z+1,Math.PI/2);for(const s of[-1,1]){q.cyl('#c9ced8',.04,.04,2.25,x1-.8,1.12,z+1+s*1.7)}
+  ['#ff4d9d','#37d6ff','#ffc83d','#5fd47a','#8f7bff','#ff7a1a','#f4f1ea'].forEach((c,i)=>{const cz=z-.4+i*.47;q.with({tex:i%2?'denim':'knit',rough:1}).box(c,.75,.95,.13,x1-.8,1.62,cz,0,.06);for(const s of[-1,1])q.box(c,.16,.6,.11,x1-.8+s*.44,1.76,cz,0,.05,0,s*.4);q.with({rough:.3,metal:.8}).ring('#c9ced8',.07,.012,x1-.8,2.2,cz,0,Math.PI/2)});
+  p.solid(x1-.8,0,z+1,1.1,2.4,3.5,false);
   q.with({tex:'plank',rough:.4}).box(WOOD,1.3,2.5,.12,x1-1.1,1.3,z1-.45,-.5,.05);q.with({rough:.02,metal:1}).box('#dfe8f5',1.05,2.2,.14,x1-1.13,1.33,z1-.5,-.5,.01);
   // Back wall: the boards, each lit, with its price under it.
   const shown=BOARDS.map((skin,i)=>{const b=createBoard({lamp:false});b.dress(skin.key);const bx=x-4.2+i*1.68,by=3.05;b.g.position.set(bx,by,z1-.5);b.g.rotation.x=-Math.PI/2;b.g.scale.setScalar(.82);p.group.add(b.g);
