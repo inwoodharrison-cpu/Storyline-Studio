@@ -353,8 +353,15 @@ async def jarvis_tts(payload:dict):
     except Exception:raise HTTPException(503,"Voice is unavailable")
     return Response(audio,media_type="audio/mpeg")
 
+WRITING={"id":None,"at":0.}  # the one script the writer has in hand, so only that one says it is being written
+
 @app.get("/api/worker/edit")
 def worker_edit(writer:int=0):
+    given=_next_edit(writer);edit=given["edit"] or {}
+    WRITING.update(id=edit.get("episode_id") if str(edit.get("id","")).startswith("polish-") else None,at=time.time())
+    return given
+
+def _next_edit(writer:int=0):
     if writer:edit_queue.writer_seen_at=time.time()
     spec=edit_queue.next()
     if not spec and writer:
@@ -424,6 +431,7 @@ def set_style(payload:dict):
 
 @app.post("/api/worker/edit/{ident}")
 def worker_edit_result(ident:str,payload:dict):
+    WRITING["id"]=None
     with lock:
         if ident=="ideas":
             seen=[r for r in payload.get("research") or [] if isinstance(r,dict) and r.get("title")][:5]
@@ -552,10 +560,12 @@ def order_remove(ident:int):return notes.drop_order(STORE,ident)
 @app.get("/api/factory")
 def factory_floor(all:bool=False):
     jobs_now=_workflow_state(floor_only=True)["render_jobs"]
-    return factory.view(STORE,jobs_now,worker_seen=remote_queue.last_seen_seconds() if remote_queue else 0,limit=500 if all else 25,
+    floor=factory.view(STORE,jobs_now,worker_seen=remote_queue.last_seen_seconds() if remote_queue else 0,limit=500 if all else 25,
         # Old pre-written scripts and ideas the writer gave up on are not work in progress.
         hidden=lambda e:not e["render"] and not e["approval"] and (production.parked(e) or edit_queue.stuck(e["id"])),
-        unwritten=lambda e:_own(e) and (not edit_queue.polished(e["id"]) or production.stand_in(e)),needs_ok=style.needs_ok)|{
+        unwritten=lambda e:_own(e) and (not edit_queue.polished(e["id"]) or production.stand_in(e)),needs_ok=style.needs_ok)
+    for e in floor["episodes"]:e["writing_now"]=e["id"]==WRITING["id"] and time.time()-WRITING["at"]<1800
+    return floor|{
         "desk":remote_queue.at_desk() if remote_queue else {},"bank":bank.fresh([x["title"] for x in STORE.state()["episodes"]][-60:])[:12]}
 
 @app.get("/api/game-state")

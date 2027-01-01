@@ -51,4 +51,4 @@ Every few words get their own picture (`studio/beats.py`), chosen by the storybo
 `poly_scene.quick` holds the fast settings, measured on the PC with `tools/speed_test.py`. `STORYLINE_CREWS` (default 3) sets how many Blenders film at once.
 
 ## Sharing the graphics card
-Filming and writing take turns on one card. After every film the writer gets up to three scripts or twelve minutes (`writers_turn` in `tools/render_worker.py`) before the next film. There is no limit on how many videos can be at a station; the floor draws the first eight and counts the rest.
+Filming and writing take turns on one card. After every film the writer gets up to three scripts or twelve minutes (`writers_turn` in `tools/render_worker.py`) before the next film. There is no limit on how many videos can be at a station; the floor shows the one being worked on, with the rest in line behind it on the belt in the order they will be done.

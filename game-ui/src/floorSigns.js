@@ -53,7 +53,7 @@ export function createSigns(scene,{stations,gap}){
   return{picks,
     // A robot only says what it is really doing.
     say(i,text){const old=robotSigns[i];if((old?.userData.text||'')===(text||''))return;if(old)wipe(old);robotSigns[i]=null;if(!text)return;const s=sign(text);s.userData.text=text;s.position.set(i*gap-.3,3.05,-1.2);scene.add(s);robotSigns[i]=s},
-    more(i,n){const old=stacks[i];if((old?.userData.n||0)===n)return;if(old)wipe(old);stacks[i]=null;if(!n)return;const s=sign('+'+n+' more','#26326a');s.userData.n=n;s.scale.multiplyScalar(.72);s.position.set(i*gap+1.75,1.12,1.5);scene.add(s);stacks[i]=s},
+    more(i,n){const old=stacks[i];if((old?.userData.n||0)===n)return;if(old)wipe(old);stacks[i]=null;if(!n)return;const s=sign(n+' in line','#26326a');s.userData.n=n;s.scale.multiplyScalar(.72);s.position.set(i*gap-1.5,2.12,.9);scene.add(s);stacks[i]=s},
     marker(phone,text){if((phone.need||'')===(text||''))return;phone.need=text||'';if(phone.mark){wipe(phone.mark.tag);phone.mark.gem.removeFromParent();phone.mark.edge.removeFromParent();phone.mark.edge.geometry.dispose();phone.mark=null}
       if(!text)return;const tag=sign(text,'#7cf29a','#06210f');tag.scale.multiplyScalar(.52);tag.position.set(0,.92,.05);const gem=new THREE.Mesh(diamond,green);gem.position.set(0,1.2,.05);const edge=new THREE.Mesh(new THREE.BoxGeometry(.88,1.46,.06),green);edge.position.z=-.03;phone.g.add(tag,gem,edge);phone.mark={tag,gem,edge}},
     update(d,counts,next,t){const key=d,now=new Date().getMinutes();if(key!==last||now!==minute){last=key;minute=now;drawBoard(bc.getContext('2d'),1280,560,d,stations,counts,next);bt.needsUpdate=true;drawCalendar(cc.getContext('2d'),900,640,d);ct.needsUpdate=true}},

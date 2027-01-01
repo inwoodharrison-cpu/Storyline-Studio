@@ -102,7 +102,7 @@ function PostDay({e,onChange}){
 
 // One stop on the line: what it does, what is there, and a way to tell its agent something.
 function Station({index,data,onOpen,onChange}){
-  const [key,title]=STATIONS[index],here=data.episodes.filter(e=>e.station===key&&e.approval!=='rejected'),who=WRITERS_ROOM[key],agent={research:'research',script:'writer',storyboard:'storyboard',review:'reviewer'}[key];
+  const [key,title]=STATIONS[index],here=inLine(data.episodes).filter(e=>e.station===key),who=WRITERS_ROOM[key],agent={research:'research',script:'writer',storyboard:'storyboard',review:'reviewer'}[key];
   const [text,setText]=useState(''),[reply,setReply]=useState(''),[busy,setBusy]=useState(false),[video,setVideo]=useState('');
   const orders=(data.orders||[]).filter(o=>o.agent===agent),target=video||here[0]?.id;
   const tell=async x=>{x.preventDefault();setBusy(true);setReply('');try{const j=await send('/api/stations/'+key+'/tell',{text,episode_id:who?undefined:+target}).then(j=>answered(j,setReply));setReply(j.say);setText('');onChange(j.episode_id)}catch(v){setReply(v.message)}finally{setBusy(false)}};
@@ -201,9 +201,11 @@ export function moves(d){const out=[];if(!d)return out;
   return out.sort((a,b)=>a.rank-b.rank||a.id-b.id)}
 const minutes=s=>s==null?'':s<90?', about a minute left':', about '+Math.round(s/60)+' min left';
 // What each agent is really doing at this moment, or nothing.
+// Everything still going, in the order it will be dealt with: what is being worked on first, then the line behind it.
+const inLine=l=>l.filter(e=>e.approval!=='rejected').sort((a,b)=>(b.render_job?.status==='running')-(a.render_job?.status==='running')||!!b.writing_now-!!a.writing_now||(a.writing&&b.writing?a.id-b.id:0));
 const doing=(d,key)=>{const agent=STATIONS.find(s=>s[0]===key)?.[2],desk=d.desk?.[agent];if(desk&&!(key==='script'&&d.episodes.some(e=>e.notes_working)))return desk.doing;const here=d.episodes.filter(e=>e.station===key&&e.approval!=='rejected'),notes=d.episodes.reduce((n,e)=>n+(e.notes_working||0),0),on=d.worker_last_seen_seconds!=null&&d.worker_last_seen_seconds<120;
   if(key==='script'&&notes)return 'Answering your '+(notes===1?'note':notes+' notes');
-  if(key==='script'&&on&&here.some(e=>e.writing))return 'Writing video '+here.find(e=>e.writing).id;
+  if(key==='script'&&on&&here.some(e=>e.writing_now))return 'Writing video '+here.find(e=>e.writing_now).id;
   if(key==='render'){const e=d.episodes.find(x=>x.render_job?.status==='running');if(e)return 'Filming '+(e.version>1?'version '+e.version:'video '+e.id)+(e.render_job.frames_total?' '+Math.round((e.render_job.frames_rendered||0)/e.render_job.frames_total*100)+'%':'')}
   return ''};
 const nextPost=d=>{const e=d.episodes.filter(x=>x.post_day&&x.station==='publish').sort((a,b)=>a.post_day.localeCompare(b.post_day))[0];return e?'Next post: video '+e.id+', '+(e.post_day<=today()?'today':new Date(e.post_day+'T12:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'})):''};
@@ -222,7 +224,7 @@ const status=e=>{const j=e.render_job;
   if(j?.status==='running')return j.frames_total?'Filming '+Math.round((j.frames_rendered||0)/j.frames_total*100)+'%'+(j.seconds_left!=null?', '+Math.max(1,Math.round(j.seconds_left/60))+' min':''):'Starting to film';
   if(j?.status==='failed')return 'Needs another try';
   if(e.video)return e.version>1?'Version '+e.version+' ready':'Ready to watch';
-  if(e.writing)return 'Being written';
+  if(e.writing)return e.writing_now?'Being written':'In line for the writer';
   if(e.needs_ok)return 'Waiting for your OK';
   return e.station==='render'?'Next to film':'In progress'};
 const poster=e=>'/api/episodes/'+e.id+'/poster.jpg';
@@ -395,18 +397,18 @@ function Scene({data,crew,focus,floor,wide,paused,selected,onPick,onReady,tower:
       d.episodes.forEach(e=>{if(e.approval!=='rejected'||binned.has(e.id))return;binned.add(e.id);const p=phones.get(e.id);
         if(!p||first||still||e.replaced)return;phones.delete(e.id);bin.add(p.g,'−5 XP',()=>drop(e.id,p))});
       d.episodes.forEach(e=>{if(e.approval!=='approved'||approved.has(e.id))return;approved.add(e.id);const p=phones.get(e.id);if(p&&!first&&!still)bin.cheer(p.g.position,'+10 XP')});first=false;
-      [...d.episodes].sort((a,b)=>(b.render_job?.status==='running')-(a.render_job?.status==='running')).filter(e=>e.approval!=='rejected').forEach(e=>{
+      inLine(d.episodes).forEach(e=>{
         const i=STATIONS.findIndex(s=>s[0]===e.station);if(i<0)return;const n=count[i]=(count[i]||0)+1;if(n>8)return;
         seen.add(e.id);let p=phones.get(e.id);if(!p){p=makePhone(e.id);phones.set(e.id,p);p.x=i*GAP-GAP;p.halo.material.color.set(STATIONS[i][3])}p.halo.material.color.set(STATIONS[i][3]);
-        const all=Math.min(8,mine[i].length),back=all>3?Math.floor(all/2):0,top=n>all-back,row=top?back:all-back,spot=top?n-1-(all-back):n-1;p.size=all>3?.66:1;p.lift=all>3?(top?.72:-.24):0;p.deep=top?-.32:0;p.target=i*GAP+(spot-(row-1)/2)*(all>3?.66:.9);p.busy=e.render_job?.status==='running';
+        /* one at the station, the rest in line behind it on the belt */const line=Math.min(8,mine[i].length)-1,wait=n-1;p.size=wait?.74:1;p.lift=wait?-.18:0;p.lean=wait?.95:0;p.target=i*GAP+(line?.25:0)-(wait?.78+(wait-1)*Math.min(.42,1.75/line):0);p.busy=e.render_job?.status==='running';
         const state=[e.station,e.title,e.render_job?.status,e.render_job?.frames_rendered,!!e.video,e.approval,e.scenes.length].join('|');
-        p.paint=()=>{drawPhone(p.c.getContext('2d'),e,i,p.photo);p.texture.needsUpdate=true};p.e=e;signs.marker(p,need.get(e.id));
+        p.paint=()=>{drawPhone(p.c.getContext('2d'),e,i,p.photo);p.texture.needsUpdate=true};p.e=e;signs.marker(p,n===1?need.get(e.id):'');
         if(state!==p.drawn){p.drawn=state;p.paint()}
         if(e.video&&!p.film){const v=p.film=document.createElement('video');v.muted=true;v.loop=true;v.playsInline=true;v.preload='none';v.poster=poster(e);v.src='/api/episodes/'+e.id+'/clip.mp4';
           const img=new Image();img.onload=()=>{if(!p.photo){p.photo=img;p.paint()}};img.src=poster(e)}
       });
       for(const[id,p] of phones)if(!seen.has(id))drop(id,p);
-      STATIONS.forEach(([k],i)=>{signs.say(i,doing(d,k));signs.more(i,Math.max(0,(count[i]||0)-8))});
+      STATIONS.forEach(([k],i)=>{signs.say(i,doing(d,k));signs.more(i,Math.max(0,(count[i]||0)-1))});
       const done=d.episodes.find(e=>e.video&&!e.approval)||d.episodes.find(e=>e.video);
       if(done&&done.id!==screenId){screenId=done.id;video.src='/api/episodes/'+done.id+'/video';video.play().catch(()=>{});const id=done.id,put=m=>{if(screenId!==id)return;panel.material.map=m;panel.material.needsUpdate=true};video.onplaying=()=>put(videoTexture);new THREE.TextureLoader().load(poster(done),t=>{t.colorSpace=THREE.SRGBColorSpace;if(panel.material.map!==videoTexture||video.readyState<3)put(t)});panel.userData={type:'episode',id:done.id};if(!pick.includes(panel))pick.push(panel)}
     };
@@ -518,7 +520,7 @@ const held=()=>live.current.wide||live.current.tower!=null;
       for(const p of phones.values()){if(p.mark){p.mark.gem.rotation.y=t*1.6;p.mark.gem.position.y=1.2+Math.sin(t*2.6)*.05}p.x+=(p.target-p.x)*(1-Math.exp(-dt*1.6));p.g.visible=Math.abs(p.x-at.x)<reach;if(!p.g.visible){p.film&&!p.film.paused&&p.film.pause();continue}
         // Point at a card and it lifts, turns to you and lights up; press it and it pops.
         const chosen=(hover?.type==='episode'&&hover.id===p.id)||live.current.selected===p.id;p.glow+=((chosen?1:0)-p.glow)*(1-Math.exp(-dt*11));p.pop=Math.max(0,p.pop-dt*3.2);const kick=Math.sin(Math.PI*p.pop)*.16;
-        p.g.position.set(p.x,1.68+p.lift+(p.busy?Math.sin(t*4)*.04:0)+p.glow*.1,.9+p.deep+p.glow*.42);p.g.rotation.y=Math.sin(t*.7+p.target)*.14*(1-p.glow);p.g.scale.setScalar(p.size*(1+p.glow*.1+kick));
+        p.g.position.set(p.x,1.68+p.lift+(p.busy?Math.sin(t*4)*.04:0)+p.glow*.1,.9+p.glow*.42);p.g.rotation.y=p.lean*(1-p.glow)+Math.sin(t*.7+p.target)*(p.lean?.03:.14)*(1-p.glow);p.g.scale.setScalar(p.size*(1+p.glow*.1+kick));
         const light=Math.min(1,p.glow*.85+p.pop+(p.busy?.22+.12*Math.sin(t*3):0));p.halo.visible=light>.02;p.halo.material.opacity=light*.9;p.halo.scale.setScalar(1+p.pop*.35+.03*Math.sin(t*4));p.front.material.color.setScalar(.89+p.glow*.11);
         // Only the phones in front of you play, a few pictures a second.
         const near=Math.abs(p.x-at.x)<3.2;if(p.film&&!still){if(near&&p.film.paused&&!p.asked){p.asked=true;p.film.play().catch(()=>{}).finally(()=>{p.asked=false})}else if(!near&&!p.film.paused)p.film.pause()}
@@ -621,7 +623,7 @@ export default function Factory({onDecide,crew,visit:asked,onGo}){
     if(p.type==='station'){if(p.index===focus&&!wide)setOpen({type:floor?'room':'station',index:p.index});else{setOpen(null);go(p.index)}return}
     const e=data?.episodes.find(x=>x.id===p.id);if(e)visit(e);
   };
-  const [key,title]=STATIONS[focus],here=data?.episodes.filter(e=>e.station===key&&e.approval!=='rejected')||[],mine=moves(data);
+  const [key,title]=STATIONS[focus],here=inLine(data?.episodes||[]).filter(e=>e.station===key),mine=moves(data);
   // Everything at this stop first, then whatever is being filmed right now.
   const filmingNow=data?.episodes.filter(e=>e.render_job?.status==='running')||[],strip=[...here.filter(e=>filmingNow.includes(e)),...here.filter(e=>!filmingNow.includes(e)),...filmingNow.filter(e=>!here.includes(e))];
   const episode=open?.type==='episode'?data?.episodes.find(e=>e.id===open.id):null;

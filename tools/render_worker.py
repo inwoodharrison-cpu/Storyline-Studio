@@ -291,7 +291,7 @@ def _edit(url, password):
     except Exception:
         writer = 0
     edit = request(f"{url}/api/worker/edit?writer={writer}", password)["edit"]
-    RESTING.clear() if edit and edit["id"] != "ideas" else RESTING.set()
+    RESTING.clear() if edit and edit["id"] != "ideas" and not str(edit["id"]).startswith("sharpen-") else RESTING.set()
     if not edit:
         return
     if edit["id"] == "ideas":
