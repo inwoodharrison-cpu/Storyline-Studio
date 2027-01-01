@@ -111,3 +111,6 @@ body.pad :is(button,input,select,a,summary):focus{outline:3px solid #46b4ff;outl
 .walk-controls th,.walk-controls td{text-align:left;padding:3px 6px;border-bottom:1px solid rgba(127,127,127,.25);font-weight:500}
 /* On a computer the 3D instruments show the powers, so the flat bar stays off. */
 @media (pointer:fine){.g-powers{display:none!important}}
+.walk-outfits{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0;align-items:center}
+.walk-outfits b{width:100%}
+.walk-outfits button[aria-checked="true"]{border-color:#46b4ff;box-shadow:0 0 10px #46b4ff88}

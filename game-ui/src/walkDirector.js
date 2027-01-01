@@ -15,6 +15,7 @@ export function buildDirector(){
     rubber=skin('#242a40',{roughness:.7,clearcoat:.1,normalMap:tile('knit-n',5),normalScale:new THREE.Vector2(.7,.7)}),
     glass=new THREE.MeshPhysicalMaterial({color:'#04050c',roughness:.06,metalness:.4,clearcoat:1}),
     lit=c=>new THREE.MeshBasicMaterial({color:c,toneMapped:false}),neon=lit('#55bdff'),cells=FRAMES.map(lit),white=lit('#fff6da');
+  pearl.name='pearl';blue.name='blue';orange.name='orange';
   const add=(parent,geo,mat,x=0,y=0,z=0,rx=0,ry=0,rz=0,sx=1,sy=1,sz=1)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.rotation.set(rx,ry,rz);m.scale.set(sx,sy,sz);m.castShadow=m.receiveShadow=!mat.isMeshBasicMaterial;parent.add(m);return m};
   const pivot=(parent,name,x,y,z)=>{const g=new THREE.Group();g.name=name;g.position.set(x,y,z);parent.add(g);return g};
   const ball=(r)=>new THREE.SphereGeometry(r,28,20),cyl=(a,b,h,s=32)=>new THREE.CylinderGeometry(a,b,h,s),tor=(r,t,arc=PI*2)=>new THREE.TorusGeometry(r,t,14,56,arc),box=(w,h,d,r)=>new RoundedBoxGeometry(w,h,d,4,r),cap=(r,l)=>new THREE.CapsuleGeometry(r,l,8,24);

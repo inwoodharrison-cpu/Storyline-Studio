@@ -45,7 +45,7 @@ export function addPile(root,layers=24){
     const shells=new THREE.InstancedMesh(mesh.geometry,pileMaterial(mesh.material,PILE[mesh.material.name],scale,at,layers),layers);
     const still=new THREE.Matrix4();for(let i=0;i<layers;i++)shells.setMatrixAt(i,still);
     shells.position.copy(mesh.position);shells.quaternion.copy(mesh.quaternion);shells.scale.copy(mesh.scale);
-    shells.receiveShadow=true;shells.frustumCulled=false;shells.userData.pile=true;
+    shells.receiveShadow=true;shells.frustumCulled=false;shells.userData.pile=true;shells.userData.of=mesh.material.name;
     mesh.parent.add(shells);
   }
 }

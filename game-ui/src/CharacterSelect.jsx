@@ -30,7 +30,7 @@ export const PICKS=[
 const lean=e=>{if(e.pointerType==='touch')return;const el=e.currentTarget,r=el.getBoundingClientRect();el.style.setProperty('--mx',((e.clientX-r.left)/r.width*2-1).toFixed(3));el.style.setProperty('--my',((e.clientY-r.top)/r.height*2-1).toFixed(3))};
 const rest=e=>{e.currentTarget.style.setProperty('--mx',0);e.currentTarget.style.setProperty('--my',0)};
 
-export default function CharacterSelect({who,onPick,onHover,onSpawn,onLeave}){
+export default function CharacterSelect({who,onPick,onHover,onSpawn,onLeave,outfits,worn,onOutfit}){
   const [going,setGoing]=useState(false),timer=useRef();
   useEffect(()=>()=>clearTimeout(timer.current),[]);
   const go=()=>{if(going)return;setGoing(true);onHover(-1);timer.current=setTimeout(onSpawn,260)};
@@ -56,6 +56,9 @@ export default function CharacterSelect({who,onPick,onHover,onSpawn,onLeave}){
               // The tile leans under the pointer, which can fire this while the pointer is still on it.
               if(e.currentTarget.contains(document.elementFromPoint(e.clientX,e.clientY)))return;rest(e);onHover(-1)}} onFocus={()=>onHover(i)} onBlur={()=>onHover(-1)}>
             <span><img src={p.face} alt="" draggable="false"/></span></button>)}
+        </div>
+        <div className="select-outfits" role="radiogroup" aria-label="Outfit">
+          {outfits[who].map((o,n)=><button key={n} role="radio" aria-checked={(worn[who]||0)===n} onClick={()=>onOutfit(who,n)}>{o.name}</button>)}
         </div>
         <button className="select-go" onClick={go}>Spawn {NAMES[who].replace(/^The /,'the ')}<ArrowRight size={22}/></button>
       </section>

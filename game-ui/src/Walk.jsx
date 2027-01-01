@@ -12,6 +12,7 @@ import {noises} from './walkSound.js';
 import {createPowers,createHands,POWERS} from './walkPowers.js';
 import {createMoves,ledge,OPEN,LEVELS as PACED,EYE,TAC} from './walkMoves.js';
 import {createDeck} from './walkDeck.js';
+import {OUTFITS,wearOutfit} from './walkOutfits.js';
 import {createPad,navigate,choose as padChoose} from './walkPad.js';
 import {blank,createGame,wallet} from './walkGame.js';
 import {boardSkin,createBoard,createRide,TRICKS} from './walkBoard.js';
@@ -45,6 +46,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
   const tag=useRef(),clockEl=useRef(),powersEl=useRef(),boostEl=useRef(),nitroEl=useRef();
   const [trick,setTrick]=useState(null);
   useEffect(()=>{if(!trick)return;const id=setTimeout(()=>setTrick(null),2200);return()=>clearTimeout(id)},[trick]);
+  const [outfits,setOutfits]=useState({});
   const [hud,setHud]=useState({place:'factory',title:'The factory',hearts:5,full:5,got:0,of:0,boss:null,racing:false,board:false,say:''}),[screen,setScreen]=useState(''),[result,setResult]=useState(null),[closing,setClosing]=useState(false),[won,setWon]=useState(()=>join({...blank(),...load('game',{})},null)),[fresh,setFresh]=useState(false);
   const keepSave=s=>{save('game',s);fetch('/api/walk/save',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({save:s})}).catch(()=>{})};
   const store=useRef(null);store.current||={now:won,show:s=>setWon(s),keep:()=>keepSave(store.current.now)};
@@ -96,6 +98,11 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
     const ROAM=[[-18,-6],[-3,-6],[12,-7],[19,0],[10,1],[-4,2],[-17,1],[-26,-8],[24,-8],[-12,-2.5],[4,-2.5],[18,18],[-18,18],[-2,19]];
     const all=models.map((m,who)=>({...world.toy(m,who),who,name:NAMES[who],waving:0,to:ROAM[(who*3)%ROAM.length],wait:who,phase:who,hop:0,call:0,stuck:0,wave:0,due:0}));
     // Whoever you picked is you; the other five walk the floor.
+    // What each of the six is wearing, remembered on this computer.
+    let worn={};try{worn=JSON.parse(localStorage.getItem('storyline-outfits'))||{}}catch{}
+    const wearing=(i,n)=>{wearOutfit(all[i].t,i,n)};
+    all.forEach((c,i)=>{if(worn[i])wearing(i,worn[i])});setOutfits({...worn});
+    const outfit=(i,n)=>{worn={...worn,[i]:n};wearing(i,n);try{localStorage.setItem('storyline-outfits',JSON.stringify(worn))}catch{}setOutfits({...worn});sound.grow()};
     let me=all[live.current.who],cast=[],mode='pick',since=0;
     const STAGE={x:0,z:2.5};
     const stage=createStage(scene,camera,all,PICKS,STAGE);
@@ -120,7 +127,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
     // What the instruments show, read from the game each frame.
     const drawDeck=(dt,t,l,o)=>{const w=l.who,m=moves.m,sp=Math.hypot(player.vx,player.vz),st_=m.mantle?'mantle':player.board?'ride':m.stance!=='stand'?m.stance:!player.grounded?'air':m.sprinting?(m.tac?'tac':'sprint'):sp>.5?'walk':'stand';
       let turn=cam.yaw-deckYaw;turn=Math.atan2(Math.sin(turn),Math.cos(turn))/(dt||1);deckYaw=cam.yaw;
-      deck.frame(dt,t,{who:w,speed:sp,stance:st_,air:!player.grounded,vy:player.vy,phase:player.phase,turn,tac:m.tacLeft/TAC,hearts:game.hearts,full:game.full,coins:game.wallet,pad:pad.state.on,
+      deck.frame(dt,t,{who:w,speed:sp,stance:st_,air:!player.grounded,vy:player.vy,phase:player.phase,turn,tac:m.tacLeft/TAC,hearts:game.hearts,full:game.full,coins:game.wallet,pad:pad.state.on,look:OUTFITS[w][worn[w]||0],env:scene.environment,
         powers:[0,1].map(i=>({name:POWERS[w][i].name,ready:powers.ready[i],cool:POWERS[w][i].cool}))});deck.render()};
     let deckYaw=0;
     const moves=createMoves(),pad=createPad();let padSprint=false,navWait=0,proneK=0,wasSprint=false,tacPose=0;
@@ -181,9 +188,9 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
     const padUp=n=>{if(n==='a')player.held=false;else if(n==='b')uncrouch();else if(n==='lt')keys.delete('KeyX')};
     const ride=()=>{if(game.place.key!=='factory'&&game.place.key!=='backlot')return setToast('Hoverboards stay outside the levels');if(player.board&&game.place.rail?.on){if(!game.place.rail.canLeave)return setToast('Get off where the track is on the ground');game.place.rail.off()}player.board=!player.board;sound.grow();fx.burst(player.x,player.y+.2,player.z,12,{color:['#ff4d9d','#37d6ff'],speed:4});setHud(h=>({...h,board:player.board}))};
     const boogie=()=>{dance=DANCES[danceN++%DANCES.length];sound.start()};
-    window.__walkStance=()=>moves.m.stance;api.current={jump,crouch,uncrouch,jumpEnd:()=>{player.held=false},call,act,view,release,wave,choose,spawn,toPick,power,slip,ride,boogie,snap:()=>{photo=true},travel:k=>game.travel(k),retry:()=>game.retry(),buy:k=>game.buy(k),wear:k=>game.wear(k),hover:i=>stage.hover(i),cheer:()=>{cheering=1.6;sound.reel()}};
+    window.__walkStance=()=>moves.m.stance;api.current={outfit,jump,crouch,uncrouch,jumpEnd:()=>{player.held=false},call,act,view,release,wave,choose,spawn,toPick,power,slip,ride,boogie,snap:()=>{photo=true},travel:k=>game.travel(k),retry:()=>game.retry(),buy:k=>game.buy(k),wear:k=>game.wear(k),hover:i=>stage.hover(i),cheer:()=>{cheering=1.6;sound.reel()}};
     game.cheer=()=>{cheering=2.4};
-    window.__walk={studio:()=>studio,renderer,scene,camera,load:()=>Promise.all([game.places.loadAll(),world.dress()]),info:()=>{renderer.info.autoReset=false;renderer.info.reset();look_.render(.016);const r={...renderer.info.render};renderer.info.autoReset=true;return r},player,cam,world,all,spawn,stage,game,powers,keys,act,near:()=>near,teleport:(x,z,yaw,y=0)=>{Object.assign(player,{x,z,y,vx:0,vz:0,vy:0,on:null});focus.set(x,y+1,z);if(yaw!=null)cam.yaw=yaw},
+    window.__walk={outfit:(i,n)=>api.current.outfit(i,n),studio:()=>studio,renderer,scene,camera,load:()=>Promise.all([game.places.loadAll(),world.dress()]),info:()=>{renderer.info.autoReset=false;renderer.info.reset();look_.render(.016);const r={...renderer.info.render};renderer.info.autoReset=true;return r},player,cam,world,all,spawn,stage,game,powers,keys,act,near:()=>near,teleport:(x,z,yaw,y=0)=>{Object.assign(player,{x,z,y,vx:0,vz:0,vy:0,on:null});focus.set(x,y+1,z);if(yaw!=null)cam.yaw=yaw},
       // Runs the game forward without drawing, so a whole level can be checked in seconds.
       run:(n,dt=1/60)=>{for(let i=0;i<n;i++){T+=dt;since+=dt;padTick(dt);step(dt,T,live.current,live.current.opts)}}};
 
@@ -484,7 +491,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
   if(failed)return <div className="walk"><p className="walk-fail">{failed}</p><button className="walk-leave" onClick={onLeave}><DoorOpen size={18}/>Leave</button></div>;
   return <div className="walk">
     <div className="walk-view" ref={box}/>
-    {ready&&phase==='pick'&&!blocked&&<CharacterSelect who={who} onPick={pickOne} onHover={i=>api.current.hover?.(i)} onSpawn={()=>api.current.spawn()} onLeave={onLeave}/>}
+    {ready&&phase==='pick'&&!blocked&&<CharacterSelect outfits={OUTFITS} worn={outfits} onOutfit={(i,n)=>api.current.outfit(i,n)} who={who} onPick={pickOne} onHover={i=>api.current.hover?.(i)} onSpawn={()=>api.current.spawn()} onLeave={onLeave}/>}
     <div className="select-tag" ref={tag} aria-hidden="true" hidden={phase!=='pick'}/>
     {!ready&&<div className="factory-wait" aria-live="polite"><i/>Walking in</div>}
     <div className="walk-hud" hidden={phase!=='play'}>
@@ -536,6 +543,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
       <label className="row"><input type="checkbox" checked={opts.invert} onChange={e=>set('invert',e.target.checked)}/>Flip up and down</label>
       <label className="row"><input type="checkbox" checked={opts.motion} onChange={e=>set('motion',e.target.checked)}/>Camera movement (head bob, lean, shake)</label>
       <label className="row"><input type="checkbox" checked={opts.music} onChange={e=>set('music',e.target.checked)}/>Music</label>
+      <div className="walk-outfits" role="radiogroup" aria-label="Outfit"><b>Outfit</b>{OUTFITS[who].map((o,n)=><button key={n} role="radio" aria-checked={(outfits[who]||0)===n} className="btn outline" onClick={()=>api.current.outfit(who,n)}>{o.name}</button>)}</div>
       <details className="walk-controls"><summary>Controls</summary>
         <table><thead><tr><th/><th>Keyboard</th><th>Controller</th></tr></thead><tbody>
         {[['Move','W A S D','Left stick'],['Look','Mouse','Right stick'],['Sprint','Shift','L3'],['Tactical sprint','Shift twice','L3 twice'],['Jump and mantle','Space','A'],['Crouch, slide','C','B'],['Slide cancel','C or Space while sliding','B or A while sliding'],['Dive','Hold C while sprinting','Hold B while sprinting'],['Prone','Z, or hold C','Hold B'],['Use','E','X'],['Hoverboard','H','Y'],['Powers','R and T, or mouse buttons','RT and LT'],['First or third person','V','R3'],['Call the cast','Q','LB'],['Dance','G','RB'],['Wave','F','D-pad up'],['Photo','P','D-pad down'],['Map','M','View'],['Settings','Esc','Menu']].map(([a,b,c])=><tr key={a}><th>{a}</th><td>{b}</td><td>{c}</td></tr>)}
