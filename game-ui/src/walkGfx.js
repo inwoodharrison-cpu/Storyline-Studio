@@ -1,15 +1,17 @@
 // How the floor is lit and finished: soft shadows, contact shading, glow, colour grade,
 // rim light on the characters, shafts of light, drifting dust and a polished floor.
 import * as THREE from 'three';
-import {EffectComposer,RenderPass,EffectPass,BloomEffect,SMAAEffect,SMAAPreset,ToneMappingEffect,ToneMappingMode,HueSaturationEffect,BrightnessContrastEffect,VignetteEffect} from 'postprocessing';
+import {EffectComposer,RenderPass,EffectPass,Effect,EffectAttribute,BloomEffect,GodRaysEffect,SMAAEffect,SMAAPreset,ToneMappingEffect,ToneMappingMode,HueSaturationEffect,BrightnessContrastEffect,VignetteEffect} from 'postprocessing';
 import {N8AOPostPass} from 'n8ao';
 import {Reflector} from 'three/addons/objects/Reflector.js';
+import {shared} from './walkKit.js';
+import {skyInfo,skyLight} from './walkAssets.js';
 
 // high: everything. medium: no mirror floor. low: phones and slow machines.
 export const LEVELS=['low','medium','high'];
 export const LEVEL={
-  high:{ratio:1.5,shadow:2048,ao:true,mirror:true,smaa:SMAAPreset.HIGH},
-  medium:{ratio:1.35,shadow:2048,ao:true,mirror:false,smaa:SMAAPreset.MEDIUM},
+  high:{ratio:1.5,shadow:4096,rays:true,blur:true,ao:true,mirror:true,smaa:SMAAPreset.HIGH},
+  medium:{ratio:1.35,shadow:2048,rays:false,blur:true,ao:true,mirror:false,smaa:SMAAPreset.MEDIUM},
   low:{ratio:1.35,shadow:1024,ao:false,mirror:false,smaa:SMAAPreset.LOW}
 };
 export const autoLevel=()=>matchMedia('(pointer:coarse)').matches||(navigator.hardwareConcurrency||8)<6?'low':'high';
@@ -19,7 +21,7 @@ export function rimLight(root,color='#bfd8ff',strength=.5){
   const done=new Map();
   root.traverse(o=>{if(!o.isMesh||!o.material?.isMeshStandardMaterial)return;let m=done.get(o.material);
     if(!m){m=o.material.clone();const tint={value:new THREE.Color(color).multiplyScalar(strength)};
-      m.onBeforeCompile=shader=>{shader.uniforms.rimTint=tint;shader.fragmentShader='uniform vec3 rimTint;\n'+shader.fragmentShader.replace('#include <opaque_fragment>','outgoingLight+=rimTint*(.15+.85*smoothstep(.01,.2,dot(diffuseColor.rgb,vec3(.3,.6,.1))))*pow(1.-saturate(dot(normal,normalize(vViewPosition))),3.)*(.35+.65*saturate(normal.y+.5));\n#include <opaque_fragment>')};
+      m.onBeforeCompile=shader=>{Object.assign(shader.uniforms,{rimTint:tint,sunDir:shared.sunDir,sunTint:shared.sunTint});shader.fragmentShader='uniform vec3 rimTint,sunDir,sunTint;\n'+shader.fragmentShader.replace('#include <opaque_fragment>','{vec3 l_=normalize((viewMatrix*vec4(sunDir,0.)).xyz);float w_=saturate((dot(normal,l_)+.5)/1.5)-saturate(dot(normal,l_));outgoingLight+=diffuseColor.rgb*sunTint*vec3(1.,.42,.26)*w_*.34;}outgoingLight+=rimTint*(.15+.85*smoothstep(.01,.2,dot(diffuseColor.rgb,vec3(.3,.6,.1))))*pow(1.-saturate(dot(normal,normalize(vViewPosition))),3.)*(.35+.65*saturate(normal.y+.5));\n#include <opaque_fragment>')};
       m.customProgramCacheKey=()=>'rim';done.set(o.material,m)}
     o.material=m});
 }
@@ -67,13 +69,29 @@ function varnish(hall){
   m.material.transparent=true;m.material.depthWrite=false;m.rotation.x=-Math.PI/2;m.position.y=.006;return m;
 }
 
+// Each point is smeared along the way it really moved on screen, worked out from its depth and where the camera was last frame.
+// You, in the middle, stay sharp.
+class MotionBlur extends Effect{
+  constructor(camera){super('MotionBlur',`uniform mat4 unview,wasView;uniform float amount,mine;
+    void mainImage(const in vec4 inputColor,const in vec2 uv,const in float depth,out vec4 outputColor){vec4 p=vec4(uv*2.-1.,depth*2.-1.,1.),w=unview*p;w/=w.w;vec4 o=wasView*w;vec2 v=(uv-(o.xy/o.w*.5+.5))*amount;
+      float l=length(v);if(l>.035)v*=.035/l;float z=-getViewZ(depth);vec2 c=(uv-vec2(.5,.42))*vec2(1.,.55);v*=max(smoothstep(.08,.24,length(c)),smoothstep(mine+1.2,mine+2.5,z))*step(mine*.35,z);
+      if(l<.0012){outputColor=inputColor;return;}vec4 s=inputColor;for(int i=1;i<7;i++)s+=texture2D(inputBuffer,uv-v*(float(i)/6.-.5));outputColor=s/7.;}`,
+    {attributes:EffectAttribute.DEPTH|EffectAttribute.CONVOLUTION,uniforms:new Map([['unview',new THREE.Uniform(new THREE.Matrix4())],['wasView',new THREE.Uniform(new THREE.Matrix4())],['amount',new THREE.Uniform(.5)],['mine',new THREE.Uniform(5)]])});this.cam=camera;this.now=new THREE.Matrix4();this.fresh=true}
+  update(_,__,dt){const u=this.uniforms,c=this.cam;u.get('wasView').value.copy(this.now);this.now.multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse);if(this.fresh){u.get('wasView').value.copy(this.now);this.fresh=false}u.get('unview').value.copy(this.now).invert();u.get('amount').value=shared.blur?Math.min(.6,.0085/Math.max(.004,dt||.016)):0;u.get('mine').value=Math.max(0,shared.arm.value)}
+}
+// The finish: warm light, cool shade, a gentle film curve and a little grain.
+class Grade extends Effect{constructor(){super('Grade',`uniform vec3 warm,cool;uniform float seed;float g_(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233))+seed)*43758.5453);}
+  void mainImage(const in vec4 inputColor,const in vec2 uv,out vec4 outputColor){vec3 c=inputColor.rgb;float l=dot(c,vec3(.3,.59,.11));c*=mix(cool,warm,smoothstep(.12,.75,l));c=mix(c,c*c*(3.-2.*c),.22);c+=(g_(gl_FragCoord.xy)-.5)*.018*(1.-l*.6);outputColor=vec4(c,inputColor.a);}`,{uniforms:new Map([['warm',new THREE.Uniform(new THREE.Color(1.035,1.01,.965))],['cool',new THREE.Uniform(new THREE.Color(.95,.985,1.06))],['seed',new THREE.Uniform(0)]])})}update(r,b,dt){this.uniforms.get('seed').value=(this.uniforms.get('seed').value+dt*60)%97}}
+
 export function createLook(renderer,scene,camera,hall){
   renderer.toneMapping=THREE.NoToneMapping;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;
   // Warm light bouncing up off the boards, cool light falling from the roof.
   const hemi=new THREE.HemisphereLight('#cfd9ff','#d9945c',1.15);scene.add(hemi);
   const sun=new THREE.DirectionalLight('#ffe6c2',2.35);sun.castShadow=true;scene.add(sun,sun.target);
   const back=new THREE.DirectionalLight('#8f7bff',.75);back.position.set(10,7,-14);scene.add(back);
-  Object.assign(sun.shadow.camera,{left:-19,right:19,top:19,bottom:-19,near:1,far:60});sun.shadow.bias=-.0004;sun.shadow.normalBias=.03;sun.shadow.radius=3;
+  Object.assign(sun.shadow.camera,{left:-19,right:19,top:19,bottom:-19,near:1,far:60});sun.shadow.bias=-.0004;sun.shadow.normalBias=.03;sun.shadow.radius=4.5;
+  // What the beams of light come from: a bright disc far off in the direction of the sun.
+  const disc=new THREE.Mesh(new THREE.CircleGeometry(9,32),new THREE.MeshBasicMaterial({color:'#fff3d6',fog:false,transparent:true,depthWrite:false}));disc.frustumCulled=false;disc.visible=false;let rays=null,outside=null,ticket=0;const inside=scene.environment;
   let composer=null,level='',mirror=null,size={w:1,h:1},shiny=true,colour=null,sat=.13,angle=[-11,24,13];
   const build=name=>{level=name;const q=LEVEL[name];composer?.dispose();
     sun.shadow.map?.dispose();sun.shadow.map=null;sun.shadow.mapSize.set(q.shadow,q.shadow);
@@ -82,19 +100,28 @@ export function createLook(renderer,scene,camera,hall){
     composer=new EffectComposer(renderer,{frameBufferType:THREE.HalfFloatType,multisampling:0});
     composer.addPass(new RenderPass(scene,camera));
     if(q.ao){const ao=new N8AOPostPass(scene,camera,size.w,size.h);Object.assign(ao.configuration,{aoRadius:1.1,distanceFalloff:1,intensity:2.6,halfRes:true,transparencyAware:false});ao.configuration.color=new THREE.Color('#1c0f33');ao.setQualityMode(name==='high'?'Medium':'Performance');composer.addPass(ao)}
+    shared.mirror.value=name==='low'?0:1;if(q.blur)composer.addPass(new EffectPass(camera,new MotionBlur(camera)));
+    rays=null;if(q.rays){rays=new GodRaysEffect(camera,disc,{density:.94,decay:.945,weight:.3,exposure:.34,samples:48,clampMax:.75,resolutionScale:.5,blur:true});rays.blendMode.opacity.value=outside?1:0;composer.addPass(new EffectPass(camera,rays))}
     const bloom=new BloomEffect({mipmapBlur:true,intensity:name==='low'?.5:.7,luminanceThreshold:.88,luminanceSmoothing:.2,radius:.65});
-    composer.addPass(new EffectPass(camera,bloom,new ToneMappingEffect({mode:ToneMappingMode.NEUTRAL}),colour=new HueSaturationEffect({saturation:sat}),new BrightnessContrastEffect({contrast:.07}),new VignetteEffect({darkness:.42,offset:.3})));
+    composer.addPass(new EffectPass(camera,bloom,new ToneMappingEffect({mode:ToneMappingMode.NEUTRAL}),colour=new HueSaturationEffect({saturation:sat}),new BrightnessContrastEffect({contrast:.05}),new Grade(),new VignetteEffect({darkness:.42,offset:.3})));
     composer.addPass(new EffectPass(camera,new SMAAEffect({preset:q.smaa})));
   };
   return{
     get level(){return level},
     resize(w,h,name,ratio){size={w,h};if(name!==level)build(name);renderer.setPixelRatio(ratio);composer.setSize(w,h)},
     // The shadow box travels with the player, moved in whole shadow pixels so edges do not crawl.
-    follow(x,z,y=0){const step=38/sun.shadow.mapSize.x,sx=Math.round(x/step)*step,sz=Math.round(z/step)*step;sun.position.set(sx+angle[0],y+24,sz+angle[2]);sun.target.position.set(sx,y,sz)},
+    follow(x,z,y=0){const step=38/sun.shadow.mapSize.x,sx=Math.round(x/step)*step,sz=Math.round(z/step)*step;sun.position.set(sx+angle[0],y+angle[1],sz+angle[2]);sun.target.position.set(sx,y,sz)},
     // The light and air of a place; nothing given means the factory.
-    mood(m){shiny=!m;if(mirror)mirror.visible=shiny;sun.color.set(m?.lamp||'#ffe6c2');sun.intensity=m?.light??2.35;hemi.color.set(m?.up||'#cfd9ff');hemi.groundColor.set(m?.down||'#d9945c');hemi.intensity=m?.95:1.15;scene.environmentIntensity=m?.3:.42;back.intensity=m?.3:.75;angle=m?[m.at[0]*22,24,m.at[2]<0?-9:13]:[-11,24,13];scene.fog.color.set(m?.fog||'#3a2a6b');scene.fog.near=m?.near||38;scene.fog.far=m?.far||90;scene.background.set(m?.fog||'#2a1d55')},
+    mood(m){shiny=!m;outside=m;if(mirror)mirror.visible=shiny;const t=++ticket;
+      if(!m){sun.color.set('#ffe6c2');sun.intensity=2.35;hemi.color.set('#cfd9ff');hemi.groundColor.set('#d9945c');hemi.intensity=.75;back.intensity=.75;angle=[-11,24,13];scene.fog.color.set('#3a2a6b');scene.fog.near=38;scene.fog.far=90;scene.background.set('#2a1d55');if(rays)rays.blendMode.opacity.value=0;
+        skyLight('factory',renderer).then(e=>{if(t===ticket){scene.environment=e;scene.environmentIntensity=.55;scene.environmentRotation.set(0,0,0)}});shared.sunDir.value.set(-11,24,13).normalize();shared.sunTint.value.set('#ffe6c2').multiplyScalar(.8);return}
+      // The sun in the game stands exactly where it stands in the photograph, and that photograph lights everything.
+      const i=skyInfo(m.photo),az=Math.atan2(m.at[0],-m.at[2]),low=i.elev*Math.PI/180,el=Math.max(low,.42);angle=[Math.sin(az)*Math.cos(el)*30,Math.sin(el)*30,-Math.cos(az)*Math.cos(el)*30];
+      sun.color.set(m.lamp);sun.intensity=m.light;back.intensity=0;hemi.intensity=m.fill??0;hemi.color.set('#fff');hemi.groundColor.set(m.down||'#8a7a66');const haze=m.haze||i.fog;scene.fog.color.set(haze);scene.fog.near=m.near;scene.fog.far=m.far;scene.background.set(haze);
+      shared.sunDir.value.set(...angle).normalize();shared.sunTint.value.set(m.lamp).multiplyScalar(Math.min(1.1,m.light*.4));disc.userData.dir=new THREE.Vector3(Math.sin(az)*Math.cos(low),Math.sin(low),-Math.cos(az)*Math.cos(low));disc.material.color.set(m.lamp);if(rays)rays.blendMode.opacity.value=m.rays??1;
+      scene.environmentIntensity=(m.env??1)*.9/i.mean;scene.environmentRotation.set(0,(i.u-.5)*6.2832-az+Math.PI/2,0);skyLight(m.photo,renderer).then(e=>{if(t===ticket)scene.environment=e})},
     drain(k){const v=.13-k*.8;if(Math.abs(v-sat)>.004){sat=v;if(colour)colour.saturation=v}},
-    render(dt){composer.render(dt)},
+    render(dt){if(outside){disc.position.copy(camera.position).addScaledVector(disc.userData.dir,190);disc.lookAt(camera.position);disc.updateMatrixWorld()}composer.render(dt)},
     dispose(){composer?.dispose();mirror?.geometry.dispose();mirror?.dispose();sun.shadow.map?.dispose()}
   };
 }

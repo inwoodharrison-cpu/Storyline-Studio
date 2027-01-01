@@ -54,7 +54,9 @@ export function createGame({scene,factory,player,fx,sound,hud,store,who,tall,say
     api.changed?.(place);if(l)sound.start();
   }
   // Close the curtain, change the set behind it, open it again.
-  function travel(key){if(travelling)return;travelling=true;release();sound.whoosh();wipe(true);setTimeout(()=>{try{enter(key)}finally{travelling=false;setTimeout(()=>wipe(false),90)}},420)}
+  function travel(key){if(travelling)return;travelling=true;release();sound.whoosh();wipe(true);const done=()=>{travelling=false;setTimeout(()=>wipe(false),90)};
+    // The curtain stays shut until that world's models have arrived.
+    Promise.all([key==='factory'?null:places.load(key),new Promise(r=>setTimeout(r,420))]).then(()=>{try{enter(key)}finally{done()}},e=>{console.error(e);done();say('That world would not load. Check your connection and try again')})}
 
   function hurt(x,z){if(invul>0||powers().safe>0||!run||run.over)return;hearts--;invul=1.7;sound.ouch();shake(.7);hitch(.08);const d=hypot(player.x-x,player.z-z)||1;player.vx=(player.x-x)/d*11;player.vz=(player.z-z)/d*11;player.vy=6;player.grounded=false;fx.burst(player.x,player.y+1,player.z,16,{color:['#ff3d5f','#fff']});hud({hearts});if(hearts<=0)again()}
   function fall(){sound.splash();fx.burst(player.x,place.fallAt+1,player.z,30,{color:place.splash||['#fff'],speed:7,up:9});shake(.4);

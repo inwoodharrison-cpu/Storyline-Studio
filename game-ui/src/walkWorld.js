@@ -3,8 +3,9 @@ import * as THREE from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {makeToy} from './walkToys.js';
-import {atmosphere,boards,rimLight} from './walkGfx.js';
-import {dissolve} from './walkKit.js';
+import {atmosphere,rimLight} from './walkGfx.js';
+import {dissolve,kit,prepare,surface} from './walkKit.js';
+import {loadProps} from './walkAssets.js';
 
 // The chunky face used on every board. Signs drawn before it arrives are drawn again.
 export const signFont=()=>document.fonts.load('820 40px "Mona Sans Variable"').catch(()=>{});
@@ -31,7 +32,7 @@ function builder(){
     ball:(color,r,x,y,z,sx=1,sy=1,sz=1,glow=false)=>put(new THREE.SphereGeometry(r,18,12),color,x,y,z,0,0,0,sx,sy,sz,glow),
     ring:(color,r,t,x,y,z,rx=Math.PI/2,glow=true)=>put(new THREE.TorusGeometry(r,t,8,40),color,x,y,z,rx,0,0,1,1,1,glow),
     finish(scene,made){
-      for(const[key,list]of buckets){const color=key.slice(1),mat=key[0]==='g'?new THREE.MeshBasicMaterial({color,toneMapped:false}):dissolve(new THREE.MeshStandardMaterial({color,roughness:.5,metalness:.06}));
+      for(const[key,list]of buckets){const color=key.slice(1),mat=key[0]==='g'?new THREE.MeshBasicMaterial({color,toneMapped:false}):surface({...SURFACE[color]||{tex:'paint',rough:.55},colour:color});
         const mesh=new THREE.Mesh(mergeGeometries(list),mat);mesh.castShadow=key[0]==='s';mesh.receiveShadow=key[0]!=='g';list.forEach(g=>g.dispose());mesh.matrixAutoUpdate=false;scene.add(mesh);made.push(mesh)}
       buckets.clear()}};
 }
@@ -64,6 +65,9 @@ export function sign(w,h,px=128){
 
 const WOOD='#b9774a',DARK='#2a2348',PAPER='#fbf7ee',STEEL='#aab4d4',GOLD='#f4b93a',BLACK='#1c1926',GREEN='#43a552';
 
+// What each colour in the hall is made of.
+const SURFACE={[WOOD]:{tex:'plank',rough:.6},'#8a5330':{tex:'plank',rough:.6},[DARK]:{tex:'metal',rough:.5,metal:.5},[STEEL]:{tex:'metal',rough:.35,metal:.85},[GOLD]:{tex:'metal',rough:.3,metal:.9},[BLACK]:{tex:'paint',rough:.35},[PAPER]:{tex:'paint',rough:.9},
+  '#6a4fa8':{tex:'brick',rough:.85},'#4a3580':{tex:'concrete',rough:.75},'#8f86c9':{tex:'concrete',rough:.7},'#4f3f93':{tex:'metal',rough:.7},'#f0d9b8':{tex:'concrete',rough:.55},'#a4243b':{tex:'velvet',rough:.95},'#3a2f6b':{tex:'denim',rough:.95},'#3b3563':{tex:'asphalt',rough:.6},'#2fbf5b':{tex:'towel',rough:.95}};
 // What stands at each stop. Local space: front is +z, back wall at -z.
 const PROPS=[
   // Research: shelves of books, a globe and a telescope.
@@ -105,7 +109,7 @@ export function createWorld(scene,stations,actors=scene){
   const made=[],b=builder(),boxes=[];
   const solid=(x,z,w,d,h,step=false)=>boxes.push({x0:x-w/2,x1:x+w/2,z0:z-d/2,z1:z+d/2,h,step});
   // Floor: warm boards with a painted walkway.
-  const wood=boards();wood.repeat.set(HALL.x/5,HALL.z/5);const floor=new THREE.Mesh(new THREE.PlaneGeometry(HALL.x*2,HALL.z*2),new THREE.MeshStandardMaterial({map:wood,roughness:.42,metalness:0}));floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;scene.add(floor);made.push(floor);
+  const floor=new THREE.Mesh(new THREE.PlaneGeometry(HALL.x*2,HALL.z*2),surface({tex:'parquet',rough:.38,colour:'#c98f5e'}));floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;scene.add(floor);made.push(floor);
   b.flat('#f0d9b8',60,.02,5,0,.012,-2.5);for(let x=-28;x<=28;x+=3)b.flat(GOLD,1.4,.025,.22,x,.018,-2.5);
   // Walls, windows, pillars and the roof beams.
   for(const[x,z,w,d]of[[0,-HALL.z,HALL.x*2,.8],[0,HALL.z,HALL.x*2,.8],[-HALL.x,0,.8,HALL.z*2],[HALL.x,0,.8,HALL.z*2]]){b.flat('#6a4fa8',w,10.4,d,x,5.2,z);b.flat('#4a3580',w+.1,1.2,d+.1,x,.6,z)}
@@ -148,10 +152,17 @@ export function createWorld(scene,stations,actors=scene){
   // The middle of the floor: the screening wall, a place to sit, crates and plants.
   b.at(-30.5,-2.5,Math.PI/2);b.box(BLACK,5.4,5.8,.4,0,3,0);b.box(DARK,6,.4,1.2,0,.2,.2);b.home();solid(-30.5,-2.5,.8,5.6,6);
   const screen=new THREE.Mesh(new THREE.PlaneGeometry(2.9,5.15),new THREE.MeshBasicMaterial({color:'#221a48',toneMapped:false}));screen.position.set(-30.27,3.1,-2.5);screen.rotation.y=Math.PI/2;scene.add(screen);made.push(screen);
-  b.box('#e8486b',1.3,.6,3.6,25.5,.35,-2.5,0,.25);b.box('#e8486b',.5,1.5,3.6,26.3,.75,-2.5,0,.2);for(const z of[-4.4,-.6])b.box('#c7365a',1.8,1,.4,25.7,.5,z,0,.15);solid(25.8,-2.5,2,4.2,1.5);
-  b.box('#2f8f9d',1.2,2.8,1.4,27,1.4,2.6,0,.12);b.flat('#bff6ff',.04,1.4,1,26.38,1.8,2.6,0,true);for(let r=0;r<3;r++)for(let i=0;i<3;i++)b.cyl([GOLD,'#e8486b',GREEN][i],.09,.09,.24,26.34,1.35+r*.42,2.3+i*.3);solid(27,2.6,1.3,1.5,2.9);
-  for(const[x,z,n]of[[-15,-2.5,3],[15,-3.5,2],[-26,18,3],[27,19,2],[0,19,3],[-14,19.5,1],[13,18.6,2]]){for(let i=0;i<n;i++){const px=x+(i%2)*1.5,py=i===2?1.95:.65,pz=z+(i===2?0:i*.2);b.box(WOOD,1.3,1.3,1.3,i===2?x+.75:px,py,pz,i*.2,.08);b.flat('#8a5330',1.34,.12,1.34,i===2?x+.75:px,py,pz,i*.2)}for(let i=0;i<n;i++){const px=i===2?x+.75:x+(i%2)*1.5,pz=i===2?z:z+i*.2;solid(px,pz,1.3,1.3,i===2?2.6:1.3,true)}}
-  for(const[x,z]of[[-31,-21],[31,-21],[-31,21],[31,21],[-14,-11],[14,-11],[-14,6],[14,6],[4,18]]){b.cyl('#c9653f',.55,.4,.8,x,.4,z);for(let i=0;i<9;i++){const a=i*2.4;b.ball(i%2?GREEN:'#2f8f43',.42,x+Math.cos(a)*.35,1.15+(i%3)*.32,z+Math.sin(a)*.35,1,1.25,1)}solid(x,z,1,1,2)}
+  solid(25.8,-2.5,2,4.2,1.5);solid(27,2.6,1.3,1.5,2.9);
+  const CRATES=[[-15,-2.5,3],[15,-3.5,2],[-26,18,3],[27,19,2],[0,19,3],[-14,19.5,1],[13,18.6,2]],POTS=[[-31,-21],[31,-21],[-31,21],[31,21],[-14,-11],[14,-11],[-14,6],[14,6],[4,18]];
+  for(const[x,z,n]of CRATES)for(let i=0;i<n;i++){const px=i===2?x+.75:x+(i%2)*1.5,pz=i===2?z:z+i*.2;solid(px,pz,1.3,1.3,i===2?2.6:1.3,true)}
+  for(const[x,z]of POTS)solid(x,z,1,1,2);
+  let dressed=null;const dress=()=>dressed??=loadProps(['sofa','vending','crate','crate2','pot','fern','shrub2','barrel','cinecam','floodlights'],prepare).then(()=>{const k=kit();
+    k.prop('sofa',25.8,0,-2.5,{r:4,ry:-Math.PI/2});k.prop('vending',27,0,2.6,{h:2.9,ry:-Math.PI/2});
+    for(const[x,z,n]of CRATES)for(let i=0;i<n;i++){const px=i===2?x+.75:x+(i%2)*1.5,pz=i===2?z:z+i*.2;k.prop(i%2?'crate2':'crate',px,i===2?1.3:0,pz,{fit:[1.3,1.3,1.3],ry:i*.2})}
+    POTS.forEach(([x,z],i)=>{k.prop('pot',x,0,z,{h:.85});k.prop(i%2?'fern':'shrub2',x,.75,z,{r:1.6,part:i%2?i%4:undefined,ry:i})});
+    k.prop('cinecam',-19,0,7,{h:1.9,ry:.6});k.prop('floodlights',19,0,6,{h:3.2,part:0,ry:-.7});solid(-19,7,1,1,1.9);solid(19,6,1,1,3);
+    for(const[x,z]of[[-32.6,8],[32.6,-9],[-32.6,13]]){k.prop('barrel',x,0,z,{h:1.5});solid(x,z,1.2,1.2,1.5)}
+    k.finish(scene);scene.traverse(o=>{if(o.isInstancedMesh&&!made.includes(o))o.userData.shared=true})});
   b.finish(scene,made);
   const title=sign(14,2.6,80);title.position.set(0,6,-HALL.z+.55);title.userData.write(['Storyline studios'],'#ff3d9a');scene.add(title);made.push(title);
 
@@ -174,7 +185,7 @@ export function createWorld(scene,stations,actors=scene){
   const air=atmosphere(scene,{hall:HALL,lamps:[-30,-20,-10,0,10,20,30].flatMap(x=>[[x,-9],[x,5]]),
     pools:[...stations.map(([,,,color],i)=>[PLACES[i][0],PLACES[i][1],9,color,.17]),...[-20,-10,0,10,20].flatMap(x=>[[x,-2.5,6,'#ffcf8a',.16]])]});
   let data=null,videoId=null,video=null;
-  return{group:scene,boxes,spots,beacons,robots,signs,reels,toy,screen,
+  return{dress,group:scene,boxes,spots,beacons,robots,signs,reels,toy,screen,
     // Everything that depends on the studio's own records.
     update(d,words){data=d;
       stations.forEach(([key,title,,color],i)=>{const[big,small]=words(key,title);signs[i].userData.write([title,big,small].filter(Boolean),color)});
@@ -201,6 +212,6 @@ export function createWorld(scene,stations,actors=scene){
     // Everyone close enough to see you waves back.
     waveAt(px,pz){const seen=[];robots.forEach((r,i)=>{if(Math.hypot(px-r.bot.position.x,pz-r.bot.position.z)<8){r.due=.35+seen.length*.12;seen.push(i)}});return seen},
     dispose(){video?.pause();if(video){video.removeAttribute('src');video.load()}
-      scene.traverse(o=>{o.geometry?.dispose();for(const m of[].concat(o.material||[])){m.map?.dispose();m.dispose()}});}
+      scene.traverse(o=>{if(o.userData.shared)return;o.geometry?.dispose();for(const m of[].concat(o.material||[])){m.map?.dispose();m.dispose()}});}
   };
 }

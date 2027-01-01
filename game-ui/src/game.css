@@ -49,3 +49,5 @@
   .g-worlds{grid-template-columns:1fr}.g-menu{padding:12px}.walk .g-menu header button{padding:0 12px}.g-menu header>div{flex:1 0 100%;order:3}.g-purse{flex:1}.walk .walk-prompt{bottom:calc(196px + env(safe-area-inset-bottom));max-width:calc(100% - 24px)}.walk .walk-toast{top:26%}}
 @media (max-height:520px){.g-powers{right:250px;bottom:20px}.walk .walk-prompt{bottom:100px}}
 @media (prefers-reduced-motion:reduce){.g-card,.g-big svg,.g-tip,.g-hearts svg{animation:none!important}}
+
+.g-credits{overflow:auto;font-size:14px;line-height:1.6}.g-credits ul{padding-left:18px;columns:2 260px}.g-credits a{color:inherit;text-decoration:underline;text-underline-offset:2px}

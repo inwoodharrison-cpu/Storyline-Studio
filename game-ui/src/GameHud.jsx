@@ -1,6 +1,7 @@
 // Everything on screen that belongs to the game itself, in the same glass as the character menu.
 import React,{useEffect,useRef,useState} from 'react';
 import {ArrowDownToLine,Bird,Bomb,Check,CircleDot,Clapperboard,Coins,Ear,Fan,Flame,Heart,Home,Lock,Map as MapIcon,Megaphone,MoveVertical,Rabbit,RotateCcw,ShoppingBag,Star,Timer,Tornado,Trophy,X} from 'lucide-react';
+import CREDITS from './credits.json';
 import {POWERS} from './walkPowers.js';
 import {BOOSTS,TRAILS,TROPHIES,open as isOpen,starCount,stars,wallet} from './walkGame.js';
 import {LEVELS,VIEWS} from './walkPlaces.js';
@@ -48,11 +49,12 @@ export function GameMenu({tab,onTab,won,place,onGo,onBuy,onWear,onClose}){
   const Item=({it,say,wear})=>{const own=won.own.includes(it.key),on=won.trail===it.key;return <li><button className={on?'on':''} onClick={()=>{if(own){if(wear)onWear(it.key)}else if(!onBuy(it.key)){setNo('You need '+(it.cost-money)+' more coins for that.')}else setNo('')}} disabled={own&&!wear}>
     {it.colors&&<i className="g-dots">{it.colors.slice(0,5).map(c=><u key={c} style={{background:c}}/>)}</i>}<span><b>{it.title}</b>{say&&<small>{say}</small>}</span>{own?<em>{wear?on?'Wearing':'Wear':'Yours'}</em>:<strong><Coins size={16}/>{it.cost}</strong>}</button></li>};
   return <div className="g-veil" onPointerDown={e=>{if(e.target===e.currentTarget)onClose()}}><section className="g-card g-menu" role="dialog" aria-modal="true" aria-label="Game menu" tabIndex={-1} ref={box}>
-    <header><div role="tablist">{[['worlds','Worlds',MapIcon],['shop','Shop',ShoppingBag],['trophies','Trophies',Trophy]].map(([k,t,I])=><button key={k} role="tab" aria-selected={tab===k} onClick={()=>onTab(k)}><I size={18}/>{t}</button>)}</div>
+    <header><div role="tablist">{[['worlds','Worlds',MapIcon],['shop','Shop',ShoppingBag],['trophies','Trophies',Trophy],['credits','Credits',Heart]].map(([k,t,I])=><button key={k} role="tab" aria-selected={tab===k} onClick={()=>onTab(k)}><I size={18}/>{t}</button>)}</div>
       <span className="g-purse"><Star size={18}/>{stars(won)}<Coins size={18}/>{money}</span><button className="g-x" onClick={onClose} aria-label="Close"><X size={20}/></button></header>
     {tab==='worlds'&&<ul className="g-worlds"><World k="factory" title="The factory" say="Your agents, your videos, daily jobs" color="#8f7bff"/><World k="backlot" title="The Backlot" say="Football, ring race, trampolines, sky islands" color="#37d6ff"/>
       {LEVELS.map((l,i)=><World key={l.key} k={l.key} title={l.title} say={won.levels[l.key]?'Best time '+clock(won.levels[l.key].best):l.say} color={l.color} level locked={isOpen(won,i)?null:LEVELS[i-1].title}/>)}</ul>}
     {tab==='shop'&&<div className="g-shop"><h3>Upgrades</h3><ul>{BOOSTS.map(b=><Item key={b.key} it={b} say={b.say}/>)}</ul><h3>Trails</h3><ul>{TRAILS.map(t=><Item key={t.key} it={t} wear/>)}</ul>{no&&<p role="alert">{no}</p>}</div>}
+    {tab==='credits'&&<div className="g-credits"><p>Scanned models, surfaces and skies from Poly Haven (CC0){CREDITS.polyhaven.length?', by '+CREDITS.polyhaven.join(', '):''}.</p><h3>Models used under CC BY 4.0, compressed and simplified</h3><ul>{CREDITS.models.filter(m=>m.licence!=='CC0').map(m=><li key={m.url}><a href={m.url} target="_blank" rel="noreferrer">{m.name}</a> by {m.by}</li>)}</ul></div>}
     {tab==='trophies'&&<ul className="g-trophies">{TROPHIES.map(t=>{const has=won.trophies.includes(t.key);return <li key={t.key} className={has?'ok':''}><Trophy size={26}/><span><b>{t.title}</b><small>{t.say}</small></span></li>})}</ul>}
   </section></div>;
 }
