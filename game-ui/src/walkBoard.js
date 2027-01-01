@@ -13,8 +13,8 @@ export const boardSkin=key=>BOARDS.find(b=>b.key===key)||BOARDS[0];
 
 const seeded=n=>()=>(n=(n*16807)%2147483647)/2147483647;
 // The art on the underside and rails, painted once for each skin.
-export function paintSkin(skin,w=256,h=1024){
-  const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d'),r=seeded(7+skin.key.length*13);
+export function paintSkin(skin,w=256,h=1024,k=1){
+  const c=document.createElement('canvas');c.width=w*k;c.height=h*k;const x=c.getContext('2d');x.scale(k,k);const r=seeded(7+skin.key.length*13);
   x.fillStyle=skin.base;x.fillRect(0,0,w,h);x.fillStyle=skin.art;x.strokeStyle=skin.ink;
   if(skin.pattern==='stripes'){for(let i=-3;i<14;i++){x.save();x.translate(0,i*95);x.rotate(.35);x.fillStyle=i%2?skin.art:skin.ink;x.fillRect(-60,0,w+160,i%2?38:10);x.restore()}}
   else if(skin.pattern==='sun'){for(let i=9;i>0;i--){x.fillStyle=i%2?skin.art:skin.ink;x.beginPath();x.arc(w/2,h*.5,i*38,0,7);x.fill()}x.fillStyle=skin.base;for(let i=0;i<9;i++)x.fillRect(0,h*.52+i*34,w,6+i*2)}
@@ -27,10 +27,33 @@ export function paintSkin(skin,w=256,h=1024){
   for(let i=0;i<260;i++){x.strokeStyle='rgba(255,255,255,'+r()*.16+')';x.lineWidth=r()*1.4;const px=r()*w,py=r()*h;x.beginPath();x.moveTo(px,py);x.lineTo(px+(r()-.5)*22,py+r()*30);x.stroke()}
   return c;
 }
-function gripCanvas(skin){
-  const c=document.createElement('canvas');c.width=256;c.height=1024;const x=c.getContext('2d'),r=seeded(91);
-  x.fillStyle='#1c1d23';x.fillRect(0,0,256,1024);for(let i=0;i<17000;i++){const v=30+r()*90|0;x.fillStyle='rgb('+v+','+v+','+(v+8)+')';x.fillRect(r()*256,r()*1024,1.6,1.6)}
-  x.strokeStyle=skin.art;x.lineWidth=9;for(const y of[210,814]){x.beginPath();x.moveTo(20,y);x.lineTo(236,y-36);x.stroke()}x.fillStyle=skin.ink;x.fillRect(96,500,64,8);x.fillRect(96,520,64,8);return c;
+// The top: each skin's own artwork under clear grit, moulded foot pads, and lines of light set into the deck.
+// Returns three paintings: the colour, the height (for the relief) and the parts that shine.
+function topCanvases(skin){
+  const W=512,H=2048,make=()=>{const c=document.createElement('canvas');c.width=W;c.height=H;return[c,c.getContext('2d')]};
+  const[col,x]=make(),[hgt,h]=make(),[lit,l]=make(),r=seeded(91+skin.key.length*5),mid=W/2;
+  // Artwork: the skin's own pattern, deepened so the pads and lights stand out on it.
+  x.drawImage(paintSkin(skin,256,1024,2),0,0);x.fillStyle='rgba(8,8,16,.38)';x.fillRect(0,0,W,H);
+  h.fillStyle='#777';h.fillRect(0,0,W,H);l.fillStyle='#000';l.fillRect(0,0,W,H);
+  // Clear grit you can see the art through.
+  for(let i=0;i<26000;i++){const px=r()*W,py=r()*H,v=r();x.fillStyle=v>.5?'rgba(255,255,255,.16)':'rgba(0,0,0,.28)';x.fillRect(px,py,2,2);h.fillStyle=v>.5?'#999':'#666';h.fillRect(px,py,2,2)}
+  const path=(c,pts)=>{c.beginPath();pts.forEach(([px,py],i)=>i?c.lineTo(px,py):c.moveTo(px,py));c.closePath()};
+  // Two foot pads with raised hex cells, and an arrowed kick pad at each tip.
+  for(const cy of[530,1518]){const pad=[[mid-150,cy-190],[mid+150,cy-190],[mid+180,cy-100],[mid+180,cy+100],[mid+150,cy+190],[mid-150,cy+190],[mid-180,cy+100],[mid-180,cy-100]];
+    for(const[c,fill]of[[x,'#14151c'],[h,'#aaa']]){path(c,pad);c.fillStyle=fill;c.fill()}
+    x.save();path(x,pad);x.clip();h.save();path(h,pad);h.clip();
+    for(let row=0;row<11;row++)for(let n=0;n<9;n++){const px=mid-176+n*44+(row%2)*22,py=cy-182+row*37,hex=[0,1,2,3,4,5].map(k=>[px+19*Math.cos(k*Math.PI/3+Math.PI/6),py+19*Math.sin(k*Math.PI/3+Math.PI/6)]);
+      path(x,hex);x.fillStyle=(row+n)%3?'#2a2c38':'#343747';x.fill();path(h,hex);h.fillStyle='#eee';h.fill()}
+    x.restore();h.restore();
+    path(x,pad);x.strokeStyle=skin.ink;x.lineWidth=9;x.stroke();path(l,pad);l.strokeStyle=skin.glow;l.lineWidth=5;l.stroke()}
+  for(const[tip,dir]of[[60,1],[H-60,-1]])for(let i=0;i<3;i++){const y=tip+dir*(40+i*52),w=70+i*34;
+    for(const[c,style,line]of[[x,skin.ink,20],[h,'#ddd',20],[l,skin.glow,8]]){c.beginPath();c.moveTo(mid-w,y+dir*36);c.lineTo(mid,y);c.lineTo(mid+w,y+dir*36);c.strokeStyle=style;c.lineWidth=line;c.lineJoin=c.lineCap='round';c.stroke()}}
+  // Circuit lines of light down both sides, joining a round core in the middle.
+  for(const side of[-1,1]){const px=mid+side*208;for(const[c,style,line]of[[x,'#0b0c12',18],[h,'#444',18],[x,skin.glow,8],[l,skin.glow,8]]){c.beginPath();c.moveTo(px-side*90,250);c.lineTo(px,340);c.lineTo(px,900);c.lineTo(px-side*66,966);c.moveTo(px-side*66,1082);c.lineTo(px,1148);c.lineTo(px,1708);c.lineTo(px-side*90,1798);c.strokeStyle=style;c.lineWidth=line;c.stroke()}
+    for(const y of[340,900,1148,1708])for(const[c,style]of[[x,skin.glow],[l,skin.glow]]){c.beginPath();c.arc(px,y,13,0,7);c.fillStyle=style;c.fill()}}
+  for(const[rad,line]of[[118,14],[92,6]])for(const[c,style]of[[x,skin.ink],[h,'#ddd'],[l,skin.glow]]){c.beginPath();c.arc(mid,1024,rad,0,7);c.strokeStyle=style;c.lineWidth=line;c.stroke()}
+  for(const[c,style]of[[x,skin.glow],[h,'#fff'],[l,skin.glow]]){path(c,[[mid-34,972],[mid+56,1024],[mid-34,1076]]);c.fillStyle=style;c.fill()} // a play button: it is a studio board
+  return[col,hgt,lit];
 }
 
 // The deck itself, swept along its length: rounded ends, a dished top, rolled rails and kicked nose and tail.
@@ -46,7 +69,7 @@ function deckGeometry(){
 }
 
 // position/heading on the outer group, ground tilt on "tilt", tricks on "flip".
-export function createBoard(){
+export function createBoard({lamp=true}={}){
   const g=new THREE.Group(),tilt=new THREE.Group(),flip=new THREE.Group();g.add(tilt);tilt.add(flip);flip.scale.setScalar(1.22);
   const deck=new THREE.Mesh(deckGeometry(),[new THREE.MeshStandardMaterial({roughness:.93,metalness:.05}),new THREE.MeshPhysicalMaterial({roughness:.28,metalness:.25,clearcoat:1,clearcoatRoughness:.08,sheen:.3})]);
   deck.castShadow=deck.receiveShadow=true;flip.add(deck);
@@ -64,18 +87,49 @@ export function createBoard(){
   }
   add(new THREE.BoxGeometry(.2,.06,.62),dark,0,-.065,0);for(let k=-2;k<=2;k++)add(new THREE.BoxGeometry(.21,.018,.035),glow,0,-.092,k*.1);
   for(const s of[-1,1]){add(new THREE.CapsuleGeometry(.018,.9,4,8),glow,s*.33,-.004,0).rotation.x=Math.PI/2}
-  const light=new THREE.PointLight('#37d6ff',3.5,3.2,2);light.position.y=-.3;tilt.add(light);
+  // Twin thrusters on the tail, with a live flame, and swept fins with a lit edge.
+  const flameMat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,uniforms:{t:{value:0},power:{value:0},tint:{value:new THREE.Color('#37d6ff')}},
+    vertexShader:'uniform float t,power;varying vec2 u;void main(){u=uv;vec3 p=position;float k=1.-uv.y;p.x+=sin(t*41.+uv.y*19.)*.012*k;p.z+=sin(t*33.+uv.x*12.)*.012*k;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}',
+    fragmentShader:'uniform float t,power;uniform vec3 tint;varying vec2 u;void main(){float a=pow(u.y,1.6);float n=.75+.25*sin(u.y*34.+t*38.+sin(u.x*25.))*sin(u.x*18.-t*21.);vec3 c=mix(tint,vec3(1.),smoothstep(.62,1.,u.y));gl_FragColor=vec4(c*1.7,a*n*(.25+.75*power));}'});
+  const flames=[],coneGeo=new THREE.ConeGeometry(.078,1,28,12,true);coneGeo.translate(0,.5,0);
+  for(const s of[-1,1]){const nz=new THREE.LatheGeometry([[.05,0],[.062,.02],[.075,.12],[.092,.17],[.078,.175],[.062,.13],[.04,.03]].map(([x,y])=>new THREE.Vector2(x,y)),32);
+    const n=add(nz,steel,s*.14,.03,-.86);n.rotation.x=-Math.PI/2;add(new THREE.TorusGeometry(.07,.012,10,32),glow,s*.14,.03,-1.03);
+    const f=add(coneGeo,flameMat,s*.14,.03,-1.02);f.rotation.x=-Math.PI/2;f.castShadow=false;flames.push(f);
+    const fin=new THREE.Shape();fin.moveTo(0,0);fin.lineTo(.46,0);fin.quadraticCurveTo(.2,.05,.03,.24);fin.closePath();
+    const fg=new THREE.ExtrudeGeometry(fin,{depth:.012,bevelEnabled:true,bevelSize:.006,bevelThickness:.006,bevelSegments:2});const fm=add(fg,dark,s*.27,.05,-1.02);fm.rotation.set(0,-Math.PI/2,s*-.3,'ZYX');
+    const edge=add(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(new THREE.Vector3(0,.245,0),new THREE.Vector3(.16,.06,0),new THREE.Vector3(.46,.006,0)),24,.01,8),glow,s*.27,.05,-1.02);edge.rotation.copy(fm.rotation)}
+  // A pool of light on the ground under the board.
+  const pad=(()=>{const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d'),gr=x.createRadialGradient(64,64,4,64,64,64);gr.addColorStop(0,'rgba(255,255,255,.9)');gr.addColorStop(.45,'rgba(255,255,255,.32)');gr.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=gr;x.fillRect(0,0,128,128);return new THREE.CanvasTexture(c)})();
+  const pool=new THREE.Mesh(new THREE.PlaneGeometry(1.5,3),new THREE.MeshBasicMaterial({map:pad,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,toneMapped:false,color:'#37d6ff'}));pool.rotation.x=-Math.PI/2;g.add(pool);
+  // Two ribbons of light that hang in the air behind the tail. They live in the world, not on the board.
+  const LEN=26,ribbonGeo=new THREE.BufferGeometry(),rp=new Float32Array(LEN*2*2*3),rc=new Float32Array(LEN*2*2*3),ri=[];
+  for(let s=0;s<2;s++)for(let i=0;i<LEN-1;i++){const a=s*LEN*2+i*2;ri.push(a,a+1,a+2,a+1,a+3,a+2)}
+  ribbonGeo.setAttribute('position',new THREE.BufferAttribute(rp,3));ribbonGeo.setAttribute('color',new THREE.BufferAttribute(rc,3));ribbonGeo.setIndex(ri);
+  const ribbon=new THREE.Mesh(ribbonGeo,new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,toneMapped:false}));ribbon.frustumCulled=false;ribbon.visible=false;
+  const trail=[[],[]],tail=new THREE.Vector3(),tint=new THREE.Color('#37d6ff');
+  function streak(power,on){
+    if(!on){trail[0].length=trail[1].length=0;ribbon.visible=false;return}
+    g.updateMatrixWorld(true);ribbon.visible=true;
+    trail.forEach((list,s)=>{flip.localToWorld(tail.set(s?.14:-.14,.03,-1.05));list.unshift(tail.clone());if(list.length>LEN)list.pop();
+      for(let i=0;i<LEN;i++){const p=list[Math.min(i,list.length-1)],f=Math.pow(1-i/(LEN-1),1.7)*power,half=.05*(1-i/LEN)*flip.scale.x,o=(s*LEN*2+i*2)*3;
+        rp.set([p.x,p.y+half,p.z,p.x,p.y-half,p.z],o);rc.set([tint.r*f,tint.g*f,tint.b*f,tint.r*f,tint.g*f,tint.b*f],o)}});
+    ribbonGeo.attributes.position.needsUpdate=ribbonGeo.attributes.color.needsUpdate=true;
+  }
+  const light=new THREE.PointLight('#37d6ff',3.5,3.2,2);light.position.y=-.3;if(lamp)tilt.add(light);
   let worn=null;const maps=new Map();
   function dress(key){
     const skin=boardSkin(key);if(worn===skin.key)return;worn=skin.key;
-    if(!maps.has(skin.key)){const tex=(c,colour)=>{const t=new THREE.CanvasTexture(c);if(colour)t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=16;return t};const grip=gripCanvas(skin);maps.set(skin.key,{top:tex(grip,true),bump:tex(grip),art:tex(paintSkin(skin),true)})}
-    const m=maps.get(skin.key),[top,under]=deck.material;top.map=m.top;top.bumpMap=m.bump;top.bumpScale=2.5;under.map=m.art;under.metalness=skin.metal??.25;top.needsUpdate=under.needsUpdate=true;
-    for(const x of[glow,haze,light])x.color.set(skin.glow);
+    if(!maps.has(skin.key)){const tex=(c,colour)=>{const t=new THREE.CanvasTexture(c);if(colour)t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=16;return t};const[col,hgt,lit]=topCanvases(skin);maps.set(skin.key,{top:tex(col,true),bump:tex(hgt),lit:tex(lit,true),art:tex(paintSkin(skin,256,1024,2),true)})}
+    const m=maps.get(skin.key),[top,under]=deck.material;top.map=m.top;top.bumpMap=m.bump;top.bumpScale=4;top.emissive.set('#ffffff');top.emissiveMap=m.lit;top.emissiveIntensity=1.6;top.roughness=.72;top.metalness=(skin.metal??.1)*.6;under.map=m.art;under.metalness=skin.metal??.25;top.needsUpdate=under.needsUpdate=true;
+    for(const x of[glow,haze,light,pool.material])x.color.set(skin.glow);tint.set(skin.glow);flameMat.uniforms.tint.value.set(skin.glow);
   }
   dress();
-  return{g,tilt,flip,dress,
+  // A small rider gets a small board and a tall one a long board.
+  const fit=height=>{const k=Math.max(.72,Math.min(1.22,height/1.75));flip.scale.setScalar(1.22*k);pool.scale.setScalar(k);return k};
+  return{g,tilt,flip,dress,fit,ribbon,streak,
     // power 0..1: how hard the pods are pushing.
-    glow(t,power){rings.forEach((r,i)=>{r.rotation.z=t*(6+i);r.scale.setScalar(1+Math.sin(t*14+i*2)*.06)});haze.opacity=.14+power*.3+Math.sin(t*23)*.02;light.intensity=2.5+power*6;for(const c of cones)c.scale.y=.8+power*.9}};
+    glow(t,power,drop=.5){deck.material[0].emissiveIntensity=1.1+power*1.4+Math.sin(t*5)*.25;flameMat.uniforms.t.value=t;flameMat.uniforms.power.value=power;for(const f of flames)f.scale.set(.8+power*.5,.1+power*power*.85+Math.sin(t*47)*.02*power,.8+power*.5);
+      pool.position.y=-drop+.07;pool.material.opacity=Math.max(0,(.5+power*.45)*(1-Math.max(0,drop-.5)*.6));rings.forEach((r,i)=>{r.rotation.z=t*(6+i);r.scale.setScalar(1+Math.sin(t*14+i*2)*.06)});haze.opacity=.14+power*.3+Math.sin(t*23)*.02;light.intensity=2.5+power*6;for(const c of cones)c.scale.y=.8+power*.9}};
 }
 
 // ---- tricks ----
@@ -90,7 +144,7 @@ export function createRide(){
   r.start=(code,airborne)=>{if(!airborne||r.trick||!TRICKS[code])return null;r.trick={...TRICKS[code],t:0};return r.trick};
   r.step=({dt,t,grounded,landed,fell,wantBoost,speed,ground,lean})=>{
     let event=null;
-    r.boosting=wantBoost&&r.boost>.02;r.boost=Math.max(0,Math.min(1,r.boost+(r.boosting?-.42:grounded?.14:.05)*dt));
+    if(r.boost<=.02)r.dry=true;else if(r.boost>.25)r.dry=false;r.boosting=wantBoost&&!r.dry;r.boost=Math.max(0,Math.min(1,r.boost+(r.boosting?-.42:grounded?.14:.05)*dt));
     const k=r.trick;
     if(k){k.t+=dt;const p=Math.min(1,k.t/k.dur),e=p*p*(3-2*p);r.offs.roll=(k.roll||0)*e*Math.PI*2;r.offs.yaw=(k.board||0)*e*Math.PI;r.offs.spin=(k.spin||0)*e*Math.PI*2;
       if(p>=1){r.done.push(k);r.trick=null;r.offs.roll=r.offs.yaw=r.offs.spin=0;event={type:'done',name:k.name}}}

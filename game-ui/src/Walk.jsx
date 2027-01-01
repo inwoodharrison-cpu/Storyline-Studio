@@ -10,8 +10,8 @@ import {shared} from './walkKit.js';
 import {createFx} from './walkFx.js';
 import {noises} from './walkSound.js';
 import {createPowers,createHands,POWERS} from './walkPowers.js';
-import {blank,createGame} from './walkGame.js';
-import {createBoard,createRide,TRICKS} from './walkBoard.js';
+import {blank,createGame,wallet} from './walkGame.js';
+import {boardSkin,createBoard,createRide,TRICKS} from './walkBoard.js';
 import {GameMenu,Powers,Results,WorldBar} from './GameHud.jsx';
 import CharacterSelect,{PICKS} from './CharacterSelect.jsx';
 import {createStage} from './walkStage.js';
@@ -87,7 +87,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
     const pmrem=new THREE.PMREMGenerator(renderer);scene.environment=pmrem.fromScene(new RoomEnvironment(),.04).texture;scene.environmentIntensity=.42;pmrem.dispose();
     const camera=new THREE.PerspectiveCamera(60,1,.08,420);camera.layers.enable(1);
     const scenery=()=>scene.add(indoors);const look_=createLook(renderer,scene,camera,HALL),indoors=new THREE.Group(),world=createWorld(indoors,stations,scene),sound=noises(()=>live.current.opts.sound,()=>live.current.opts.music);world.dress().catch(e=>console.error('dress',e));
-    scene.add(camera);const fx=createFx(scene),hands=createHands(camera),board_=createBoard(),boardMesh=board_.g,ride_=createRide();boardMesh.visible=false;scene.add(boardMesh);
+    scene.add(camera);const fx=createFx(scene),hands=createHands(camera),board_=createBoard(),boardMesh=board_.g,ride_=createRide();boardMesh.visible=false;scene.add(boardMesh,board_.ribbon);
         const player={x:0,z:2.5,y:0,vy:0,vx:0,vz:0,face:Math.PI,phase:0,stride:0,coyote:0,buffer:0,air:0,squash:0,held:false,grounded:true,on:null,board:false,boing:false};scenery();
     const cam={yaw:0,pitch:.3,dist:6.2,arm:6.2};
     const ROAM=[[-18,-6],[-3,-6],[12,-7],[19,0],[10,1],[-4,2],[-17,1],[-26,-8],[24,-8],[-12,-2.5],[4,-2.5],[18,18],[-18,18],[-2,19]];
@@ -116,7 +116,8 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
     const glide=(dx,dz)=>{const r=RADIUS,h=player.tall*(player.slide>0?.5:.9),hit=(x,z)=>!game.inside(x,z,r)||game.blocked(x,z,r,player.y,h),stuck=hit(player.x,player.z);if(stuck||!hit(player.x+dx,player.z))player.x+=dx;if(stuck||!hit(player.x,player.z+dz))player.z+=dz};
     const call=()=>{if(game.place.key!=='factory')return setToast('The cast are back at the factory');live.current.note('call');sound.horn();cast.forEach(c=>{c.call=10;c.wait=0});setToast('Everyone, over here!')};
     const act=()=>{const p=near;if(!p)return;const l=live.current;
-      if(p.kind==='shop'){sound.open();setScreen('shop');return}if(/go|shut|race/.test(p.kind)){game.act(p);return}
+      if(p.kind==='shop'){sound.open();setScreen('shop');return}
+      if(p.kind==='board'){const v=store.current.now,b=boardSkin(p.key);if(!b.cost||v.own.includes(b.key)){game.wear(b.key);sound.open();setToast('Riding the '+b.title+' board')}else if(game.buy(b.key))setToast('Bought the '+b.title+' board');else{sound.no();setToast('You need '+(b.cost-wallet(v))+' more coins for that')}return}if(/go|shut|race/.test(p.kind)){game.act(p);return}
       if(p.kind==='station'){sound.open();l.note('desks',p.index);l.onStation(p.index)}
       else if(p.kind==='film'){sound.open();l.onEpisode(world.latest())}
       else if(p.kind==='cast'){l.note('hello',p.c.who);p.c.hop=1.2;p.c.t.root.userData.talk=performance.now()+2200;sound.hi();setToast(p.c.name+' says hello back')}};
@@ -182,7 +183,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
       if(!ratio||ratio>full)ratio=full;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h);look_.resize(w,h,name,ratio);host.dataset.level=name};
     // The sound stage borrows the camera and the screen while it films, then hands them back.
     const studio=createStudio({scene,toy:i=>world.toy(models[i],i),camera,renderer,look:look_,
-      frameSize:(w,h)=>{release();sound.hum(0);hands.tick(0,false,{});boardMesh.visible=false;shared.arm.value=0;shared.blur=true;look_.drain(0);look_.resize(w,h,auto==='low'?'low':'high',1)},quality:()=>auto,
+      frameSize:(w,h)=>{release();sound.hum(0);hands.tick(0,false,{});boardMesh.visible=board_.ribbon.visible=false;shared.arm.value=0;shared.blur=true;look_.drain(0);look_.resize(w,h,auto==='low'?'low':'high',1)},quality:()=>auto,
       restore:()=>{shared.blur=false;look_.mood(game.place.key==='factory'?null:game.place.look);ratio=0;size()}});
     api.current.studio=studio;
     let graphics=live.current.opts.graphics;
@@ -206,7 +207,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
       since+=dt;
       if(mode==='pick'){
         stage.frame(t,dt,host.clientWidth,host.clientHeight);
-        for(const r of world.reels)r.g.visible=false;hands.tick(0,false,{});boardMesh.visible=false;sound.hum(0);shared.arm.value=0;
+        for(const r of world.reels)r.g.visible=false;hands.tick(0,false,{});boardMesh.visible=board_.ribbon.visible=false;sound.hum(0);shared.arm.value=0;
         const name=tag.current,over=stage.tag(host.clientWidth,host.clientHeight);
         if(name){if(over){name.textContent=NAMES[over.i];name.style.setProperty('--own',PICKS[over.i].color);name.style.transform='translate('+over.x+'px,'+over.y+'px)';name.dataset.on=1}else delete name.dataset.on}
         world.tick(t,dt,STAGE.x,STAGE.z);look_.follow(STAGE.x,STAGE.z);if(o.graphics!==graphics){graphics=o.graphics;ratio=0;size()}fx.tick(dt);
@@ -283,7 +284,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
         if(ride_.boosting&&!was){sound.dash();kick=Math.max(kick,6)}
         if(ev?.type==='land'){sound.landed(ev.names.length);game.earn(ev.coins);setTrick({name:ev.names.join(' + '),score:ev.score,combo:ev.combo,coins:ev.coins,n:Date.now()});fx.ring(player.x,player.y+.15,player.z,{color:'#ffd84d',to:2.6,life:.4});cheering=.6}
         else if(ev?.type==='bail'){sound.ouch();trauma=Math.min(1,trauma+.5);player.vx*=.25;player.vz*=.25;setTrick({name:'Bailed the '+ev.name,bad:true,n:Date.now()})}
-        if(ride_.boosting){kick=Math.max(kick,5);for(const s of[-.7,.7])fx.trail(player.x-Math.sin(player.face)+Math.cos(player.face)*s,player.y+.5+Math.random(),player.z-Math.cos(player.face)-Math.sin(player.face)*s,{color:['#fff','#bfefff'],size:.6,spread:.5,life:.25})}
+        if(ride_.boosting){kick=Math.max(kick,5);for(const s of[-.16,.16])fx.trail(player.x-Math.sin(player.face)*1.3+Math.cos(player.face)*s,player.y+ride_.lift,player.z-Math.cos(player.face)*1.3-Math.sin(player.face)*s,{color:['#fff','#ffd9a0',boardSkin(store.current.now.board).glow],size:.5,spread:.14,up:.1,life:.3})}
         sound.hum(.08+Math.min(1,speed/20),ride_.boosting);
         const bar=boostEl.current;if(bar){const v=ride_.boost.toFixed(2);if(bar.dataset.k!==v){bar.dataset.k=v;bar.style.setProperty('--k',v)}}
       }else{if(!player.board)ride_.reset();sound.hum(0)}
@@ -292,7 +293,8 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
       me.shade.visible=floor>-90&&player.y-floor<9;me.shade.position.y=.09-player.y-lift-hop+floor;me.shade.scale.setScalar(Math.max(.35,1-(player.y-floor)*.08));
       // Motion blur only when you are really moving.
       shared.blur=mode==='play'&&speed>8;
-      boardMesh.visible=player.board&&mode==='play'&&!o.first;if(boardMesh.visible){board_.dress(store.current.now.board);boardMesh.position.set(player.x,player.y+lift-.04,player.z);boardMesh.rotation.set(0,player.face+off.spin,0);board_.tilt.rotation.set(ride_.pitch,0,ride_.roll+Math.sin(t*19)*ride_.wobble*.3);board_.flip.rotation.set(0,off.yaw,off.roll);board_.glow(t,ride_.boosting?1:Math.min(.5,speed/30))}
+      boardMesh.visible=player.board&&mode==='play'&&!o.first;if(boardMesh.visible){board_.dress(store.current.now.board);boardMesh.position.set(player.x,player.y+lift-.04,player.z);boardMesh.rotation.set(0,player.face+off.spin,0);board_.tilt.rotation.set(ride_.pitch,0,ride_.roll+Math.sin(t*19)*ride_.wobble*.3);board_.flip.rotation.set(0,off.yaw,off.roll);const drop=player.y+lift-Math.max(floor,0);board_.fit(player.tall);board_.glow(t,ride_.boosting?1:Math.min(.4,speed/34),floor>-90?drop:9)}
+      board_.streak(ride_.boosting?1:Math.min(.45,Math.max(0,speed-5)/22),boardMesh.visible);
       waving=Math.max(0,waving-dt);me.waveAmount=damp(me.waveAmount??0,waving>0?1:0,11,dt);
       const pose=st.pose||(sliding?'slide':dance||(player.board?ride_.trick?.pose||(player.grounded?'ride':null):null));
       me.poseK=damp(me.poseK??0,pose&&!st.pose?1:0,12,dt);if(pose&&!st.pose)me.pose=pose;

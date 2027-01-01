@@ -93,8 +93,3 @@ export function setCardMaker(make){board=make}
 function card(c,words,colour){if(!board)return;const g=board(String(words).slice(0,60),colour,c.pool),q=ease(clamp(c.b/.35));g.position.set(0,c.h*1.45+(1-q)*2,-.5);g.rotation.z=Math.sin(c.t*3)*.05*(1.4-q)}
 
 export function performVerb(name,c){(V[name]||V.act)(c)}
-// What you hear for each, and how far through the moment.
-export const VERB_SOUND={pay:[['coins',.1],['coins',.5]],spill:[['coins',.15],['coins',.55]],flood:[['splash',.15],['splash',.6]],cry:[['splash',.2]],rain:[['splash',.15]],sneeze:[['whoosh',.35],['splash',.38]],boom:[['thud',.35],['splash',.38]],
-  slam:[['thud',.14],['ding',.18]],drop:[['thud',.2]],grow:[['boing',.15],['boing',.5]],shrink:[['pop',.75]],multiply:[['pop',.1],['pop',.25],['pop',.4],['pop',.55]],swarm:[['pop',.1],['pop',.3],['pop',.5]],pile:[['thud',.2],['thud',.5]],
-  follow:[['steps',0]],chase:[['steps',0],['boing',.5]],run:[['steps',0]],carry:[['steps',0]],push:[['steps',0]],call:[['buzz',.05]],knock:[['knock',.1]],door:[['knock',.08]],dance:[['boing',.1],['boing',.5]],shout:[['boing',.2]],bark:[['boing',.15],['boing',.55]],
-  hug:[['pop',.3]],wear:[['pop',.25]],day:[['rustle',.02]],note:[['rustle',.02]],says:[['pop',.05]],wants:[['pop',.05]],number:[['ding',.1]],throw:[['whoosh',.15],['thud',.7]],ride:[['buzz',.1]],boil:[['buzz',.3]],steal:[['steps',0]],wait:[['ding',.5]]};

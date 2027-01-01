@@ -7,6 +7,7 @@ import {loadProps} from './walkAssets.js';
 import {air,jets} from './walkAir.js';
 import {cloth} from './walkCloth.js';
 import {sign} from './walkWorld.js';
+import {buildShop} from './walkShop.js';
 import breakfastView from './worlds/breakfast.webp';
 import gardenView from './worlds/garden.webp';
 import pillowsView from './worlds/pillows.webp';
@@ -268,6 +269,7 @@ function backlot(){
   // A gate to every level, in an arc.
   p.gates=LEVELS.map((l,i)=>{const a=(i-2.5)*.5,x=Math.sin(a)*29,z=5-Math.cos(a)*29,g=door(p,l.key,x,z,-a,l.color,l.title);const mx=Math.sin(a)*20.5,mz=5-Math.cos(a)*20.5;pave(4.6,11,mx,mz,-a);q.with({rough:.3});for(const s of[-1,1]){const gx=x+Math.cos(a)*s*3.6,gz=z+Math.sin(a)*s*3.6;q.cyl('#4a3399',.35,.45,1.5,gx,.75,gz);q.ball(l.color,.42,gx,1.8,gz,1,1,1,true);p.solid(gx,0,gz,.8,1.9,.8,false)}
     return{...g,level:i,key:l.key,title:l.title,color:l.color,r:2.4}});
+  buildShop(p);
   // The set street behind them: fronts only, held up by planks, as on a real lot.
   const paint=['#b9675a','#c9a15c','#5f9a8e','#8479b0','#bd7890','#6a90b8','#c08555'];
   for(let i=0;i<11;i++){const a=(i-5)*.3,r=44,x=Math.sin(a)*r,z=6-Math.cos(a)*r*1.02,h=7+((i*5)%4)*1.5,w=9.6,c=paint[i%7];q.at(x,0,z,-a);q.with({tex:'brick',rough:.85}).box(c,w,h,.8,0,h/2,0,0,.12);q.with({rough:.5});
@@ -297,15 +299,14 @@ function backlot(){
   // The ring race: fly through them in order.
   p.race=[[10,1.6,38],[26,1.6,40],[42,1.6,32],[52,1.6,12],[50,1.6,-8],[20,1.6,12],[0,1.6,18],[-20,1.6,12],[-26,1.6,4],[-39,1.6,9],[-49,1.6,15],[-44,1.6,32],[-26,1.6,41],[-8,1.6,38]].map(([x,y,z],i,all)=>{const n=all[(i+1)%all.length],g=new THREE.Mesh(new THREE.TorusGeometry(1.7,.13,12,44),new THREE.MeshBasicMaterial({color:'#ffd21f',toneMapped:false,transparent:true,opacity:.25}));g.position.set(x,y+.3,z);g.rotation.y=Math.atan2(n[0]-x,n[2]-z);p.group.add(g);return{x,y,z,g}});
   const stand=(x,z,ry,c,label)=>{q.at(x,0,z,ry);q.with({rough:.5}).box(c,3.8,1.1,1.5,0,.55,0,0,.15);q.box('#fff8ea',4.1,.16,1.8,0,1.15,0,0,.06);for(const s of[-1,1])q.cyl('#3a2a86',.08,.08,3.2,s*1.8,1.6,-.4);for(let u=0;u<6;u++)q.box(u%2?'#fff':c,.72,.16,2.5,-1.8+u*.72,3.2,.1,0,.06,0,.22);q.home();p.solid(x,0,z,3.9,1.2,2.2,false);const s=sign(3.4,.8,110);s.position.set(x+Math.sin(ry)*1.25,2.45,z+Math.cos(ry)*1.25);s.rotation.y=ry;s.userData.write([label],c);p.group.add(s)};
-  stand(-9.5,27,.9,'#ff4d9d','Shop');p.uses.push({kind:'shop',x:-7.6,z:25.6,r:2.9,say:'Open the shop',color:'#ff4d9d'});
   stand(9.5,29,-.9,'#ffd21f','Ring race');p.uses.push({kind:'race',x:7.8,z:30.5,r:2.9,say:'Start the ring race',color:'#ffd21f'});
   // Set dressing: the things left about on a working lot, all scanned.
   {const put=(n,x,z,h,ry=0,o={})=>{q.prop(n,x,o.y||0,z,{h,ry,...o});if(!o.soft)p.solid(x,o.y||0,z,o.wide||h*.9,h,o.wide||h*.9,false)};
     put('cinecam',-8,13,2,2.4);put('floodlights',9,13,3.4,-2.5,{part:0,wide:1.2});put('chalkboard',6.5,33,1.5,-.6);put('projector',-6.6,33.5,1.6,.9);put('megaphone',-8.2,29.4,.5,1,{y:1.23,soft:true});
-    for(const[x,z,ry]of[[-9,4,1.57],[9,4,-1.57],[0,-9.5,0],[-19,24,0],[19,20,0]])put('bench',x,z,1,ry,{wide:1.8});
-    put('picnic',-17,31,1.1,.4,{wide:2.6});put('picnic',-23,35,1.1,-.7,{wide:2.6});put('sofa',-11,36,1.1,2.9,{wide:2.2});put('treasure',15,11,1.1,-.8);
+    for(const[x,z,ry]of[[-9,4,1.57],[9,4,-1.57],[0,-9.5,0],[-27.5,24,0],[19,20,0]])put('bench',x,z,1,ry,{wide:1.8});
+    put('sofa',-11,36,1.1,2.9,{wide:2.2});put('treasure',15,11,1.1,-.8);
     for(const[x,z,a]of[[-22,8,0],[22,8,.5],[-34,28,1],[33,-14,.2],[-33,-12,.8]]){put('crate',x,z,1.4,a);put('crate2',x+1.5,z+.3,1.1,a+.4);put('barrel',x-.2,z+1.6,1.5,a);put('crate2',x,z,1.1,a+.9,{y:1.4,soft:true})}
-    put('phonebox',-27,30,3.2,.9);put('vending',27,36,2.6,-2.5);put('balloon',14,27,1.5,0,{soft:true});put('phonebox',34,-22,3.2,-.9);
+    put('phonebox',-31,34,3.2,.9);put('vending',27,36,2.6,-2.5);put('balloon',14,27,1.5,0,{soft:true});put('phonebox',34,-22,3.2,-.9);
     // Planting, in clumps at the foot of the lamps and round the edge.
     const R2=random(29),green=['fern','gazania','shrub2','dandelion','fern'];const few=matchMedia('(pointer:coarse)').matches;for(let i=0;i<(few?40:105);i++){const a=R2()*6.28,d=19+R2()*(TOWN_R-21),x=Math.cos(a)*d,z=Math.sin(a)*d,n=green[i%5];if(Math.abs(x)<5||(x>23&&x<49&&z>12&&z<33)||p.boxes.some(b=>x>b.x0-1.5&&x<b.x1+1.5&&z>b.z0-1.5&&z<b.z1+1.5)||p.gates.some(g=>Math.hypot(g.x-x,g.z-z)<5))continue;q.prop(n,x,0,z,{r:n==='shrub2'?2.2:n==='gazania'?1.1:1.4,ry:R2()*6})}
     for(const[x,z,rr]of[[-56,-8,3],[55,16,3.6],[-24,48,2.6],[30,46,3],[52,-26,2.8]])put('mossrocks',x,z,rr*.6,x,{part:1,wide:rr})}
@@ -313,7 +314,7 @@ function backlot(){
   p.home=door(p,'factory',0,42,Math.PI,'#8f7bff','The factory');p.home.allow(true);
   for(let i=0;i<54;i++){const a=R()*6.28,d=31+R()*24,x=Math.cos(a)*d,z=Math.sin(a)*d;if(z<6&&Math.abs(x)<46||p.boxes.some(b=>x>b.x0-3&&x<b.x1+3&&z>b.z0-3&&z<b.z1+3)||(x>23&&x<49&&z>12&&z<33)||p.race.some(r=>Math.hypot(r.x-x,r.z-z)<5)||Math.abs(x)<7||(x>12&&x<34&&z>30))continue;tree(x,z,.8+R()*.7,['#4fb848','#3fa855','#6cc24a'][i%3])}
   for(const[x,z,s]of[[-15,40,1.1],[16,42,1.2],[-21,6,.85],[21,7,.9],[-35,-1,1.1],[36,-2,1],[-13,-13,.8],[13,-14,.85]])tree(x,z,s);
-  const pts=[];for(let i=0;i<12000;i++){const a=R()*6.28,d=Math.sqrt(R())*(TOWN_R-1),x=Math.cos(a)*d,z=Math.sin(a)*d;if(Math.hypot(x,z-4)<14.3||(Math.abs(x)<3.6&&z>14)||(x>25.6&&x<46.5&&z>15&&z<29)||(Math.abs(Math.abs(x)-24)<13.2&&Math.abs(z-22)<2.8)||p.boxes.some(b=>x>b.x0-.3&&x<b.x1+.3&&z>b.z0-.3&&z<b.z1+.3)||p.gates.some(g=>Math.hypot(g.x-x,g.z-z)<4||Math.hypot(g.x*.72-x,(5+(g.z-5)*.71)-z)<4.6))continue;pts.push([x,0,z])}p.group.add(meadow(pts,{tall:.3,wide:.65,low:'#36561f',high:'#759440'}));
+  const pts=[];for(let i=0;i<12000;i++){const a=R()*6.28,d=Math.sqrt(R())*(TOWN_R-1),x=Math.cos(a)*d,z=Math.sin(a)*d;if(Math.hypot(x,z-4)<14.3||(Math.abs(x+20)<6.4&&z>23.5&&z<36.5)||(Math.abs(x)<3.6&&z>14)||(x>25.6&&x<46.5&&z>15&&z<29)||(Math.abs(Math.abs(x)-24)<13.2&&Math.abs(z-22)<2.8)||p.boxes.some(b=>x>b.x0-.3&&x<b.x1+.3&&z>b.z0-.3&&z<b.z1+.3)||p.gates.some(g=>Math.hypot(g.x-x,g.z-z)<4||Math.hypot(g.x*.72-x,(5+(g.z-5)*.71)-z)<4.6))continue;pts.push([x,0,z])}p.group.add(meadow(pts,{tall:.3,wide:.65,low:'#36561f',high:'#759440'}));
   for(let i=0;i<(matchMedia('(pointer:coarse)').matches?12:36);i++){const[x,,z]=pts[(i*131)%pts.length];q.prop(i%2?'gazania':'dandelion',x,0,z,{r:.9,part:i%(i%2?8:5),ry:i})}
   // Overhead: clouds, two balloons and an airship.
   p.group.add(clouds(16,{low:24,high:44,spread:130}));

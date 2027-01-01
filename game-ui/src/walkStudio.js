@@ -7,7 +7,8 @@ import {loadProps} from './walkAssets.js';
 import {prepare} from './walkKit.js';
 import {buildPlace,FLOOR,PLACES,makeProp,isBig,SET_PROPS} from './walkSets.js';
 import {piece} from './walkKit.js';
-import {performVerb,setCardMaker,VERB_SOUND} from './walkVerbs.js';
+import {performVerb,setCardMaker} from './walkVerbs.js';
+import {loadSfx,score} from './walkSfx.js';
 
 const AT=new THREE.Vector3(0,0,320),FPS=30;
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v)),ease=k=>k*k*(3-2*k),back=k=>1+2.7*(k-1)**3+1.7*(k-1)**2;
@@ -26,29 +27,6 @@ function wav(buffer){
   word(0,'RIFF');data.setUint32(4,36+n*ch*2,true);word(8,'WAVE');word(12,'fmt ');data.setUint32(16,16,true);data.setUint16(20,1,true);data.setUint16(22,ch,true);data.setUint32(24,buffer.sampleRate,true);data.setUint32(28,buffer.sampleRate*ch*2,true);data.setUint16(32,ch*2,true);data.setUint16(34,16,true);word(36,'data');data.setUint32(40,n*ch*2,true);
   const list=[...Array(ch)].map((_,c)=>buffer.getChannelData(c));for(let i=0,at=44;i<n;i++)for(let c=0;c<ch;c++,at+=2)data.setInt16(at,Math.max(-1,Math.min(1,list[c][i]))*32767,true);
   return new Blob([data.buffer],{type:'audio/wav'});
-}
-
-// ---- sound made here, so nothing needs a licence ----
-function foley(ac,out){
-  const tone=(at,f0,f1,len,type='sine',gain=.18)=>{const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.setValueAtTime(f0,at);o.frequency.exponentialRampToValueAtTime(Math.max(30,f1),at+len);
-    g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(gain,at+.012);g.gain.exponentialRampToValueAtTime(.001,at+len);o.connect(g).connect(out);o.start(at);o.stop(at+len+.05)};
-  const hiss=(at,len,freq,gain=.16,sweep=1)=>{const n=ac.sampleRate*len|0,b=ac.createBuffer(1,n,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*(1-i/n);
-    const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();s.buffer=b;f.type='bandpass';f.frequency.setValueAtTime(freq,at);f.frequency.exponentialRampToValueAtTime(freq*sweep,at+len);g.gain.value=gain;s.connect(f).connect(g).connect(out);s.start(at)};
-  return{
-    whoosh:at=>hiss(at,.28,500,.2,5),
-    pop:at=>tone(at,320,760,.12,'triangle',.2),
-    boing:at=>{tone(at,180,520,.16,'sine',.22);tone(at+.14,520,240,.2,'sine',.16)},
-    thud:at=>{tone(at,140,48,.24,'sine',.3);hiss(at,.1,220,.14)},
-    coins:at=>{for(let i=0;i<5;i++)tone(at+i*.07+Math.random()*.03,2100+i*170,2000+i*150,.18,'triangle',.07)},
-    splash:at=>{hiss(at,.5,900,.18,.35);tone(at,300,90,.2,'sine',.1)},
-    knock:at=>{for(let i=0;i<3;i++){tone(at+i*.16,190,80,.08,'square',.12);hiss(at+i*.16,.04,500,.1)}},
-    buzz:at=>{for(let i=0;i<7;i++)tone(at+i*.07,i%2?880:940,i%2?870:930,.05,'square',.06)},
-    rustle:at=>{hiss(at,.6,1400,.1,.3);hiss(at+.15,.5,600,.08,2)},
-    ding:at=>{tone(at,1320,1310,.7,'sine',.13);tone(at,1980,1970,.5,'sine',.07)},
-    steps:(at,len)=>{for(let t=0;t<len;t+=.3)hiss(at+t,.07,300,.11)},
-    // A light, quiet tune under the whole thing: a plucked bass and an off-beat chime.
-    music:(at,len)=>{const notes=[110,110,146.8,130.8];for(let i=0,t=0;t<len;i++,t+=.5){tone(at+t,notes[(i>>2)%4],notes[(i>>2)%4]*.99,.3,'triangle',.07);if(i%2)tone(at+t+.25,notes[(i>>2)%4]*4,notes[(i>>2)%4]*4,.14,'sine',.022)}}
-  };
 }
 
 export function createStudio({scene,toy,camera,renderer,look,frameSize,restore,quality=()=>'high'}){
@@ -328,12 +306,10 @@ export function createStudio({scene,toy,camera,renderer,look,frameSize,restore,q
   // The whole soundtrack, mixed in one go.
   async function soundtrack(scenes,total){
     const off=new OfflineAudioContext(2,Math.ceil((total+.25)*48000),48000),mix=off.createDynamicsCompressor();mix.connect(off.destination);
-    const sfx=foley(off,mix);sfx.music(0,total);
-    for(const s of scenes){const src=off.createBufferSource();src.buffer=s.voice;src.connect(mix);src.start(s.start+.1)}
-    shot.segments.forEach((s,i)=>{if(i){sfx.rustle(Math.max(0,s.at-.35));sfx.whoosh(Math.max(0,s.at-.2));sfx.pop(s.at+.15)}});
-    for(const x of shot.things.values()){const at=Math.max(0,x.at);sfx.whoosh(at);sfx.thud(at+.3)}
-    for(const b of shot.beats)for(const[name,f]of VERB_SOUND[b.staging]||[])sfx[name](b.at+f*(b.end-b.at),b.end-b.at);
-    sfx.ding(total-.45);
+    for(const s of scenes){const src=off.createBufferSource(),g=off.createGain();g.gain.value=1.25;src.buffer=s.voice;src.connect(g).connect(mix);src.start(s.start+.1)}
+    const fx=off.createGain();fx.gain.value=.8;fx.connect(mix);
+    const floorOf=t=>{const sg=shot.segments.filter(x=>x.at<=t).at(-1)||shot.segments[0];return PLACES[sg.name]?.floor[0]};
+    score(await loadSfx(off),off,fx,{shot,total,height:shot.lead.t.info.height,floorOf});
     return wav(await off.startRendering());
   }
 

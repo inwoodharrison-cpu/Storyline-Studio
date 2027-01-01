@@ -148,7 +148,7 @@ def finish(store, style, episode_id, token, sound):
     try:
         subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "mjpeg", "-framerate", "30", "-i", str(raw), "-i", str(audio),
                         "-vf", "scale=in_range=full:out_range=tv,format=yuv420p", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
-                        "-af", "loudnorm=I=-15:TP=-1.5:LRA=11", "-ar", "48000", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart",
+                        "-af", "loudnorm=I=-15:TP=-2:LRA=11,alimiter=limit=0.7:level=false", "-ar", "48000", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart",
                         str(out)], timeout=600, check=True, capture_output=True)
     except (OSError, subprocess.SubprocessError):
         out.unlink(missing_ok=True)
