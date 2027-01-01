@@ -138,6 +138,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
       if(p.kind==='shop'){sound.open();setScreen('shop');return}
       if(p.kind==='board'){const v=store.current.now,b=boardSkin(p.key);if(!b.cost||v.own.includes(b.key)){game.wear(b.key);sound.open();setToast('Riding the '+b.title+' board')}else if(game.buy(b.key))setToast('Bought the '+b.title+' board');else{sound.no();setToast('You need '+(b.cost-wallet(v))+' more coins for that')}return}if(/go|shut|race/.test(p.kind)){game.act(p);return}
       if(p.kind==='station'){sound.open();l.note('desks',p.index);l.onStation(p.index)}
+      else if(p.kind==='run'){sound.open();p.fn()}
       else if(p.kind==='film'){if(!world.latest()){sound.no();setToast('No finished video yet')}else{sound.open();l.onEpisode(world.latest())}}
       else if(p.kind==='cast'){l.note('hello',p.c.who);p.c.hop=1.2;p.c.t.root.userData.talk=performance.now()+2200;sound.hi();setToast(p.c.name+' says hello back')}};
     let waving=0;
@@ -412,7 +413,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
       if(!indoor&&game.place.rail&&!busy)for(const c of cast)if(c.ride)gallop(c,t,dt,game.place.rail);
       if(!indoor&&game.place.residents)for(const c of cast){if(c.ride)continue;const p=c.g.position,d=Math.hypot(player.x-p.x,player.z-p.z);if(!c.g.visible||d>45)continue;c.shade.position.set(p.x,.09,p.z);
         const close=d<3.2;if(close)c.g.rotation.y=turn(c.g.rotation.y,Math.atan2(player.x-p.x,player.z-p.z),6,dt);c.wave=Math.max(0,c.wave-dt);if(c.due>0){c.due-=dt;if(c.due<=0)c.wave=2.2}c.waving=damp(c.waving,c.wave>0?1:0,11,dt);animate(c.t,{t:t+c.who*1.7,p:0,speed:0,vy:0,air:0,wave:c.waving,squash:0,cheer:0})}
-      if(!indoor&&game.place.screens&&l.data&&game.place.shown!==l.data)game.place.screens((l.data.episodes||[]).filter(e=>e.video&&e.approval!=='rejected').sort((a,b)=>b.id-a.id).map(e=>e.id),game.place.shown=l.data);
+      if(!indoor&&game.place.screens&&l.data&&game.place.shown!==l.data)game.place.screens((l.data.episodes||[]).filter(e=>e.video&&e.approval!=='rejected').sort((a,b)=>b.id-a.id).map(e=>({id:e.id,title:e.title||'Clip '+e.id})),game.place.shown=l.data);
       if(indoor)world.tick(t,dt,player.x,player.z);fx.tick(dt);
       // Jobs done by being somewhere, and where the one you are following is.
       let goal=null;

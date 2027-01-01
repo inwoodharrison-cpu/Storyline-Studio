@@ -24,6 +24,7 @@ export const open=(s,i)=>i===0||!!s.levels[LEVELS[i-1].key];
 
 export function createGame({scene,factory,player,fx,sound,hud,store,who,tall,say,award,shake,hitch,results,wipe,release,look,cast}){
   const places=createPlaces(scene);
+  let armed=false;
   let place=factory,run=null,invul=0,hearts=5,wt=0,race=null,squish=0,travelling=false,saveIn=0,jumps=0;
   const powers=()=>api.powers.st,s=()=>store.now;
   const change=f=>{f(store.now);for(const t of TROPHIES)if(!store.now.trophies.includes(t.key)&&t.of(store.now)){store.now.trophies.push(t.key);say('Trophy: '+t.title);sound.win()}saveIn=.8;store.show({...store.now})};
@@ -55,7 +56,7 @@ export function createGame({scene,factory,player,fx,sound,hud,store,who,tall,say
     api.changed?.(place);if(l)sound.start();
   }
   // Close the curtain, change the set behind it, open it again.
-  function travel(key){if(travelling)return;travelling=true;release();sound.whoosh();wipe(true);const done=()=>{travelling=false;setTimeout(()=>wipe(false),90)};
+  function travel(key){if(travelling)return;travelling=true;armed=false;release();sound.whoosh();wipe(true);const done=()=>{travelling=false;setTimeout(()=>wipe(false),90)};
     // The curtain stays shut until that world's models have arrived.
     Promise.all([key==='factory'?null:places.load(key),new Promise(r=>setTimeout(r,420))]).then(()=>{try{enter(key)}finally{done()}},e=>{console.error(e);done();say('That world would not load. Check your connection and try again')})}
 
@@ -128,6 +129,12 @@ export function createGame({scene,factory,player,fx,sound,hud,store,who,tall,say
       const st=powers(),frozen=st.freeze>0,wdt=frozen?0:dt;wt+=wdt;shared.time.value=wt;invul=max(0,invul-dt);squish=max(0,squish-dt);shared.feet.value.set(player.x,player.y,player.z);
       if(saveIn>0&&(saveIn-=dt)<=0)store.keep();
       for(const f of place.ticks)f(wt,wdt);
+      // Portals: walk or ride into one and you are through. It arms once you are clear of them all.
+      if(!race&&!travelling){let hit_=null,clear=true;
+        const test=(g,act)=>{const d=hypot(player.x-g.x,player.z-g.z);if(d<3)clear=false;if(d<1.5&&player.y<(g.y||0)+3)hit_=act};
+        if(place===factory)test(door,{kind:'go',to:'backlot'});
+        else{if(place.home)test(place.home,{kind:'go',to:'factory'});for(const g of place.gates||[])test(g,open(s(),g.level)?{kind:'go',to:g.key}:{kind:'shut',say:'Finish '+LEVELS[g.level-1].title+' first'})}
+        if(clear)armed=true;else if(hit_&&armed){armed=false;api.act(hit_)}}
       if(place===factory)return;
       if(run&&!run.over){run.t+=wdt}
       if(player.grounded&&!run&&player.on==null&&hypot(player.x,player.z)<54)safeSpot={x:player.x,y:0,z:player.z,yaw:0};

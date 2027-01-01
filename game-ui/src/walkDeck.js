@@ -83,7 +83,7 @@ function knitPanel(to,w,h,z,color,{col=.036,yarn=.0108,round=.12}={}){const list
     const c=typeof color==='function'?color(x,y,i,j):color;for(const s of[-1,1])list.push({p:P(x+s*col*.22,y,z+hash(i,j,3)*.004),d:P(s*.55,.85,0),s:[yarn,yarn*1.05,yarn*.75],c})}
   return strands(to,threadGeo,list,.92)}
 // Hair, fleece or fur grown out of the surface of a solid part. comb lays it over in one direction.
-function fur(mesh,n,len,thick,color,{comb=[0,0,0],lift=1,rough=.75,mess=.5}={}){
+export function fur(mesh,n,len,thick,color,{comb=[0,0,0],lift=1,rough=.75,mess=.5}={}){
   let k=0;const sm=new MeshSurfaceSampler(mesh);sm.setRandomGenerator(()=>hash(++k,7,11));sm.build();
   const p=P(0,0,0),nm=P(0,0,0),cb=P(...comb),list=[];
   for(let i=0;i<n;i++){sm.sample(p,nm);const d=nm.clone().multiplyScalar(lift).add(cb).add(P(hash(i,1,5)-.5,hash(i,2,5)-.5,hash(i,3,5)-.5).multiplyScalar(mess));
@@ -94,7 +94,7 @@ function curls(mesh,n,size,color){let k=0;const sm=new MeshSurfaceSampler(mesh);
   for(let i=0;i<n;i++){sm.sample(p,nm);const q=size*(.7+hash(i,1,8)*.7);list.push({p:p.clone().addScaledVector(nm,q*.5),d:P(hash(i,2,8)-.5,hash(i,3,8)-.5,hash(i,4,8)-.5),s:[q,q,q],c:color})}
   return strands(mesh,coilGeo,list,.7)}
 // Topstitching: short lengths of thread along a path.
-function stitches(to,pts,color,{gap=.034,thick=.0055,closed=false,metal=0}={}){const curve=new THREE.CatmullRomCurve3(pts.map(p=>P(...p)),closed,'catmullrom',.05),n=Math.max(2,Math.round(curve.getLength()/gap)),list=[];
+export function stitches(to,pts,color,{gap=.034,thick=.0055,closed=false,metal=0}={}){const curve=new THREE.CatmullRomCurve3(pts.map(p=>P(...p)),closed,'catmullrom',.05),n=Math.max(2,Math.round(curve.getLength()/gap)),list=[];
   for(let i=0;i<n;i++){const t=(i+.5)/n;list.push({p:curve.getPointAt(t),d:curve.getTangentAt(t),s:[thick,thick*1.7,thick],c:color})}
   return strands(to,threadGeo,list,.6,metal)}
 const edge=(w,h,r,z)=>{const x=w/2,y=h/2;return[[-x+r,y,z],[0,y,z],[x-r,y,z],[x-r*.3,y-r*.3,z],[x,y-r,z],[x,-y+r,z],[x-r*.3,-y+r*.3,z],[x-r,-y,z],[0,-y,z],[-x+r,-y,z],[-x+r*.3,-y+r*.3,z],[-x,-y+r,z],[-x,y-r,z],[-x+r*.3,y-r*.3,z]]};

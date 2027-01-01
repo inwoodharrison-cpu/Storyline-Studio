@@ -9,6 +9,7 @@ import {buildTrack} from './walkTrack.js';
 import {path} from './walkTrackPath.js';
 import {kit} from './walkKit.js';
 import {arch} from './walkArch.js';
+import {cinema} from './walkCinema.js';
 import {panelWall,reelRoof,reel,PEARL,SHADE,BLUE,GLOW,BOLT} from './walkTheme.js';
 
 const WOOD='#6b7398',CREAM='#eef0fa',PLUM='#3a2a86',INK='#241a4d',PINK='#ff4d9d',TEAL='#37d6ff',GOLD='#ffc83d',STEEL='#c9ced8';
@@ -57,23 +58,10 @@ function house(p,{x,z,w,d=11,name,kind,trim,roof,floor='#b9875a',style=0,lane=3.
 }
 
 // ---- inside each one ----
-// Three tall screens showing the newest finished videos, with rows of velvet seats facing them.
+// The cinema.
 function screening(p){
-  const b=house(p,{x:-36,z:-49,w:15,name:'SCREENING ROOM',kind:'screening',wall:'#5b2a55',trim:'#2a1740',roof:PINK,floor:'#39406a',style:4}),q=p.k;
-  const screens=[-3.9,0,3.9].map((ox,i)=>{q.with({rough:.3,metal:.4}).box('#0f0b1f',2.35,3.9,.2,b.x+ox,2.35,b.z0+.35,0,.08);
-    const m=new THREE.Mesh(new THREE.PlaneGeometry(2.1,3.65),new THREE.MeshBasicMaterial({color:'#171036',toneMapped:false}));m.position.set(b.x+ox,2.35,b.z0+.47);p.group.add(m);
-    const empty=board(p,i?'Coming soon':'No video yet',TEAL,b.x+ox,2.35,b.z0+.49,1.9,.6);return{m,empty,id:0,video:null}});
-  q.with({tex:'knit',rough:1});for(const s of[-1,1])for(let i=0;i<4;i++)q.cyl(i%2?'#a51f45':'#c22a55',.22,.22,4.2,b.x+s*(b.w/2-.55-i*.3),2.3,b.z0+.5);q.box('#c22a55',b.w-.6,.6,.35,b.x,4.45,b.z0+.5,0,.15);
-  q.box(PLUM,2,.03,8,b.x,.085,b.z,0,.01);
-  for(const[r,zz]of[[0,-.2],[1,1.4]])for(const ox of[-4.8,-3.3,-1.9,1.9,3.3,4.8]){const cx=b.x+ox,cz=b.z+zz;q.with({tex:'knit',rough:1}).box('#c22a55',1.05,.3,.9,cx,.55,cz,0,.14);q.box('#a51f45',1.05,1.05,.26,cx,1.05,cz+.52,0,.14);q.with({rough:.3,metal:.7});for(const s of[-1,1])q.box('#2b2f3a',.12,.62,.85,cx+s*.58,.4,cz+.1,0,.04)}
-  for(const s of[-1,1])p.solid(b.x+s*3.35,0,b.z+.6,4.1,1.1,2.4,false);
-  p.uses.push({kind:'film',x:b.x,z:b.z0+2.4,r:2.2,say:'Open the newest video',color:PINK});
-  // Called with the real finished videos, newest first.
-  p.screens=ids=>screens.forEach((s,i)=>{const id=ids[i]||0;if(id===s.id)return;s.id=id;s.video?.pause();s.video=null;s.empty.visible=!id;s.m.material.map=null;s.m.material.color.set('#171036');s.m.material.needsUpdate=true;if(!id)return;
-    const v=document.createElement('video');Object.assign(v,{src:'/api/episodes/'+id+'/video',muted:true,loop:true,playsInline:true,preload:'metadata',crossOrigin:'use-credentials'});s.video=v;
-    const tex=new THREE.VideoTexture(v);tex.colorSpace=THREE.SRGBColorSpace;v.addEventListener('loadeddata',()=>{s.m.material.map=tex;s.m.material.color.set('#fff');s.m.material.needsUpdate=true},{once:true})});
-  p.ticks.push(()=>{const f=shared.feet.value,near=p.group.visible&&Math.hypot(f.x-b.x,f.z-b.z)<16;for(const s of screens)if(s.video){if(near&&s.video.paused)s.video.play().catch(()=>{});else if(!near&&!s.video.paused)s.video.pause()}});
-  p.quiet=()=>screens.forEach(s=>s.video?.pause());
+  const b=house(p,{x:-36,z:-49,w:15,name:'CINEMA',kind:'screening',wall:'#5b2a55',trim:'#2a1740',roof:PINK,floor:'#39406a',style:4});
+  cinema(p,b);
 }
 // Rails of costumes, dress forms and long mirrors.
 function wardrobe(p){
