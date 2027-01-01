@@ -119,7 +119,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
       if(p.kind==='shop'){sound.open();setScreen('shop');return}
       if(p.kind==='board'){const v=store.current.now,b=boardSkin(p.key);if(!b.cost||v.own.includes(b.key)){game.wear(b.key);sound.open();setToast('Riding the '+b.title+' board')}else if(game.buy(b.key))setToast('Bought the '+b.title+' board');else{sound.no();setToast('You need '+(b.cost-wallet(v))+' more coins for that')}return}if(/go|shut|race/.test(p.kind)){game.act(p);return}
       if(p.kind==='station'){sound.open();l.note('desks',p.index);l.onStation(p.index)}
-      else if(p.kind==='film'){sound.open();l.onEpisode(world.latest())}
+      else if(p.kind==='film'){if(!world.latest()){sound.no();setToast('No finished video yet')}else{sound.open();l.onEpisode(world.latest())}}
       else if(p.kind==='cast'){l.note('hello',p.c.who);p.c.hop=1.2;p.c.t.root.userData.talk=performance.now()+2200;sound.hi();setToast(p.c.name+' says hello back')}};
     let waving=0;
     const wave=()=>{if(waving>0)return;waving=1.8;me.t.root.userData.talk=performance.now()+900;sound.hi();if(game.place.key!=='factory')return;const seen=world.waveAt(player.x,player.z);seen.forEach(i=>live.current.note('agents',i));let n=seen.length;
@@ -134,7 +134,9 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
       heading:()=>Math.hypot(player.vx,player.vz)>1?Math.atan2(player.vx,player.vz):live.current.opts.first?cam.yaw+Math.PI:player.face,aimYaw:()=>cam.yaw+Math.PI,shake:k=>{trauma=Math.min(1,trauma+k)},kick:k=>{kick=k},hitch:k=>{hit=Math.max(hit,k)},damp,say:setToast,
       blast:(...v)=>game.blast(...v),stun:(...v)=>game.stun(...v),drag:(...v)=>game.drag(...v),floorAt:(x,y,z)=>game.under(x,y,z).top,foeNear:(...v)=>game.foeNear(...v),used:(w,i)=>{dance='';setHud(h=>h.used?h:{...h,used:true})}};
     const powers=game.powers=createPowers(g);
-    game.changed=p=>{const home=p.key==='factory';cast.forEach(c=>{c.g.visible=home});look_.mood(home?null:p.look);setReelsShown(home);nearKey='';setPrompt(null)};
+    game.changed=p=>{const home=p.key==='factory';if(!home)game.places.made.backlot?.quiet?.();
+      // Out in town the cast are in its buildings; back home they return to the floor.
+      cast.forEach((c,i)=>{const r=p.residents?.[i];c.g.visible=home||!!r;c.shade.visible=c.g.visible;c.call=c.due=c.wave=0;c.smooth=0;if(r){c.g.position.set(r.x,0,r.z);c.g.rotation.y=r.ry;c.shade.position.y=.09}else if(home){const at=ROAM[(i*2+1)%ROAM.length];c.g.position.set(at[0],0,at[1])}});look_.mood(home?null:p.look);setReelsShown(home);nearKey='';setPrompt(null)};
     const setReelsShown=()=>{};
     const power=i=>{if(mode==='play'&&!g.busy)powers.use(i)};
     const slip=()=>{if(mode!=='play'||g.busy)return;if(player.slide>0){player.slide=0;rushLeft=2.4;return}player.wantSlide=.22};
@@ -318,6 +320,9 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
       // Golden reels.
       if(indoor)for(const r of world.reels){const got=l.reels.includes(r.i);r.g.visible=!got;if(got)continue;r.g.rotation.y=t*2+r.i;r.g.position.y=1.1+Math.sin(t*2.4+r.i)*.15;
         if(Math.hypot(player.x-r.x,player.z-r.z)<1.1){const now_=[...l.reels,r.i];l.reels=now_;save(REELS,now_);setReels(now_);sound.reel();l.note('reels',r.i);setToast(now_.length===world.reels.length?'Every golden reel found!':'Golden reel '+now_.length+' of '+world.reels.length)}}
+      if(!indoor&&game.place.residents)for(const c of cast){const p=c.g.position,d=Math.hypot(player.x-p.x,player.z-p.z);if(!c.g.visible||d>45)continue;c.shade.position.set(p.x,.09,p.z);
+        const close=d<3.2;if(close)c.g.rotation.y=turn(c.g.rotation.y,Math.atan2(player.x-p.x,player.z-p.z),6,dt);c.wave=Math.max(0,c.wave-dt);if(c.due>0){c.due-=dt;if(c.due<=0)c.wave=2.2}c.waving=damp(c.waving,c.wave>0?1:0,11,dt);animate(c.t,{t:t+c.who*1.7,p:0,speed:0,vy:0,air:0,wave:c.waving,squash:0,cheer:0})}
+      if(!indoor&&game.place.screens&&l.data&&game.place.shown!==l.data)game.place.screens((l.data.episodes||[]).filter(e=>e.video&&e.approval!=='rejected').sort((a,b)=>b.id-a.id).map(e=>e.id),game.place.shown=l.data);
       if(indoor)world.tick(t,dt,player.x,player.z);fx.tick(dt);
       // Jobs done by being somewhere, and where the one you are following is.
       let goal=null;
@@ -346,6 +351,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
       near=mode==='play'?game.near():null;if(indoor){if(!near)for(const s of world.spots)if(Math.hypot(player.x-s.x,player.z-s.z)<2.6){near={kind:'station',index:s.index,say:'Open '+s.title,color:s.color};break}
       if(!near&&world.latest()&&Math.hypot(player.x+28,player.z+2.5)<4)near={kind:'film',say:'Watch the latest film',color:'#ff3d9a'};
       if(!near){const c=cast.find(c=>Math.hypot(player.x-c.g.position.x,player.z-c.g.position.z)<2.4);if(c)near={kind:'cast',c,say:'Say hi to '+c.name,color:'#ff9bc8'}}}
+      else if(!near&&mode==='play'&&game.place.residents){const c=cast.find(c=>c.g.visible&&Math.hypot(player.x-c.g.position.x,player.z-c.g.position.z)<2.4);if(c)near={kind:'cast',c,say:'Say hi to '+c.name,color:'#ff9bc8'}}
       const key=near?near.say:'';if(key!==nearKey){nearKey=key;setPrompt(near?{say:near.say,color:near.color}:null)}
       // The camera: a sprung arm over the shoulder that looks slightly ahead and pulls in rather than going through walls.
       const tall=player.tall*(sliding?.5:1)*Math.min(1.7,st.sy);focus.x=damp(focus.x,player.x+(o.motion?player.vx*.05:0),18,real);focus.z=damp(focus.z,player.z+(o.motion?player.vz*.05:0),18,real);

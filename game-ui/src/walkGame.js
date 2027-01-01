@@ -49,7 +49,7 @@ export function createGame({scene,factory,player,fx,sound,hud,store,who,tall,say
   function enter(key){
     place.group.visible=false;const from=place.key;place=key==='factory'?factory:places.get(key);place.group.visible=true;api.place=place;shared.arm.value=0;
     fx.clear();api.powers.stop();player.board=false;reset();
-    let a=place.spawn;if(key==='backlot'){const g=place.gates.find(g=>g.key===from);if(g)a={x:g.x+sin(g.yaw)*9,y:0,z:g.z+cos(g.yaw)*9,yaw:g.yaw+PI}}if(key==='factory'&&from==='backlot')a={x:0,y:0,z:-5.4,yaw:PI};
+    let a=place.spawn;if(key==='backlot'){const g=place.gates.find(g=>g.key===from);if(g)a={x:g.x+sin(g.yaw)*9,y:0,z:g.z+cos(g.yaw)*9,yaw:g.yaw+PI}}if(key==='factory'&&from==='backlot')a={x:0,y:0,z:-1.2,yaw:PI};
     warp(a.x,a.y,a.z,a.yaw);const l=level();const next=LEVELS.find((l,i)=>!s().levels[l.key]&&open(s(),i));
     hud({place:key,title:place.title,hearts,full:full(),boss:l?.boss?1:null,racing:false,board:false,say:l?l.say:key==='backlot'?(next?'Next up: '+next.title:'You have finished every world'):''});showCoins();
     api.changed?.(place);if(l)sound.start();
@@ -87,7 +87,7 @@ export function createGame({scene,factory,player,fx,sound,hud,store,who,tall,say
   }
 
   const api={
-    place,powers:null,
+    place,powers:null,places,
     get hearts(){return hearts},get invul(){return invul},get run(){return run},travel,enter,
     inside:(x,z,r)=>place.inside(x,z,r),
     // What is underfoot at this height, and which piece it is.
