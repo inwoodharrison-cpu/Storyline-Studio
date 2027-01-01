@@ -5,6 +5,8 @@ import * as THREE from 'three';
 import {clone as cloneRig} from 'three/addons/utils/SkeletonUtils.js';
 import {addPile} from './walkFur.js';
 import {boneRig} from './walkRig.js';
+import {addFace} from './walkFace.js';
+import {tailor} from './walkCloth.js';
 import director from './cast-glb/director.glb?url';
 import bigEars from './cast-glb/big-ears.glb?url';
 import gingerMan from './cast-glb/ginger-man.glb?url';
@@ -37,8 +39,10 @@ export function makeToy(source,i,layers=24){
   root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;if(o.isSkinnedMesh){o.frustumCulled=false;o.material.roughness=.86;o.material.metalness=0}}});
   const scale=info.height/top;
   // One scanned skin on bones (the newest models).
-  if(skinned){const hips=find('Hips'),hip=hips?new THREE.Vector3().setFromMatrixPosition(hips.matrixWorld).y*scale:info.height*.25,rig=boneRig(root);root.scale.setScalar(scale);return{root,rig,info,scale,hip}}
+  if(skinned){const hips=find('Hips'),hip=hips?new THREE.Vector3().setFromMatrixPosition(hips.matrixWorld).y*scale:info.height*.25,rig=boneRig(root);tailor(root);addFace(root,i);root.scale.setScalar(scale);return{root,rig,info,scale,hip}}
+  tailor(root);
   root.scale.setScalar(scale);
+  addFace(root,i);
   addPile(root,layers);
   const legs=[find('leg_n'),find('leg_p')],arms=[find('arm_n'),find('arm_p')],fores=[find('fore_n'),find('fore_p')],body=find('body'),head=find('head');
   return{root,body,head,legs,arms,fores,info,scale,hip:body.position.y,legX:legs.map(l=>l.position.y)};

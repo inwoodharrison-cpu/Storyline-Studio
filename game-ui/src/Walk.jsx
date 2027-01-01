@@ -109,9 +109,9 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
       if(p.kind==='shop'){sound.open();setScreen('shop');return}if(/go|shut|race/.test(p.kind)){game.act(p);return}
       if(p.kind==='station'){sound.open();l.note('desks',p.index);l.onStation(p.index)}
       else if(p.kind==='film'){sound.open();l.onEpisode(world.latest())}
-      else if(p.kind==='cast'){l.note('hello',p.c.who);p.c.hop=1.2;sound.hi();setToast(p.c.name+' says hello back')}};
+      else if(p.kind==='cast'){l.note('hello',p.c.who);p.c.hop=1.2;p.c.t.root.userData.talk=performance.now()+2200;sound.hi();setToast(p.c.name+' says hello back')}};
     let waving=0;
-    const wave=()=>{if(waving>0)return;waving=1.8;sound.hi();if(game.place.key!=='factory')return;const seen=world.waveAt(player.x,player.z);seen.forEach(i=>live.current.note('agents',i));let n=seen.length;
+    const wave=()=>{if(waving>0)return;waving=1.8;me.t.root.userData.talk=performance.now()+900;sound.hi();if(game.place.key!=='factory')return;const seen=world.waveAt(player.x,player.z);seen.forEach(i=>live.current.note('agents',i));let n=seen.length;
       for(const c of cast)if(Math.hypot(player.x-c.g.position.x,player.z-c.g.position.z)<8){c.due=.35+n*.12;n++}};
     const view=()=>setOpts(o=>({...o,first:!o.first}));
     const release=()=>{keys.clear();stickV.x=stickV.y=0;pads.clear();if(stick.current)stick.current.style.opacity=0};
@@ -131,7 +131,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
     const boogie=()=>{dance=DANCES[danceN++%DANCES.length];sound.start()};
     api.current={jump,jumpEnd:()=>{player.held=false},call,act,view,release,wave,choose,spawn,toPick,power,slip,ride,boogie,snap:()=>{photo=true},travel:k=>game.travel(k),retry:()=>game.retry(),buy:k=>game.buy(k),wear:k=>game.wear(k),hover:i=>stage.hover(i),cheer:()=>{cheering=1.6;sound.reel()}};
     game.cheer=()=>{cheering=2.4};
-    window.__walk={load:()=>Promise.all([game.places.loadAll(),world.dress()]),info:()=>{renderer.info.autoReset=false;renderer.info.reset();look_.render(.016);const r={...renderer.info.render};renderer.info.autoReset=true;return r},player,cam,world,all,spawn,stage,game,powers,keys,act,near:()=>near,teleport:(x,z,yaw,y=0)=>{Object.assign(player,{x,z,y,vx:0,vz:0,vy:0,on:null});focus.set(x,y+1,z);if(yaw!=null)cam.yaw=yaw},
+    window.__walk={renderer,scene,camera,load:()=>Promise.all([game.places.loadAll(),world.dress()]),info:()=>{renderer.info.autoReset=false;renderer.info.reset();look_.render(.016);const r={...renderer.info.render};renderer.info.autoReset=true;return r},player,cam,world,all,spawn,stage,game,powers,keys,act,near:()=>near,teleport:(x,z,yaw,y=0)=>{Object.assign(player,{x,z,y,vx:0,vz:0,vy:0,on:null});focus.set(x,y+1,z);if(yaw!=null)cam.yaw=yaw},
       // Runs the game forward without drawing, so a whole level can be checked in seconds.
       run:(n,dt=1/60)=>{for(let i=0;i<n;i++){T+=dt;since+=dt;step(dt,T,live.current,live.current.opts)}}};
 

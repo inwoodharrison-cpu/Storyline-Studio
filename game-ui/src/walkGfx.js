@@ -20,9 +20,9 @@ export const autoLevel=()=>matchMedia('(pointer:coarse)').matches||(navigator.ha
 export function rimLight(root,color='#bfd8ff',strength=.5){
   const done=new Map();
   root.traverse(o=>{if(!o.isMesh||!o.material?.isMeshStandardMaterial)return;let m=done.get(o.material);
-    if(!m){m=o.material.clone();const tint={value:new THREE.Color(color).multiplyScalar(strength)};
-      m.onBeforeCompile=shader=>{Object.assign(shader.uniforms,{rimTint:tint,sunDir:shared.sunDir,sunTint:shared.sunTint});shader.fragmentShader='uniform vec3 rimTint,sunDir,sunTint;\n'+shader.fragmentShader.replace('#include <opaque_fragment>','{vec3 l_=normalize((viewMatrix*vec4(sunDir,0.)).xyz);float w_=saturate((dot(normal,l_)+.5)/1.5)-saturate(dot(normal,l_));outgoingLight+=diffuseColor.rgb*sunTint*vec3(1.,.42,.26)*w_*.34;}outgoingLight+=rimTint*(.15+.85*smoothstep(.01,.2,dot(diffuseColor.rgb,vec3(.3,.6,.1))))*pow(1.-saturate(dot(normal,normalize(vViewPosition))),3.)*(.35+.65*saturate(normal.y+.5));\n#include <opaque_fragment>')};
-      m.customProgramCacheKey=()=>'rim';done.set(o.material,m)}
+    if(!m){const was=o.material.onBeforeCompile,key=o.material.customProgramCacheKey.bind(o.material);m=o.material.clone();const tint={value:new THREE.Color(color).multiplyScalar(strength)};
+      m.onBeforeCompile=(shader,r)=>{was.call(m,shader,r);Object.assign(shader.uniforms,{rimTint:tint,sunDir:shared.sunDir,sunTint:shared.sunTint});shader.fragmentShader='uniform vec3 rimTint,sunDir,sunTint;\n'+shader.fragmentShader.replace('#include <opaque_fragment>','{vec3 l_=normalize((viewMatrix*vec4(sunDir,0.)).xyz);float w_=saturate((dot(normal,l_)+.5)/1.5)-saturate(dot(normal,l_));outgoingLight+=diffuseColor.rgb*sunTint*vec3(1.,.42,.26)*w_*.34;}outgoingLight+=rimTint*(.15+.85*smoothstep(.01,.2,dot(diffuseColor.rgb,vec3(.3,.6,.1))))*pow(1.-saturate(dot(normal,normalize(vViewPosition))),3.)*(.35+.65*saturate(normal.y+.5));\n#include <opaque_fragment>')};
+      m.customProgramCacheKey=()=>'rim'+key();done.set(o.material,m)}
     o.material=m});
 }
 
@@ -112,7 +112,7 @@ export function createLook(renderer,scene,camera,hall){
     // The shadow box travels with the player, moved in whole shadow pixels so edges do not crawl.
     follow(x,z,y=0){const step=38/sun.shadow.mapSize.x,sx=Math.round(x/step)*step,sz=Math.round(z/step)*step;sun.position.set(sx+angle[0],y+angle[1],sz+angle[2]);sun.target.position.set(sx,y,sz)},
     // The light and air of a place; nothing given means the factory.
-    mood(m){shiny=!m;outside=m;if(mirror)mirror.visible=shiny;const t=++ticket;
+    mood(m){shared.cloud.value=m?.clouds??0;shiny=!m;outside=m;if(mirror)mirror.visible=shiny;const t=++ticket;
       if(!m){sun.color.set('#ffe6c2');sun.intensity=2.35;hemi.color.set('#cfd9ff');hemi.groundColor.set('#d9945c');hemi.intensity=.75;back.intensity=.75;angle=[-11,24,13];scene.fog.color.set('#3a2a6b');scene.fog.near=38;scene.fog.far=90;scene.background.set('#2a1d55');if(rays)rays.blendMode.opacity.value=0;
         skyLight('factory',renderer).then(e=>{if(t===ticket){scene.environment=e;scene.environmentIntensity=.55;scene.environmentRotation.set(0,0,0)}});shared.sunDir.value.set(-11,24,13).normalize();shared.sunTint.value.set('#ffe6c2').multiplyScalar(.8);return}
       // The sun in the game stands exactly where it stands in the photograph, and that photograph lights everything.

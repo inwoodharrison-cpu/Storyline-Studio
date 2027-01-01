@@ -1,8 +1,11 @@
 // Every world outside the factory: the Backlot you roam, five levels and the boss.
 // Each doubles as a film set, so nothing here relies on being played.
 import * as THREE from 'three';
-import {clouds,kit,meadow,piece,prepare,random,shared,sky,water} from './walkKit.js';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {clouds,kit,meadow,piece,prepare,pool,random,shared,sky,water,wet} from './walkKit.js';
 import {loadProps} from './walkAssets.js';
+import {air,jets} from './walkAir.js';
+import {cloth} from './walkCloth.js';
 import {sign} from './walkWorld.js';
 import breakfastView from './worlds/breakfast.webp';
 import gardenView from './worlds/garden.webp';
@@ -34,6 +37,7 @@ const NEED={
   neon:['vending','payphone','phonebox','aircon','bins','utility','streetlamp'],
   boss:['alarm','pocketwatch'],
   backlot:['treewood','shrub2','gazania','fern','dandelion','mossrocks','streetlamp','bench','picnic','crate','crate2','barrel','football','balloon','cinecam','projector','chalkboard','floodlights','sofa','treasure','megaphone','aircon','shutter','bins','phonebox','pot','toadstool','sunflower','washer2','pillow','bed','vending','alarm','croissant','pancakes','teaset']};
+const AIR={backlot:['leaves','pollen'],breakfast:['steam'],garden:['pollen','leaves'],pillows:['feathers'],laundry:['bubbles'],neon:['rain'],boss:['embers']};
 const GOLD='#ffc83d',INK='#241a4d',PAPER='#fff8ea',V=(x,y,z)=>new THREE.Vector3(x,y,z);
 const glass=(color,opacity=.35)=>new THREE.MeshBasicMaterial({color,transparent:true,opacity,depthWrite:false,side:THREE.DoubleSide,toneMapped:false});
 
@@ -49,7 +53,7 @@ function ground(key,title){
     end(){
       k.finish(group);
       // Coins share one draw call.
-      const geo=new THREE.CylinderGeometry(.34,.34,.09,22);geo.rotateX(Math.PI/2);const c=new THREE.InstancedMesh(geo,new THREE.MeshStandardMaterial({color:GOLD,metalness:.55,roughness:.25,emissive:'#a85a00',emissiveIntensity:.55}),Math.max(1,coins.length));c.frustumCulled=false;c.castShadow=true;c.count=coins.length;this.coinMesh=c;group.add(c);return this}
+      const geo=coin();const c=new THREE.InstancedMesh(geo,cloth(new THREE.MeshStandardMaterial({color:GOLD,metalness:.9,roughness:.24,emissive:'#a85a00',emissiveIntensity:.22}),'metal'),Math.max(1,coins.length));c.frustumCulled=false;c.castShadow=true;c.count=coins.length;this.coinMesh=c;group.add(c);return this}
   };
 }
 
@@ -63,6 +67,12 @@ function foe(p,kind,x,y,z,range=2.4){const g=glitch(kind);g.position.set(x,y,z);
 // A spinning pole. Jump it, or go under the high one.
 function pole(p,x,y,z,len,speed,color='#ff5a4d'){const g=piece(q=>{q.with({rough:.4});q.cyl(INK,.5,.65,y?.9:.9,0,.45,0);q.cyl(color,.19,.19,len*2,0,.62,0,0,Math.PI/2);for(let i=-3;i<=3;i++)q.cyl(PAPER,.2,.2,len*.13,i*len*.28,.62,0,0,Math.PI/2);q.ball(GOLD,.34,0,.95,0)});g.position.set(x,y,z);p.group.add(g);p.hurts.push({kind:'pole',g,x,y,z,len,speed,a:0});p.solid(x,y,z,1,1,1,false)}
 // Light that is on for a while, then off for a while.
+// A struck coin: a sunken face, a raised rim, and a star standing up on both sides.
+function coin(){
+  const disc=new THREE.CylinderGeometry(.32,.32,.07,32);disc.rotateX(Math.PI/2);const star=new THREE.Shape();for(let i=0;i<10;i++){const a=i*Math.PI/5+Math.PI/2,r=i%2?.075:.17;star[i?'lineTo':'moveTo'](Math.cos(a)*r,Math.sin(a)*r)}
+  const parts=[disc];for(const side of[-1,1]){const rim=new THREE.TorusGeometry(.3,.04,10,32);rim.translate(0,0,side*.035);const s=new THREE.ExtrudeGeometry(star,{depth:.02,bevelEnabled:true,bevelThickness:.018,bevelSize:.016,bevelSegments:2});if(side<0)s.rotateY(Math.PI);s.translate(0,0,side*.035);parts.push(rim,s)}
+  const out=mergeGeometries(parts.map(g=>g.index?g.toNonIndexed():g));parts.forEach(g=>g.dispose());return out;
+}
 function laser(p,x,y,z,w,yaw,on=1.3,off=1.5,shift=0){const g=new THREE.Group(),beams=[];for(let i=0;i<3;i++){const m=new THREE.Mesh(new THREE.CylinderGeometry(.05,.05,w,8),new THREE.MeshBasicMaterial({color:'#ff2e63',toneMapped:false}));m.rotation.z=Math.PI/2;m.position.y=.35+i*.55;g.add(m);beams.push(m)}
   g.add(piece(q=>{for(const s of[-1,1]){q.box(INK,.34,2,.34,s*(w/2+.1),1,0,0,.08);q.ball('#ff2e63',.16,s*(w/2+.1),2.12,0,1,1,1,true)}}));g.position.set(x,y,z);g.rotation.y=yaw;p.group.add(g);p.hurts.push({kind:'laser',g,beams,x,y,z,w,yaw,on,off,shift,lit:true})}
 
@@ -151,7 +161,7 @@ const MAKE={
     const R=random(5),fruit=['apple','lemon','kiwi','orange','apple'];for(let i=0;i<34;i++){const a=R()*6.28,d=17+R()*50,x=12+Math.cos(a)*d,z=-40+Math.sin(a)*d;if(p.boxes.some(b=>x>b.x0-4&&x<b.x1+4&&z>b.z0-4&&z<b.z1+4))continue;const h=3+R()*3.4;if(i%5===4)k.prop(i%2?'donut':'donut2',x,-6,z,{r:5+R()*2,ry:R()*6,rx:(R()-.5)*.5});else if(i%7===3)k.prop('bananas',x,-6.4,z,{r:12,part:'bunch',ry:R()*6});else if(i%7===5)k.prop('croissant',x,-5.9,z,{r:8,ry:R()*6});else F(fruit[i%5],x,z,h,{ry:R()*6,rz:(R()-.5)*.8,sink:h*.35})}
     p.water=water({y:-5,deep:'#e6d9c6',light:'#fffaf0',foam:'#ffffff',milk:1,high:.28});p.group.add(p.water);p.splash=['#ffffff','#fff6e2'];p.fallAt=-5;return p.end()},
   garden(){
-    const p=ground('garden','Big Garden');p.look={photo:'garden',at:[-.6,0,-.8],light:3.4,lamp:'#fff0d2',near:45,far:165,env:.9,fill:.15,down:'#5f7a35'};
+    const p=ground('garden','Big Garden');p.look={photo:'garden',at:[-.6,0,-.8],light:3.4,clouds:.3,lamp:'#fff0d2',near:45,far:165,env:.9,fill:.15,down:'#5f7a35'};
     const moss=(q,x,y,z,r,n)=>{for(let i=0;i<5;i++){const a=i*1.257+n;q.prop('mossrocks',x+Math.cos(a)*r*.96,y-.75,z+Math.sin(a)*r*.96,{r:r*.5,part:(i+n)%6,ry:a})}};
     const T=trail(p,(q,x,y,z,w,d,n,look)=>{const r=Math.min(w,d)/2;
       if(look==='soil'){q.with({tex:'grass',rough:.95}).cyl('#58702c',r*1.1,r*1.06,.5,x,y-.25,z,0,0,48);q.with({tex:'soil',rough:1}).lathe('#4b3722',[[0,-4.6],[r*.35,-4.4],[r*.8,-2.6],[r*1.02,-1],[r*1.05,-.45],[0,-.45]],x,y,z);moss(q,x,y,z,r,n);q.prop('fern',x-r*.8,y-.04,z+r*.5,{r:2.3,part:n%4,ry:n});q.prop('gazania',x+r*.8,y-.04,z-r*.45,{r:1.3,part:n%8,ry:n})}
@@ -204,12 +214,12 @@ const MAKE={
     // Washing lines with the whole week on them.
     for(const[x0,z0,x1,z1,y]of[[-22,-14,24,-26,13],[24,-26,-14,-86,15],[-70,-30,-14,-86,16]]){q.with({rough:.8}).cyl('#fff',.05,.05,Math.hypot(x1-x0,z1-z0),(x0+x1)/2,y,(z0+z1)/2,Math.PI/2,0,6);for(let i=1;i<9;i++){const u=i/9,x=x0+(x1-x0)*u,z=z0+(z1-z0)*u;q.with({tex:i%3?'towel':'denim',rough:1,wind:.03}).box(['#b9505c','#d8ab4f','#5d9a86','#4f74ab','#ece6da'][i%5],1.9,2.4,.12,x,y-1.3,z,Math.atan2(x1-x0,z1-z0)+Math.PI/2,.06);q.box(['#b9505c','#d8ab4f','#5d9a86','#4f74ab','#ece6da'][i%5],3,.8,.12,x,y-.5,z,Math.atan2(x1-x0,z1-z0)+Math.PI/2,.06)}}
     const R=random(8);for(let i=0;i<16;i++){const b=bubble();b.scale.setScalar(.4+R()*1.1);b.position.set(-22+(R()-.5)*80,-4+R()*16,-45+(R()-.5)*90);p.group.add(b);bob(p,b,1.3,.5+R()*.5)}
-    p.water=water({y:-7,deep:'#3f8fb0',light:'#d8f2f8',high:.5});p.group.add(p.water);p.splash=['#ffffff','#bff2ff'];p.fallAt=-7;return p.end()},
+    p.water=water({y:-7,deep:'#256f95',light:'#a9dfee',shallow:'#c9f7f4',high:.5});p.group.add(p.water);p.splash=['#ffffff','#bff2ff'];p.fallAt=-7;return p.end()},
   neon(){
     const p=ground('neon','Night Shift');p.look={photo:'neon',at:[.3,0,-1],light:.9,lamp:'#a9c4ff',haze:'#241a45',near:40,far:150,env:.42,fill:.55,down:'#ff4d9d',rays:0,dim:.38};
     const lit=['#ff4d9d','#37d6ff','#ffd21f','#7cf29a','#b085ff'];
     const T=trail(p,(q,x,y,z,w,d,n,look)=>{const c=lit[n%5];
-      if(look==='roof'){q.with({tex:'brick',rough:.85}).box('#4a3b3f',w,22,d,x,y-11.1,z,0,.06);q.with({tex:'asphalt',rough:.34}).box('#26262e',w-.5,.14,d-.5,x,y-.05,z,0,.03);q.with({tex:'concrete',rough:.8});for(const s of[-1,1]){q.box('#5c5a60',w+.3,.34,.34,x,y-.12,z+s*(d/2),0,.05);q.box('#5c5a60',.34,.34,d+.3,x+s*(w/2),y-.12,z,0,.05);q.flat(c,w+.1,.09,.07,x,y-.42,z+s*(d/2+.14),0,true);q.flat(c,.07,.09,d+.1,x+s*(w/2+.14),y-.42,z,0,true)}for(let r=1;r<6;r++)for(let i=-1;i<=1;i++)for(const s of[-1,1]){q.with({tex:'concrete'}).box('#6a666c',w*.22,1.6,.14,x+i*w*.28,y-1.1-r*2.6,z+s*(d/2+.02),0,.03);if((r*3+i+n)%4)q.flat((r+i)%2?'#ffc98a':'#9fdcff',w*.17,1.3,.06,x+i*w*.28,y-1.1-r*2.6,z+s*(d/2+.1),0,true)}
+      if(look==='roof'){q.with({tex:'brick',rough:.85}).box('#4a3b3f',w,22,d,x,y-11.1,z,0,.06);q.with({tex:'asphalt',rough:.14,metal:.25}).box('#26262e',w-.5,.14,d-.5,x,y-.05,z,0,.03);q.with({tex:'concrete',rough:.8});for(const s of[-1,1]){q.box('#5c5a60',w+.3,.34,.34,x,y-.12,z+s*(d/2),0,.05);q.box('#5c5a60',.34,.34,d+.3,x+s*(w/2),y-.12,z,0,.05);q.flat(c,w+.1,.09,.07,x,y-.42,z+s*(d/2+.14),0,true);q.flat(c,.07,.09,d+.1,x+s*(w/2+.14),y-.42,z,0,true)}for(let r=1;r<6;r++)for(let i=-1;i<=1;i++)for(const s of[-1,1]){q.with({tex:'concrete'}).box('#6a666c',w*.22,1.6,.14,x+i*w*.28,y-1.1-r*2.6,z+s*(d/2+.02),0,.03);if((r*3+i+n)%4)q.flat((r+i)%2?'#ffc98a':'#9fdcff',w*.17,1.3,.06,x+i*w*.28,y-1.1-r*2.6,z+s*(d/2+.1),0,true)}
         if(n>1&&n<20){const e=w/2-.75;q.prop(['aircon','utility','bins','aircon'][n%4],x+e,y+.02,z-e,{h:[1.1,1.7,1.3,1.1][n%4],part:n%4===2?['trash_can_rust']:n%4===1?undefined:n%2,ry:-Math.PI/2})}}
       else{q.with({tex:'metal',metal:.75,rough:.5}).box('#6b6f7c',w,.42,d,x,y-.21,z,0,.06);q.with({rough:.4,metal:.5});for(const s of[-1,1]){q.flat(c,w*.9,.08,.06,x,y-.2,z+s*(d/2+.02),0,true);q.flat(c,.06,.08,d*.9,x+s*(w/2+.02),y-.2,z,0,true)}q.cyl(c,.5,.1,.5,x,y-.7,z,0,0,16,true)}});
     const fan=()=>piece(q=>{q.with({rough:.3,metal:.4}).cyl('#2b2160',1.6,1.7,.3,0,.15,0,0,0,32);q.ring('#37d6ff',1.3,.08,0,.34,0,Math.PI/2,0,true);q.ring('#ffffff',.8,.06,0,.34,0,Math.PI/2,0,true)});
@@ -239,17 +249,18 @@ const MAKE={
 const TOWN_R=58;
 function backlot(){
   const p=ground('backlot','The Backlot'),q=p.k,R=random(13);
-  p.look={photo:'backlot',at:[.7,0,-.7],light:2.7,lamp:'#ffeccb',near:75,far:185,env:.78,fill:.06,down:'#7a8a4a'};
+  p.look={photo:'backlot',at:[.7,0,-.7],light:2.7,clouds:.34,lamp:'#ffeccb',near:75,far:185,env:.78,fill:.06,down:'#7a8a4a'};
   p.spawn={x:0,y:0,z:30,yaw:0};p.floor=(x,z)=>Math.hypot(x,z)<TOWN_R?0:-Infinity;p.fallAt=-3.4;
   q.with({tex:'grass',rough:.95}).isle('#567a33','#85603f',TOWN_R,0,0,0,20);
   q.with({tex:'crumb',rough:1}).cyl('#ffe3a6',TOWN_R+5,TOWN_R+9,2,0,-2.2,0,0,0,64);
   const pave=(w,d,x,z,ry=0,c='#d9b98c')=>q.with({tex:'brick',rough:.8}).box(c,w,.1,d,x,.01,z,ry,.04);
   q.with({tex:'brick',rough:.8}).cyl('#dcc096',13.5,13.5,.1,0,.02,4,0,0,56);q.ring('#e2a45f',13.5,.22,0,.06,4);pave(6,24,0,27);pave(26,5,24,22);pave(26,5,-24,22);
-  const tree=(x,z,s=1)=>{q.tree(x,z,7.2*s,x+z);p.solid(x,0,z,.9*s,2.6*s,.9*s,false)};
+  const arrive=(x,z)=>LEVELS.some((l,i)=>{const a=(i-2.5)*.5,g=Math.sin(a),c=Math.cos(a),gx=g*29,gz=5-c*29;return[3,6,9].some(d=>Math.hypot(gx-g*d-x,gz+c*d-z)<6)});
+  const tree=(x,z,s=1)=>{if(arrive(x,z))return;q.tree(x,z,7.2*s,x+z);p.solid(x,0,z,.9*s,2.6*s,.9*s,false)};
   const lamp=(x,z)=>{q.prop('streetlamp',x,0,z,{h:4.4,ry:Math.atan2(-x,0)});p.solid(x,0,z,.4,3.8,.4,false)};
   for(const[x,z]of[[-4.6,20],[4.6,20],[-4.6,34],[4.6,34],[-12,15],[12,15],[-15,0],[15,0]])lamp(x,z);
   // The clapperboard fountain.
-  q.with({tex:'tile',rough:.4}).cyl('#eadcff',4.6,4.9,.9,0,.45,4,0,0,48);p.solid(0,0,4,8.4,.9,8.4);q.with({rough:.1}).cyl('#4fd0f5',4.1,4.1,.06,0,.89,4,0,0,48);q.with({rough:.4}).box('#241a4d',4.4,2.9,.5,0,2.9,4,0,.14);for(let i=0;i<4;i++)q.box(i%2?'#241a4d':'#fff',1.1,.7,.52,-1.65+i*1.1,4.75,4,0,.04);p.solid(0,0,4,4.4,5.1,.6,false);
+  q.with({tex:'tile',rough:.4}).cyl('#eadcff',4.6,4.9,.9,0,.45,4,0,0,48);p.solid(0,0,4,8.4,.9,8.4);const basin=pool(4.12),spray=jets();basin.position.set(0,.92,4);spray.position.set(0,.95,4);p.group.add(basin,spray);q.with({rough:.4}).box('#241a4d',4.4,2.9,.5,0,2.9,4,0,.14);for(let i=0;i<4;i++)q.box(i%2?'#241a4d':'#fff',1.1,.7,.52,-1.65+i*1.1,4.75,4,0,.04);p.solid(0,0,4,4.4,5.1,.6,false);
   const face=sign(4,2.3,110);face.position.set(0,2.85,4.27);face.userData.write(['The Backlot','Pick a world'],GOLD);p.group.add(face);const rear=face.clone();rear.position.z=3.73;rear.rotation.y=Math.PI;p.group.add(rear);
   const clap=piece(k=>{k.with({rough:.4});for(let i=0;i<4;i++)k.box(i%2?'#fff':'#241a4d',1.1,.6,.52,.55+i*1.1,0,0,0,.04)});clap.position.set(-2.2,5.3,4);p.group.add(clap);p.ticks.push(t=>{const u=t%3.2;clap.rotation.z=u<.25?.55*(1-u/.25):u<2.4?0:Math.min(.55,(u-2.4)*.7)});
   // A gate to every level, in an arc.
@@ -312,7 +323,7 @@ function backlot(){
 export function createPlaces(scene){
   const made={};
   const load=key=>loadProps(NEED[key]||[],prepare);
-  return{load,loadAll:()=>Promise.all(Object.keys(NEED).map(load)),get(key){if(made[key])return made[key];const p=key==='backlot'?backlot():MAKE[key]();const l=p.look;p.sky=sky(l.photo,{at:l.at,bright:l.dim??1});p.group.add(p.sky);p.group.visible=false;scene.add(p.group);
+  return{load,loadAll:()=>Promise.all(Object.keys(NEED).map(load)),get(key){if(made[key])return made[key];const p=key==='backlot'?backlot():MAKE[key]();const l=p.look;p.sky=sky(l.photo,{at:l.at,bright:l.dim??1});p.group.add(p.sky);for(const a of AIR[key]||[])p.group.add(air(a));if(p.water)wet(p.group,p.water);p.group.visible=false;scene.add(p.group);
       if(p.route){const r=p.route[0];p.spawn={x:r.x,y:r.y,z:r.z+2,yaw:0}}return made[key]=p},
     made,dispose(){for(const p of Object.values(made))scene.remove(p.group)}};
 }

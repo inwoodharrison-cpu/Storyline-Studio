@@ -1,3 +1,4 @@
+import {cloth} from './walkCloth.js';
 // The walk-around factory: a hall big enough to explore, one place for every stop on the real line.
 import * as THREE from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -140,7 +141,7 @@ export function createWorld(scene,stations,actors=scene){
     const beam=new THREE.Mesh(new THREE.CylinderGeometry(1,1,14,32,1,true),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.22,depthWrite:false,side:THREE.DoubleSide}));
     beam.position.set(x,7,z+2.5*face);beam.visible=false;scene.add(beam);made.push(beam);beacons.push(beam);
     // The agent on duty.
-    const bot=new THREE.Group(),mat=new THREE.MeshStandardMaterial({color,roughness:.35,metalness:.15}),dark=new THREE.MeshStandardMaterial({color:BLACK,roughness:.2}),eye=new THREE.MeshBasicMaterial({color:'#bff6ff',toneMapped:false});
+    const bot=new THREE.Group(),mat=cloth(new THREE.MeshStandardMaterial({color,roughness:.35,metalness:.15}),'paint'),dark=cloth(new THREE.MeshStandardMaterial({color:BLACK,roughness:.2}),'leather'),eye=new THREE.MeshBasicMaterial({color:'#bff6ff',toneMapped:false});
     const part=(g,m,px,py,pz,parent=bot)=>{const o=new THREE.Mesh(g,m);o.position.set(px,py,pz);o.castShadow=o.receiveShadow=true;parent.add(o);return o};
     part(new THREE.CapsuleGeometry(.36,.4,6,14),mat,0,.7,0);const head=new THREE.Group();head.position.y=1.5;bot.add(head);
     part(new RoundedBoxGeometry(.85,.6,.6,3,.2),mat,0,0,0,head);part(new RoundedBoxGeometry(.66,.36,.08,2,.04),dark,0,.01,.31,head);
@@ -169,12 +170,12 @@ export function createWorld(scene,stations,actors=scene){
   // One crate on the belt for every video really on the line, at its own stop.
   const crates=new Map(),crateGeo=new RoundedBoxGeometry(1.1,.8,1.1,2,.08),band=new THREE.BoxGeometry(1.14,.16,1.14);
   const crateAt=(i,n)=>{const[x,,face]=PLACES[i];return V(x+(n%5-2)*1.35*face,1.22+Math.floor(n/5)*.85,face>0?NORTH_BELT:SOUTH_BELT)};
-  function crate(e,color){const g=new THREE.Group();g.add(new THREE.Mesh(crateGeo,new THREE.MeshStandardMaterial({color:WOOD,roughness:.7})),new THREE.Mesh(band,new THREE.MeshBasicMaterial({color,toneMapped:false})));
+  function crate(e,color){const g=new THREE.Group();g.add(new THREE.Mesh(crateGeo,surface({tex:'plank',rough:.6,colour:WOOD})),new THREE.Mesh(band,new THREE.MeshBasicMaterial({color,toneMapped:false})));
     const s=sign(.9,.5,90);s.position.set(0,.02,.57);const s2=s.clone();s2.position.z=-.57;s2.rotation.y=Math.PI;s.userData.write(['#'+e.id],color);g.add(s,s2);g.children[0].castShadow=g.children[0].receiveShadow=true;scene.add(g);return g}
 
   // Golden reels to find.
   const REELS=[[-31,-11],[-15,-21.6],[0,-12],[15,-21.6],[31.8,-21],[32,0],[31.8,21],[14,21],[-7,19.8],[-31,19],[-27,4],[0,-2.5]];
-  const reelGeo=new THREE.TorusGeometry(.34,.12,10,24),reelMat=new THREE.MeshStandardMaterial({color:GOLD,roughness:.22,metalness:.7,emissive:'#7a4d00'});
+  const reelGeo=new THREE.TorusGeometry(.34,.12,10,24),reelMat=cloth(new THREE.MeshStandardMaterial({color:GOLD,roughness:.22,metalness:.7,emissive:'#7a4d00'}),'metal');
   const reels=REELS.map(([x,z],i)=>{const g=new THREE.Group();g.add(new THREE.Mesh(reelGeo,reelMat));for(let k=0;k<3;k++){const bar=new THREE.Mesh(new THREE.BoxGeometry(.66,.08,.08),reelMat);bar.rotation.z=k*Math.PI/3;g.add(bar)}g.position.set(x,1.1,z);scene.add(g);made.push(g);return{g,x,z,i}});
 
   // Soft dark circles under everything that walks.

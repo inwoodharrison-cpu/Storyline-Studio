@@ -48,7 +48,7 @@ export function createGame({scene,factory,player,fx,sound,hud,store,who,tall,say
   function enter(key){
     place.group.visible=false;const from=place.key;place=key==='factory'?factory:places.get(key);place.group.visible=true;api.place=place;shared.arm.value=0;
     fx.clear();api.powers.stop();player.board=false;reset();
-    let a=place.spawn;if(key==='backlot'){const g=place.gates.find(g=>g.key===from);if(g)a={x:g.x+sin(g.yaw)*5,y:0,z:g.z+cos(g.yaw)*5,yaw:g.yaw+PI}}if(key==='factory'&&from==='backlot')a={x:0,y:0,z:-5.4,yaw:PI};
+    let a=place.spawn;if(key==='backlot'){const g=place.gates.find(g=>g.key===from);if(g)a={x:g.x+sin(g.yaw)*9,y:0,z:g.z+cos(g.yaw)*9,yaw:g.yaw+PI}}if(key==='factory'&&from==='backlot')a={x:0,y:0,z:-5.4,yaw:PI};
     warp(a.x,a.y,a.z,a.yaw);const l=level();const next=LEVELS.find((l,i)=>!s().levels[l.key]&&open(s(),i));
     hud({place:key,title:place.title,hearts,full:full(),boss:l?.boss?1:null,racing:false,board:false,say:l?l.say:key==='backlot'?(next?'Next up: '+next.title:'You have finished every world'):''});showCoins();
     api.changed?.(place);if(l)sound.start();
@@ -59,7 +59,7 @@ export function createGame({scene,factory,player,fx,sound,hud,store,who,tall,say
     Promise.all([key==='factory'?null:places.load(key),new Promise(r=>setTimeout(r,420))]).then(()=>{try{enter(key)}finally{done()}},e=>{console.error(e);done();say('That world would not load. Check your connection and try again')})}
 
   function hurt(x,z){if(invul>0||powers().safe>0||!run||run.over)return;hearts--;invul=1.7;sound.ouch();shake(.7);hitch(.08);const d=hypot(player.x-x,player.z-z)||1;player.vx=(player.x-x)/d*11;player.vz=(player.z-z)/d*11;player.vy=6;player.grounded=false;fx.burst(player.x,player.y+1,player.z,16,{color:['#ff3d5f','#fff']});hud({hearts});if(hearts<=0)again()}
-  function fall(){sound.splash();fx.burst(player.x,place.fallAt+1,player.z,30,{color:place.splash||['#fff'],speed:7,up:9});shake(.4);
+  function fall(){sound.splash();shared.splash.value.set(player.x,player.z,shared.time.value);fx.burst(player.x,place.fallAt+1,player.z,30,{color:place.splash||['#fff'],speed:7,up:9});shake(.4);
     if(run&&!run.over){hearts--;hud({hearts});if(hearts<=0)return again()}const a=run?run.at:safeSpot;warp(a.x,a.y+.2,a.z,a.yaw??0);api.powers.stop();invul=1.5}
   let safeSpot={x:0,y:0,z:30,yaw:0};
   function again(){travelling=true;release();wipe(true);say('Out of hearts. Back to the start');setTimeout(()=>{reset();const a=place.spawn;warp(a.x,a.y,a.z,a.yaw);hud({hearts,full:full()});showCoins();travelling=false;wipe(false)},500)}
