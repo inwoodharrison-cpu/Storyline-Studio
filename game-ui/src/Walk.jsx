@@ -56,7 +56,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
       live.current.board=b;setBoard(b);if(b.awarded){const up=Math.floor(b.xp[KEYS[w]]/100)>Math.floor((b.xp[KEYS[w]]-b.awarded)/100);setGain({xp:b.awarded,say:up?'Level '+(Math.floor(b.xp[KEYS[w]]/100)+1)+'!':job.say,color:PICKS[w].color,n:Date.now()});api.current.cheer?.()}})
       .catch(()=>{failedAt.current[k]=Date.now();setToast('Could not save that XP yet. It will try again.')}).finally(()=>sending.current.delete(k))};
   // Something happened on the floor: count it toward any of your jobs that care.
-  const note=(kind,key)=>{const w=live.current.who;for(const j of JOBS[w]){if(j.kind!==kind||(j.only!=null&&j.only!==key))continue;
+  const note=(kind,key,id)=>{const w=live.current.who;for(const j of JOBS[w]){if(j.kind!==kind||(id&&j.id!==id)||(j.only!=null&&j.only!==key))continue;
       const added=got.current.add(KEYS[w],j.id,key??0);if(added)setCounts(tally(w));if(got.current.list(KEYS[w],j.id).length>=j.need)claim(w,j)}};
   const sendIdea=async text=>{try{const r=await fetch('/api/ideas/own',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({idea:text})}),j=await r.json().catch(()=>({}));
       if(!r.ok||j.error)return j.error||j.detail||'The studio did not take that. Try again.';note('idea',j.episode_id);setToast('Sent to Research');return''}catch{return'Could not reach the studio. Try again.'}};
@@ -229,7 +229,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
         for(const j of list){if(done.includes(j.id))continue;const had=got.current.list(KEYS[w],j.id);if(had.length>=j.need){l.claim(w,j);continue}
           if(j.kind==='places'){const i=j.at.findIndex(([x,z])=>Math.hypot(player.x-x,player.z-z)<j.reach);
             const here=i>=0&&!had.includes(i)&&(!j.above||(player.grounded&&player.y>=j.above))&&(!j.stay||speed<.4);
-            const k=j.id;if(!here)held[k]=0;else{held[k]=(held[k]||0)+dt;if(held[k]>=(j.stay||0)){held[k]=0;sound.open();l.note('places',i)}}
+            const k=j.id;if(!here)held[k]=0;else{held[k]=(held[k]||0)+dt;if(held[k]>=(j.stay||0)){held[k]=0;sound.open();l.note('places',i,j.id)}}
             if(here&&j.stay&&j===job)goal={holding:Math.min(1,held[k]/j.stay)}}
           if(j.kind==='dash'){if(!sprint)dashFrom=0;else{if(!dashFrom&&Math.abs(player.x)>21)dashFrom=Math.sign(player.x);if(dashFrom&&player.x*dashFrom<-21){dashFrom=0;l.note('dash',0)}}}}
         if(job){const had=got.current.list(KEYS[w],job.id);let spots_=[];

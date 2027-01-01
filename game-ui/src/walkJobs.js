@@ -18,7 +18,7 @@ export const JOBS=[
   [{id:'crates',say:'Climb three stacks of crates',how:'Jump up with Space',kind:'places',at:CRATES,reach:1.9,above:1,need:3,xp:30},
    {id:'agents',say:'Wave at four agents',how:'Get close and press F',kind:'agents',need:4,xp:15},
    {id:'reels',say:'Find three golden reels',how:'Walk through them',kind:'reels',need:3,xp:25}],
-  [{id:'tour',say:'Give the pineapple a tour',how:'The sofa, the vending machine, a plant',kind:'places',at:[SOFA,VENDING,PLANTS[5]],reach:2.4,stay:1,need:3,xp:30},
+  [{id:'tour',say:'Give the pineapple a tour',how:'Sofa, vending machine, the marked plant',kind:'places',at:[SOFA,VENDING,PLANTS[5]],reach:2.4,stay:1,need:3,xp:30},
    {id:'hello',say:'Show the pineapple to three people',how:'Walk up and press E',kind:'hello',need:3,xp:20},
    {id:'screen',say:'Let the pineapple watch the screen',how:'Stand in front of it',kind:'places',at:[SCREEN],reach:3.5,stay:4,need:1,xp:15}],
   [{id:'sit',say:'Have a rest by the sofa',how:'Stand still next to it',kind:'places',at:[SOFA],reach:1.8,stay:4,need:1,xp:15},
