@@ -10,7 +10,8 @@ import {shared} from './walkKit.js';
 import {createFx} from './walkFx.js';
 import {noises} from './walkSound.js';
 import {createPowers,createHands,POWERS} from './walkPowers.js';
-import {blank,createGame,makeBoard} from './walkGame.js';
+import {blank,createGame} from './walkGame.js';
+import {createBoard,createRide,TRICKS} from './walkBoard.js';
 import {GameMenu,Powers,Results,WorldBar} from './GameHud.jsx';
 import CharacterSelect,{PICKS} from './CharacterSelect.jsx';
 import {createStage} from './walkStage.js';
@@ -33,12 +34,14 @@ const WALK=4.6,SPRINT=8.6,RUSH=10.6,RADIUS=.5; // RUSH is the fast opening burst
 
 // The same rules the studio uses, so a phone and a PC add up rather than overwrite each other.
 const join=(a,b)=>{if(!b)return a;const levels={};for(const k of new Set([...Object.keys(a.levels),...Object.keys(b.levels)])){const x=a.levels[k]||b.levels[k],y=b.levels[k]||a.levels[k];levels[k]={stars:x.stars|y.stars,best:Math.min(x.best,y.best)}}
-  const all=k=>[...new Set([...(a[k]||[]),...(b[k]||[])])],quick=[a.race,b.race].filter(t=>t>0);return{...blank(),coins:Math.max(a.coins,b.coins),goals:Math.max(a.goals,b.goals),squashed:Math.max(a.squashed,b.squashed),race:quick.length?Math.min(...quick):0,trail:a.trail||b.trail||'',levels,own:all('own'),trophies:all('trophies'),cast:all('cast')}};
+  const all=k=>[...new Set([...(a[k]||[]),...(b[k]||[])])],quick=[a.race,b.race].filter(t=>t>0);return{...blank(),coins:Math.max(a.coins,b.coins),goals:Math.max(a.goals,b.goals),squashed:Math.max(a.squashed,b.squashed),race:quick.length?Math.min(...quick):0,trail:a.trail||b.trail||'',board:a.board||b.board||'',levels,own:all('own'),trophies:all('trophies'),cast:all('cast')}};
 
 export default function Walk({data,stations,next,words,blocked,onStation,onEpisode,onNext,onLeave}){
   const box=useRef(),map=useRef(),arrow=useRef(),stick=useRef(),knob=useRef();
   const [opts,setOpts]=useState(()=>({...DEFAULTS,...load('opts',{})})),[menu,setMenu]=useState(false),[prompt,setPrompt]=useState(null),[reels,setReels]=useState(()=>load(REELS,[])),[toast,setToast]=useState(''),[ready,setReady]=useState(false),[run,setRun]=useState(false),[locked,setLocked]=useState(false),[touch]=useState(()=>matchMedia('(pointer:coarse)').matches),[failed,setFailed]=useState(''),[phase,setPhase]=useState('pick'),[who,setWho]=useState(()=>{const w=load('who',0);return w>=0&&w<6?w:0});
-  const tag=useRef(),clockEl=useRef(),powersEl=useRef();
+  const tag=useRef(),clockEl=useRef(),powersEl=useRef(),boostEl=useRef();
+  const [trick,setTrick]=useState(null);
+  useEffect(()=>{if(!trick)return;const id=setTimeout(()=>setTrick(null),2200);return()=>clearTimeout(id)},[trick]);
   const [hud,setHud]=useState({place:'factory',title:'The factory',hearts:5,full:5,got:0,of:0,boss:null,racing:false,board:false,say:''}),[screen,setScreen]=useState(''),[result,setResult]=useState(null),[closing,setClosing]=useState(false),[won,setWon]=useState(()=>join({...blank(),...load('game',{})},null)),[fresh,setFresh]=useState(false);
   const keepSave=s=>{save('game',s);fetch('/api/walk/save',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({save:s})}).catch(()=>{})};
   const store=useRef(null);store.current||={now:won,show:s=>setWon(s),keep:()=>keepSave(store.current.now)};
@@ -84,7 +87,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
     const pmrem=new THREE.PMREMGenerator(renderer);scene.environment=pmrem.fromScene(new RoomEnvironment(),.04).texture;scene.environmentIntensity=.42;pmrem.dispose();
     const camera=new THREE.PerspectiveCamera(60,1,.08,420);camera.layers.enable(1);
     const scenery=()=>scene.add(indoors);const look_=createLook(renderer,scene,camera,HALL),indoors=new THREE.Group(),world=createWorld(indoors,stations,scene),sound=noises(()=>live.current.opts.sound,()=>live.current.opts.music);world.dress().catch(e=>console.error('dress',e));
-    scene.add(camera);const fx=createFx(scene),hands=createHands(camera),boardMesh=makeBoard();boardMesh.visible=false;scene.add(boardMesh);
+    scene.add(camera);const fx=createFx(scene),hands=createHands(camera),board_=createBoard(),boardMesh=board_.g,ride_=createRide();boardMesh.visible=false;scene.add(boardMesh);
         const player={x:0,z:2.5,y:0,vy:0,vx:0,vz:0,face:Math.PI,phase:0,stride:0,coyote:0,buffer:0,air:0,squash:0,held:false,grounded:true,on:null,board:false,boing:false};scenery();
     const cam={yaw:0,pitch:.3,dist:6.2,arm:6.2};
     const ROAM=[[-18,-6],[-3,-6],[12,-7],[19,0],[10,1],[-4,2],[-17,1],[-26,-8],[24,-8],[-12,-2.5],[4,-2.5],[18,18],[-18,18],[-2,19]];
@@ -148,8 +151,10 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
       if(/^(Key[WASD]|Arrow|Shift|Space)/.test(e.code))e.preventDefault();
       if(live.current.menu)return;
       keys.add(e.code);if(e.repeat)return;sound.wake();
+      // On the board, Alt plus a key is a trick. It needs air under you.
+      if(player.board&&(e.altKey||e.key==='Alt')){e.preventDefault();if(e.key==='Alt')return;const k=ride_.start(e.code,!player.grounded&&mode==='play');if(k){sound.trick();setTrick({name:k.name,n:Date.now()})}else if(TRICKS[e.code]&&player.grounded)setToast('Jump first: tricks need air');return}
       if(e.code==='Space')jump();if(e.code==='KeyE'||e.code==='Enter')act();if(e.code==='KeyQ')call();if(e.code==='KeyF')wave();if(e.code==='KeyV')view();if(e.code==='KeyR'||e.code==='Digit1')power(0);if(e.code==='KeyT'||e.code==='Digit2')power(1);if(e.code==='KeyC')slip();if(e.code==='KeyH')ride();if(e.code==='KeyG')boogie();if(e.code==='KeyP')photo=true;if(e.code==='KeyM'||e.code==='Tab'){e.preventDefault();setScreen('worlds')}};
-    const up=e=>{keys.delete(e.code);if(e.code==='Space')player.held=false};
+    const up=e=>{if(e.key==='Alt'&&player.board)e.preventDefault();keys.delete(e.code);if(e.code==='Space')player.held=false};
     // Mouse to look once clicked; on touch the left thumb walks and the right thumb looks.
     const pads=new Map(),canvas=renderer.domElement;
     const look=(dx,dy,rate)=>{const o=live.current.opts;if(Math.abs(dx)+Math.abs(dy)>1)looked=performance.now();cam.yaw-=dx*rate*o.look;cam.pitch=Math.max(o.first?-1.1:-.12,Math.min(1.15,cam.pitch+dy*rate*o.look*(o.invert?-1:1)))};
@@ -177,7 +182,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
       if(!ratio||ratio>full)ratio=full;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h);look_.resize(w,h,name,ratio);host.dataset.level=name};
     // The sound stage borrows the camera and the screen while it films, then hands them back.
     const studio=createStudio({scene,toy:i=>world.toy(models[i],i),camera,renderer,look:look_,
-      frameSize:(w,h)=>{release();hands.tick(0,false,{});boardMesh.visible=false;shared.arm.value=0;shared.blur=true;look_.drain(0);look_.resize(w,h,auto==='low'?'low':'high',1)},quality:()=>auto,
+      frameSize:(w,h)=>{release();sound.hum(0);hands.tick(0,false,{});boardMesh.visible=false;shared.arm.value=0;shared.blur=true;look_.drain(0);look_.resize(w,h,auto==='low'?'low':'high',1)},quality:()=>auto,
       restore:()=>{shared.blur=false;look_.mood(game.place.key==='factory'?null:game.place.look);ratio=0;size()}});
     api.current.studio=studio;
     let graphics=live.current.opts.graphics;
@@ -201,7 +206,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
       since+=dt;
       if(mode==='pick'){
         stage.frame(t,dt,host.clientWidth,host.clientHeight);
-        for(const r of world.reels)r.g.visible=false;hands.tick(0,false,{});boardMesh.visible=false;shared.arm.value=0;
+        for(const r of world.reels)r.g.visible=false;hands.tick(0,false,{});boardMesh.visible=false;sound.hum(0);shared.arm.value=0;
         const name=tag.current,over=stage.tag(host.clientWidth,host.clientHeight);
         if(name){if(over){name.textContent=NAMES[over.i];name.style.setProperty('--own',PICKS[over.i].color);name.style.transform='translate('+over.x+'px,'+over.y+'px)';name.dataset.on=1}else delete name.dataset.on}
         world.tick(t,dt,STAGE.x,STAGE.z);look_.follow(STAGE.x,STAGE.z);if(o.graphics!==graphics){graphics=o.graphics;ratio=0;size()}fx.tick(dt);
@@ -234,7 +239,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
       const sliding=player.slide>0&&player.grounded;
       // Speed from slides and hops: grinds away on the floor, barely fades in the air, and a well-timed hop keeps it.
       boost=Math.max(0,boost-dt*(player.grounded?(sliding?4.6:landed<.16?0:11):.7));
-      const base=player.board?(sprint?15.5:12):sliding?SPRINT:sprint?(rushLeft>0?RUSH:SPRINT):WALK,top=(base+boost)*st.fast;
+      const base=player.board?(ride_.boosting?20:12.5):sliding?SPRINT:sprint?(rushLeft>0?RUSH:SPRINT):WALK,top=(base+boost)*st.fast;
       // On a phone, pushing the stick forward and sideways also steers the view, so one thumb can drive.
       if(o.motion&&!o.first&&mode==='play'&&stickV.y<-.3&&performance.now()-looked>900)cam.yaw-=stickV.x*.9*dt;
       sound.play(game.place.key,dt);
@@ -270,14 +275,26 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
       if(sliding&&(bladeAt+=dt)>.03){bladeAt=0;fx.trail(player.x,player.y+.12,player.z,{color:['#fff3dc','#ffd9a0'],size:1.1,spread:.5,up:1.2,pull:6})}
       if(player.board&&(bladeAt+=dt)>.04&&speed>2){bladeAt=0;fx.trail(player.x-Math.sin(player.face)*.8,player.y+.2,player.z-Math.cos(player.face)*.8,{color:['#ff4d9d','#37d6ff'],size:.9,spread:.25})}
       for(const d of dust){if(d.life>0){d.life-=dt*2.4;d.m.scale.setScalar(1.8-d.life);d.m.position.y+=dt*.5}d.m.visible=d.life>0;d.m.material.opacity=Math.max(0,d.life)*.5}
-      const lean=Math.atan2(Math.sin(Math.atan2(wx,wz)-player.face),Math.cos(Math.atan2(wx,wz)-player.face)),lift=player.board?.36+Math.sin(t*3)*.03:0;
-      me.g.position.set(player.x,player.y+lift,player.z);me.g.rotation.y=player.face+st.spin+(player.board?1.25:0);me.g.rotation.z=damp(me.g.rotation.z,mag>.05&&!o.first&&!player.board?-Math.max(-.6,Math.min(.6,lean))*Math.min(1,speed/SPRINT)*.3:0,8,dt);
-      me.shade.visible=floor>-90&&player.y-floor<9;me.shade.position.y=.09-player.y-lift+floor;me.shade.scale.setScalar(Math.max(.35,1-(player.y-floor)*.08));
+      const lean=mag>.05?Math.atan2(Math.sin(Math.atan2(wx,wz)-player.face),Math.cos(Math.atan2(wx,wz)-player.face)):0;
+      // The board: what it is doing, and what that earns.
+      if(player.board&&mode==='play'){
+        const at=(f,s)=>{const y=game.under(player.x+Math.sin(player.face)*f+Math.cos(player.face)*s,player.y+.3,player.z+Math.cos(player.face)*f-Math.sin(player.face)*s).top;return Math.abs(y-player.y)<.9?y:player.y};
+        const was=ride_.boosting,ev=ride_.step({dt,t,grounded:player.grounded,landed:wasUp&&player.grounded,fell,wantBoost:sprint,speed,lean,ground:{front:at(.7,0),back:at(-.7,0),left:at(0,.3),right:at(0,-.3)}});
+        if(ride_.boosting&&!was){sound.dash();kick=Math.max(kick,6)}
+        if(ev?.type==='land'){sound.landed(ev.names.length);game.earn(ev.coins);setTrick({name:ev.names.join(' + '),score:ev.score,combo:ev.combo,coins:ev.coins,n:Date.now()});fx.ring(player.x,player.y+.15,player.z,{color:'#ffd84d',to:2.6,life:.4});cheering=.6}
+        else if(ev?.type==='bail'){sound.ouch();trauma=Math.min(1,trauma+.5);player.vx*=.25;player.vz*=.25;setTrick({name:'Bailed the '+ev.name,bad:true,n:Date.now()})}
+        if(ride_.boosting){kick=Math.max(kick,5);for(const s of[-.7,.7])fx.trail(player.x-Math.sin(player.face)+Math.cos(player.face)*s,player.y+.5+Math.random(),player.z-Math.cos(player.face)-Math.sin(player.face)*s,{color:['#fff','#bfefff'],size:.6,spread:.5,life:.25})}
+        sound.hum(.08+Math.min(1,speed/20),ride_.boosting);
+        const bar=boostEl.current;if(bar){const v=ride_.boost.toFixed(2);if(bar.dataset.k!==v){bar.dataset.k=v;bar.style.setProperty('--k',v)}}
+      }else{if(!player.board)ride_.reset();sound.hum(0)}
+      const lift=player.board?ride_.lift:0,off=ride_.offs,hop=ride_.trick?Math.sin(Math.PI*Math.min(1,ride_.trick.t/ride_.trick.dur))*(ride_.trick.roll?.3:.08):0;
+      me.g.position.set(player.x,player.y+lift+hop,player.z);me.g.rotation.y=player.face+st.spin+(player.board?1.25+off.spin+Math.sin(t*23)*ride_.wobble*.25:0);me.g.rotation.z=damp(me.g.rotation.z,mag>.05&&!o.first&&!player.board?-Math.max(-.6,Math.min(.6,lean))*Math.min(1,speed/SPRINT)*.3:0,8,dt);
+      me.shade.visible=floor>-90&&player.y-floor<9;me.shade.position.y=.09-player.y-lift-hop+floor;me.shade.scale.setScalar(Math.max(.35,1-(player.y-floor)*.08));
       // Motion blur only when you are really moving.
       shared.blur=mode==='play'&&speed>8;
-      boardMesh.visible=player.board&&mode==='play'&&!o.first;if(boardMesh.visible){boardMesh.position.set(player.x,player.y+lift-.34,player.z);boardMesh.rotation.set(0,player.face,-lean*.4)}
+      boardMesh.visible=player.board&&mode==='play'&&!o.first;if(boardMesh.visible){board_.dress(store.current.now.board);boardMesh.position.set(player.x,player.y+lift-.04,player.z);boardMesh.rotation.set(0,player.face+off.spin,0);board_.tilt.rotation.set(ride_.pitch,0,ride_.roll+Math.sin(t*19)*ride_.wobble*.3);board_.flip.rotation.set(0,off.yaw,off.roll);board_.glow(t,ride_.boosting?1:Math.min(.5,speed/30))}
       waving=Math.max(0,waving-dt);me.waveAmount=damp(me.waveAmount??0,waving>0?1:0,11,dt);
-      const pose=st.pose||(sliding?'slide':dance||(player.board&&player.grounded?'ride':null));
+      const pose=st.pose||(sliding?'slide':dance||(player.board?ride_.trick?.pose||(player.grounded?'ride':null):null));
       me.poseK=damp(me.poseK??0,pose&&!st.pose?1:0,12,dt);if(pose&&!st.pose)me.pose=pose;
       animate(me.t,{t,p:player.phase,speed:player.board||sliding?0:speed,vy:player.vy,air:player.air,wave:me.waveAmount,squash:player.squash,cheer:Math.min(1,cheering),pose:st.pose||me.pose,poseK:st.pose?st.k:me.poseK,throw:st.throw,head:st.head,ears:st.ears,sx:st.sx,sy:st.sy});cheering=Math.max(0,cheering-dt);
       // Somersaults and headstands turn about the middle of the body, not the feet.
@@ -395,6 +412,11 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
       <button onClick={()=>api.current.view()} aria-label={opts.first?'Third person view':'First person view'}><Eye size={20}/></button>
     </div>
     {toast&&<div className="walk-toast" role="status">{toast}</div>}
+    {hud.board&&phase==='play'&&<div className="ride-hud">
+      {trick&&<div className={'ride-trick'+(trick.bad?' bad':'')} key={trick.n}><b>{trick.name}</b>{trick.score&&<span>{trick.score} points{trick.combo>1?', combo '+trick.combo:''}, {trick.coins} {trick.coins===1?'coin':'coins'}</span>}</div>}
+      <div className="ride-boost" ref={boostEl}><span>Boost (Shift)</span><i/></div>
+      {!touch&&<p className="ride-keys">Space to jump. In the air, hold Alt: A kickflip, D heelflip, S shove-it, W 360 flip, Q indy, Z method, R 360 spin</p>}
+    </div>}
     {!menu&&<Powers ref={powersEl} who={who} touch={touch} onPower={i=>api.current.power(i)} tip={!hud.used}/>}
     {prompt&&!menu&&<button className="walk-prompt" style={{'--c':prompt.color}} onClick={()=>api.current.act()}>{touch?<Hand size={18}/>:<kbd>E</kbd>}{prompt.say}</button>}
     {!touch&&!locked&&ready&&!menu&&<p className="walk-help"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move, <kbd>Shift</kbd> sprint, <kbd>Space</kbd> jump (twice to flip), <kbd>C</kbd> slide, <kbd>E</kbd> use, <kbd>M</kbd> worlds, <kbd>H</kbd> hoverboard, <kbd>G</kbd> dance, <kbd>V</kbd> first person. Click to look with the mouse.</p>}

@@ -1,6 +1,7 @@
 // The rules: where you are, what hurts, what you have collected, and when you have won.
 import * as THREE from 'three';
 import {piece,shared} from './walkKit.js';
+import {BOARDS} from './walkBoard.js';
 import {createPlaces,door as doorway,glitch,LEVELS} from './walkPlaces.js';
 
 const damp=(a,b,rate,dt)=>a+(b-a)*(1-Math.exp(-rate*dt)),{hypot,sin,cos,abs,max,min,PI}=Math;
@@ -15,8 +16,8 @@ export const TROPHIES=[
   {key:'rich',title:'Big budget',say:'Collect 500 coins',of:s=>s.coins>=500},{key:'goal',title:'Top scorer',say:'Score five goals in the Backlot',of:s=>s.goals>=5},{key:'race',title:'Ring master',say:'Finish the ring race',of:s=>s.race>0},
   {key:'fast',title:'Speed demon',say:'Finish the ring race in under 30 seconds',of:s=>s.race>0&&s.race<30},{key:'stomp',title:'Bug fixer',say:'Squash 50 glitches',of:s=>s.squashed>=50},{key:'cast',title:'Whole cast',say:'Finish a level with every character',of:s=>s.cast.length>=6}];
 export const starCount=n=>(n&1)+(n>>1&1)+(n>>2&1),done=s=>Object.keys(s.levels).length,stars=s=>Object.values(s.levels).reduce((n,l)=>n+starCount(l.stars),0);
-export const blank=()=>({coins:0,own:[],trail:'',levels:{},trophies:[],goals:0,race:0,squashed:0,cast:[]});
-const price=k=>[...TRAILS,...BOOSTS].find(x=>x.key===k)?.cost||0;
+export const blank=()=>({coins:0,own:[],trail:'',levels:{},trophies:[],goals:0,race:0,squashed:0,cast:[],board:''});
+const price=k=>[...TRAILS,...BOOSTS,...BOARDS].find(x=>x.key===k)?.cost||0;
 export const wallet=s=>s.coins-s.own.reduce((n,k)=>n+price(k),0);
 // A level opens when the one before it is finished.
 export const open=(s,i)=>i===0||!!s.levels[LEVELS[i-1].key];
@@ -117,8 +118,10 @@ export function createGame({scene,factory,player,fx,sound,hud,store,who,tall,say
       if(place===factory)return null;
       if(place.key==='backlot'){const i=LEVELS.findIndex((l,i)=>!s().levels[l.key]&&open(s(),i));if(i<0)return null;const g=place.gates[i];return{x:g.x+sin(g.yaw)*1.6,z:g.z+cos(g.yaw)*1.6,color:g.color}}
       if(place.boss)return null;const c=place.checks.find(c=>!c.on)||place.goal;return{x:c.rx??c.x,z:c.rz??c.z,y:c.y,color:'#ffd21f'}},
-    buy(k){const st=s();if(st.own.includes(k)||wallet(st)<price(k))return false;change(v=>{v.own.push(k);if(TRAILS.some(t=>t.key===k))v.trail=k});sound.win();if(k==='heart'){hearts=full();hud({hearts,full:full()})}return true},
-    wear(k){change(v=>{v.trail=v.trail===k?'':k})},
+    buy(k){const st=s();if(st.own.includes(k)||wallet(st)<price(k))return false;change(v=>{v.own.push(k);if(TRAILS.some(t=>t.key===k))v.trail=k;if(BOARDS.some(t=>t.key===k))v.board=k});sound.win();if(k==='heart'){hearts=full();hud({hearts,full:full()})}return true},
+    wear(k){change(v=>{if(BOARDS.some(t=>t.key===k))v.board=k;else v.trail=v.trail===k?'':k})},
+    // Coins won by riding.
+    earn(n){change(v=>{v.coins+=n})},
     retry(){enter(place.key)},
 
     tick(dt,t){

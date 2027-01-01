@@ -47,6 +47,8 @@ export const POSES={
   frog(s,o){const up=s.vy>0;o.legs=up?[.55,.55]:[-.9,-.9];o.lift=up?[0,0]:[.2,.2];o.arms=up?[[-2.6,.3],[-2.6,.3]]:[[-.6,1.2],[-.6,1.2]];o.lean=up?.35:-.1},
   slide(s,o){o.legs=[-1.45,-1.15];o.lift=[0,.05];o.lean=-.75;o.y=-.28*(s.reach?1:1);o.arms=[[.7,.9],[-.5,1.1]];o.elbows=[[-.3,0],[-.5,0]];o.headX=.5},
   ride(s,o){o.arms=[[-.1,1.1+sin(s.t*2)*.15],[-.1,1.1-sin(s.t*2)*.15]];o.legs=[-.2,.2];o.lift=[.05,.05];o.lean=.05;o.y=-.03},
+  indy(s,o){o.legs=[-1.05,-.95];o.lift=[.2,.2];o.lean=.5;o.y=-.16;o.arms=[[-1.05,.15],[-.3,1.9]];o.elbows=[[-.4,0],[-.2,0]];o.headX=-.25},
+  method(s,o){o.legs=[-1.2,-.5];o.lift=[.22,.1];o.lean=-.35;o.y=-.1;o.arms=[[.9,.55],[-2.3,.7]];o.elbows=[[-.9,0],[-.3,0]];o.twist=.35;o.headX=-.1},
   floss(s,o){const a=sin(s.t*9),side=a*.9;o.arms=[[sin(s.t*4.5)*.5,.35+side*.6],[-sin(s.t*4.5)*.5,.35-side*.6]];o.roll=-a*.16;o.twist=a*.18;o.y=abs(a)*.03;o.headZ=a*.1},
   disco(s,o){const b=sin(s.t*7),up=sin(s.t*3.5)>0;o.arms=up?[[-.2,.5],[-.35,2.5]]:[[-.9,.35],[-.9,-.25]];o.elbows=[[-.5,0],[up?-.1:-.7,0]];o.roll=b*.1;o.y=abs(b)*.05;o.legs=[b*.14,-b*.14];o.headZ=-b*.12;o.twist=up?.3:-.3},
   robot(s,o){const n=Math.floor(s.t*3)%4;o.arms=[[[-1.5,.1],[0,.1],[-1.5,1.4],[0,.1]][n],[[0,.1],[-1.5,.1],[0,.1],[-1.5,1.4]][n]];o.elbows=[[n%2?-1.4:0,0],[n%2?0:-1.4,0]];o.headY=[.6,0,-.6,0][n];o.twist=[.25,-.25,0,.1][n]},

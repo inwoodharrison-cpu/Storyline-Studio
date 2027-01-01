@@ -231,21 +231,43 @@ export function createStudio({scene,toy,camera,renderer,look,frameSize,restore,q
     pool.sweep();
 
     // ---- the camera ----
-    const side=bi%2?1:-1,push=1-.1*ease(clamp(b/dur)),face=h*.7;
+    // A framing is chosen and then held, so every move has time to be seen before the next one starts.
+    const wideVerb=['grow','giant','multiply','swarm','queue','crowd','flood','cry','rain','dance','chase','follow','run','floor','bed'].includes(beat.staging);
+    const newPlace=segments.some((s,i)=>i&&t>=s.at-.15&&t<s.at+.75);
+    // It changes when what is happening changes, not on every noun. Distance stays steady unless the moment calls for a
+    // close-up or a wide, and each new shot moves in its own way, so it never settles into in, out, in, out.
+    if(snap||!shot.cam)shot.cam={kind:'open',target:null,since:t,side:1,count:0,beat:bi,closeAt:-9,move:'still'};
+    const cam=shot.cam,held=t-cam.since,MOVES=['arc','track','still','low','arc','rise','track'];
+    const to=(kind,target=null)=>{cam.beat=bi;if(kind===cam.kind&&target===cam.target)return;cam.kind=kind;cam.target=target;cam.since=t;cam.side=cam.count%3===2?cam.side:-cam.side;cam.move=MOVES[cam.count++%MOVES.length]};
+    const talky=beat.quote||['says','wants','wait'].includes(beat.staging);
+    if(newPlace&&held>1.2&&cam.kind!=='place')to('place');
+    else if(held>(cam.kind==='open'?1.8:2.8)&&cam.beat!==bi){
+      const hero=star?.pos&&named===star&&t-cam.closeAt>9;
+      if(wideVerb)to('wide');else if(hero){cam.closeAt=t;to('thing',star)}else if(talky||!star?.pos)to('me');else to('both',star);
+    }
+    else if(named?.pos&&!named.loose&&held>2&&cam.target!==named&&cam.kind!=='wide')to('both',named);
+    else if(held>5.5){cam.since=t;cam.side=-cam.side;cam.move=MOVES[cam.count++%MOVES.length]} // same framing, new move
+    const side=cam.side,push=1,face=h*.7,gone=ease(clamp((t-cam.since)/4.5));
     const onMe=()=>{want.look.set(me.x,face,me.z);want.eye.set(me.x+side*.7,face+.22,me.z+h*2.3*push)};
     const onThing=x=>{const s=x.size,cy=x.pos.y+x.mid*s,far=Math.max(1.6,Math.max(x.high*s*1.9,x.wide*s*3));want.look.set(x.pos.x,cy,x.pos.z);want.eye.set(x.pos.x+side*far*.26,cy+far*.17,x.pos.z+far*push)};
     const both=x=>{const cy=x.pos.y+x.mid*x.size,lx=(me.x+x.pos.x)/2,ly=(face+cy)/2,lz=(me.z+x.pos.z)/2,span=Math.abs(me.x-x.pos.x)+x.wide*x.size*.7+.7,tall=Math.max(h,cy+x.high*x.size*.6);
       const far=Math.max(h*2.5,span*2.35,tall*1.75)*push;want.look.set(lx,ly,lz);want.eye.set(lx+side*far*.2,ly+far*.1,lz+far)};
-    const newPlace=segments.some((s,i)=>i&&t>=s.at-.15&&t<s.at+.75);
-    if(bi===0&&b<.7){want.look.set(me.x,face*.95,me.z);want.eye.set(me.x+.15,face+.05,me.z+h*1.5)}
-    else if(newPlace){want.look.set(0,1.05,-.5);want.eye.set(side*1.5,2.25,6.6*push)}
-    else if(named?.pos&&!named.loose)onThing(named);
-    else if(['grow','giant','multiply','swarm','queue','crowd','flood','cry','rain','dance','chase','follow','run','floor','bed'].includes(beat.staging)){want.look.set(me.x*.5+.2,h*.62,-.1);want.eye.set(side*1.3,h*1.25,me.z+h*3.7*push)}
-    else if(star?.pos&&bi%3!==0)both(star);
+    const tg=cam.target?.pos&&!cam.target.loose?cam.target:null;
+    if(cam.kind==='open'){want.look.set(me.x,face*.95,me.z);want.eye.set(me.x+.15,face+.05,me.z+h*1.5*push)}
+    else if(cam.kind==='place'){want.look.set(0,1.05,-.5);want.eye.set(side*1.5,2.25,6.6*push)}
+    else if(cam.kind==='wide'){want.look.set(me.x*.5+.2,h*.62,-.1);want.eye.set(side*1.3,h*1.25,me.z+h*3.7*push)}
+    else if(cam.kind==='thing'&&tg)onThing(tg);
+    else if(cam.kind==='both'&&tg)both(tg);
     else onMe();
+    if(cam.kind!=='open'){
+      if(cam.move==='arc'){const turn=side*(gone-.5)*.75,ox=want.eye.x-want.look.x,oz=want.eye.z-want.look.z,c=Math.cos(turn),sn=Math.sin(turn);want.eye.x=want.look.x+ox*c+oz*sn;want.eye.z=want.look.z-ox*sn+oz*c}
+      else if(cam.move==='track'){const slide=side*(gone-.5)*.9;want.eye.x+=slide;want.look.x+=slide*.6}
+      else if(cam.move==='low'){want.eye.y=Math.max(.35,want.look.y-.55);want.look.y+=.12}
+      else if(cam.move==='rise'){want.eye.y+=gone*.9-.2}
+    }
     // A slow drift so the picture is never dead still.
     want.eye.x+=Math.sin(t*.55)*.14;want.eye.y+=Math.sin(t*.4)*.05;
-    if(snap){eye.copy(want.eye);aimAt.copy(want.look);speed.eye.set(0,0,0);speed.look.set(0,0,0)}else{glide(eye,want.eye,speed.eye,6.5,dt);glide(aimAt,want.look,speed.look,8,dt)}
+    if(snap){eye.copy(want.eye);aimAt.copy(want.look);speed.eye.set(0,0,0);speed.look.set(0,0,0)}else{glide(eye,want.eye,speed.eye,3.1,dt);glide(aimAt,want.look,speed.look,3.8,dt)}
     camera.position.copy(eye).add(AT);tmp.copy(aimAt).add(AT);camera.lookAt(tmp);
     if(ctx.shake){camera.position.x+=Math.sin(t*61)*ctx.shake;camera.position.y+=Math.cos(t*47)*ctx.shake}
     dome.position.copy(camera.position).sub(AT);shaft.uniforms.t.value=t;
@@ -269,6 +291,7 @@ export function createStudio({scene,toy,camera,renderer,look,frameSize,restore,q
         if(me.cancel)return null;
       }
       shot=timeline(scenes);const total=shot.total,low=quality()==='low';W=low?720:1080;H=low?1280:1920;
+      if(window.__filmSize)[W,H]=window.__filmSize; // the test rig films small, so a take takes minutes less
       for(const s of shot.segments)s.place=place(s.name);
       shot.lead=actor(lead);shot.lead.face=.1;shot.things=stock();
       const out=document.createElement('canvas');out.width=W;out.height=H;const ctx=out.getContext('2d');

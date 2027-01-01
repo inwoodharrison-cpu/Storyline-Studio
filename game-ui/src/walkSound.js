@@ -4,7 +4,7 @@ const TUNES={
   pillows:{bpm:78,root:55,scale:[0,2,4,7,11],wave:'sine',chords:[0,-4,-7,-2]},laundry:{bpm:126,root:48,scale:[0,2,5,7,9],wave:'square',chords:[0,5,0,7]},neon:{bpm:112,root:45,scale:[0,3,5,7,10],wave:'sawtooth',chords:[0,-4,3,-2]},boss:{bpm:148,root:40,scale:[0,1,3,7,8],wave:'sawtooth',chords:[0,0,1,-2]}};
 const hz=n=>440*Math.pow(2,(n-69)/12);
 export function noises(on,music){
-  let ctx=null,noise=null,bed=null,out=null,band=null,tune=null,stepAt=0,stepN=0,clankIn=4;
+  let hummer=null,ctx=null,noise=null,bed=null,out=null,band=null,tune=null,stepAt=0,stepN=0,clankIn=4;
   const ready=()=>{if(!on())return null;if(!ctx){const A=window.AudioContext||window.webkitAudioContext;if(!A)return null;ctx=new A();out=ctx.createDynamicsCompressor();out.threshold.value=-14;out.connect(ctx.destination);band=ctx.createGain();band.gain.value=.5;band.connect(out);noise=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate);const d=noise.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}if(ctx.state==='suspended')ctx.resume();return ctx};
   const tone=(from,to,len,vol,type='sine',wait=0,into)=>{const c=ready();if(!c)return;const o=c.createOscillator(),g=c.createGain(),at=c.currentTime+wait;o.type=type;o.frequency.setValueAtTime(from,at);o.frequency.exponentialRampToValueAtTime(Math.max(20,to),at+len);g.gain.setValueAtTime(.0001,at);g.gain.linearRampToValueAtTime(vol,at+.006);g.gain.exponentialRampToValueAtTime(.0006,at+len);o.connect(g).connect(into||out);o.start(at);o.stop(at+len+.02)};
   const puff=(freq,len,vol,{to,q=.7,type='lowpass',wait=0,into}={})=>{const c=ready();if(!c)return;const s=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain(),at=c.currentTime+wait;s.buffer=noise;f.type=type;f.Q.value=q;f.frequency.setValueAtTime(freq,at);if(to)f.frequency.exponentialRampToValueAtTime(to,at+len);g.gain.setValueAtTime(vol,at);g.gain.exponentialRampToValueAtTime(.0006,at+len);s.connect(f).connect(g).connect(into||out);s.start(at,Math.random()*.4);s.stop(at+len+.02)};
@@ -21,6 +21,11 @@ export function noises(on,music){
     toss:()=>puff(800,.2,.25,{to:2200,type:'bandpass'}),tick:()=>tone(420,300,.07,.12,'triangle'),boom:()=>{tone(170,30,.7,.55,'sine');puff(2400,.6,.7,{to:120})},whirl:()=>{for(let i=0;i<9;i++)puff(500,.2,.3,{to:1500,wait:i*.19,type:'bandpass'})},ribbit:()=>{tone(150,260,.12,.2,'sawtooth');tone(190,330,.16,.2,'sawtooth',.12)},
     bell:()=>{[1,2.4,3.9,5.1].forEach((k,i)=>tone(620*k,615*k,.9/(i+1),.13/(i+1)))},whoosh:()=>puff(300,.7,.5,{to:2600,type:'bandpass'}),splash:()=>{puff(1800,.7,.55,{to:300});tone(260,60,.4,.15)},kick:()=>{tone(180,60,.14,.35);puff(900,.06,.3)},no:()=>{tone(210,200,.13,.12,'square');tone(170,160,.2,.12,'square',.14)},
     check:()=>[60,64,67,72].forEach((n,i)=>tone(hz(n+12),hz(n+12),.22,.11,'triangle',i*.07)),start:()=>[60,67,72].forEach((n,i)=>tone(hz(n),hz(n),.2,.13,'square',i*.09)),win:()=>[60,64,67,72,76,79].forEach((n,i)=>{tone(hz(n+12),hz(n+12),.45,.11,'square',i*.08);tone(hz(n),hz(n),.5,.1,'triangle',i*.08)}),
+    // The pods under your feet: a low drone that climbs with speed and roars when you boost. Zero switches it off.
+    hum(k,boost){const c=ready();if(!c||!k){if(hummer){hummer.stop();hummer=null}return}
+      if(!hummer){const g=c.createGain(),o=c.createOscillator(),o2=c.createOscillator(),n=c.createBufferSource(),f=c.createBiquadFilter(),ng=c.createGain();g.gain.value=0;o.type='sawtooth';o2.type='sine';n.buffer=noise;n.loop=true;f.type='bandpass';f.Q.value=.9;const lp=c.createBiquadFilter();lp.type='lowpass';lp.frequency.value=420;o.connect(lp).connect(g);o2.connect(g);n.connect(f).connect(ng).connect(g);g.connect(out);o.start();o2.start();n.start();hummer={g,o,o2,f,ng,stop:()=>{o.stop();o2.stop();n.stop();g.disconnect()}}}
+      const at=c.currentTime;hummer.o.frequency.setTargetAtTime(52+k*70+(boost?34:0),at,.08);hummer.o2.frequency.setTargetAtTime(104+k*140+(boost?68:0),at,.08);hummer.f.frequency.setTargetAtTime(300+k*1500+(boost?1400:0),at,.1);hummer.ng.gain.setTargetAtTime(.1+k*.3+(boost?.4:0),at,.1);hummer.g.gain.setTargetAtTime(.035+k*.05+(boost?.03:0),at,.1)},
+    trick:()=>{puff(900,.22,.3,{to:3400,type:'bandpass'});tone(420,880,.16,.1,'triangle',.04)},landed:n=>{puff(260,.18,.4);[0,4,7,12].slice(0,Math.min(4,n+1)).forEach((s,i)=>tone(hz(76+s),hz(76+s),.22,.09,'square',i*.06))},
     shutter:()=>{puff(3000,.04,.5,{type:'highpass'});puff(2000,.05,.4,{wait:.09,type:'highpass'})},
     clank:()=>{const f=380+Math.random()*500;tone(f,f*.92,.22,.018,'square');tone(f*2.7,f*2.6,.12,.01,'sine',.01)},
     // Called every frame with the place you are in: factory rumble, or that world's tune.
@@ -35,5 +40,5 @@ export function noises(on,music){
         if([0,3,4,6,8,10,11,14].includes(i)&&seed!==4){const n=root+24+T.scale[(seed+i)%5];tone(hz(n),hz(n),beat*1.5,T.wave==='sawtooth'?.035:T.wave==='square'?.03:.07,T.wave,w,band)}
         if(i%2===0&&place!=='pillows')puff(7000,.03,i%4===2?.07:.035,{type:'highpass',wait:w,into:band});if(i%8===4)puff(1700,.1,place==='pillows'?.05:.14,{type:'bandpass',wait:w,into:band});if(i%8===0)tone(120,42,.16,.26,'sine',w,band);
         stepN++;stepAt+=beat}},
-    close:()=>{quiet();ctx?.close()}};
+    close:()=>{hummer?.stop();hummer=null;quiet();ctx?.close()}};
 }
