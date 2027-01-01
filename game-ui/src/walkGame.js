@@ -13,7 +13,7 @@ export const TROPHIES=[
   {key:'first',title:'First steps',say:'Finish any level',of:s=>done(s)>0},{key:'half',title:'Halfway there',say:'Finish three levels',of:s=>done(s)>=3},{key:'all',title:'Box set',say:'Finish all five levels',of:s=>LEVELS.slice(0,5).every(l=>s.levels[l.key])},
   {key:'boss',title:'Met the deadline',say:'Beat the giant clock',of:s=>!!s.levels.boss},{key:'star9',title:'Rising star',say:'Collect 9 stars',of:s=>stars(s)>=9},{key:'star18',title:'Every star',say:'Collect all 18 stars',of:s=>stars(s)>=18},
   {key:'rich',title:'Big budget',say:'Collect 500 coins',of:s=>s.coins>=500},{key:'goal',title:'Top scorer',say:'Score five goals in the Backlot',of:s=>s.goals>=5},{key:'race',title:'Ring master',say:'Finish the ring race',of:s=>s.race>0},
-  {key:'fast',title:'Under a minute',say:'Finish the ring race in under 40 seconds',of:s=>s.race>0&&s.race<40},{key:'stomp',title:'Bug fixer',say:'Squash 50 glitches',of:s=>s.squashed>=50},{key:'cast',title:'Whole cast',say:'Finish a level with every character',of:s=>s.cast.length>=6}];
+  {key:'fast',title:'Speed demon',say:'Finish the ring race in under 30 seconds',of:s=>s.race>0&&s.race<30},{key:'stomp',title:'Bug fixer',say:'Squash 50 glitches',of:s=>s.squashed>=50},{key:'cast',title:'Whole cast',say:'Finish a level with every character',of:s=>s.cast.length>=6}];
 export const starCount=n=>(n&1)+(n>>1&1)+(n>>2&1),done=s=>Object.keys(s.levels).length,stars=s=>Object.values(s.levels).reduce((n,l)=>n+starCount(l.stars),0);
 export const blank=()=>({coins:0,own:[],trail:'',levels:{},trophies:[],goals:0,race:0,squashed:0,cast:[]});
 const price=k=>[...TRAILS,...BOOSTS].find(x=>x.key===k)?.cost||0;
