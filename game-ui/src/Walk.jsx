@@ -10,7 +10,8 @@ import {shared} from './walkKit.js';
 import {createFx} from './walkFx.js';
 import {noises} from './walkSound.js';
 import {createPowers,createHands,POWERS} from './walkPowers.js';
-import {createMoves,ledge,OPEN,LEVELS as PACED,EYE} from './walkMoves.js';
+import {createMoves,ledge,OPEN,LEVELS as PACED,EYE,TAC} from './walkMoves.js';
+import {createDeck} from './walkDeck.js';
 import {createPad,navigate,choose as padChoose} from './walkPad.js';
 import {blank,createGame,wallet} from './walkGame.js';
 import {boardSkin,createBoard,createRide,TRICKS} from './walkBoard.js';
@@ -114,6 +115,14 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
       if(!hit(o.x+dx,o.z))o.x+=dx;if(!hit(o.x,o.z+dz))o.z+=dz};
     // A press is remembered for a moment, so jumping just before landing or just after stepping off still works.
     const jump=()=>{player.buffer=.13;player.held=true};
+    // Phones keep their own buttons where the instruments would sit.
+    const touchOnly=matchMedia('(pointer:coarse)').matches,deck=createDeck(renderer);
+    // What the instruments show, read from the game each frame.
+    const drawDeck=(dt,t,l,o)=>{const w=l.who,m=moves.m,sp=Math.hypot(player.vx,player.vz),st_=m.mantle?'mantle':player.board?'ride':m.stance!=='stand'?m.stance:!player.grounded?'air':m.sprinting?(m.tac?'tac':'sprint'):sp>.5?'walk':'stand';
+      let turn=cam.yaw-deckYaw;turn=Math.atan2(Math.sin(turn),Math.cos(turn))/(dt||1);deckYaw=cam.yaw;
+      deck.frame(dt,t,{who:w,speed:sp,stance:st_,air:!player.grounded,vy:player.vy,phase:player.phase,turn,tac:m.tacLeft/TAC,hearts:game.hearts,full:game.full,coins:game.wallet,pad:pad.state.on,
+        powers:[0,1].map(i=>({name:POWERS[w][i].name,ready:powers.ready[i],cool:POWERS[w][i].cool}))});deck.render()};
+    let deckYaw=0;
     const moves=createMoves(),pad=createPad();let padSprint=false,navWait=0,proneK=0,wasSprint=false,tacPose=0;
     // The same sliding along things for you, in whichever world you are in. If something has moved into you, you can always walk out.
     const glide=(dx,dz)=>{const r=RADIUS,h=player.tall*moves.m.body,hit=(x,z)=>!game.inside(x,z,r)||game.blocked(x,z,r,player.y,h),stuck=game.blocked(player.x,player.z,r,player.y,h),ok=(x,z)=>game.inside(x,z,r)&&(stuck||!game.blocked(x,z,r,player.y,h));if(ok(player.x+dx,player.z))player.x+=dx;if(ok(player.x,player.z+dz))player.z+=dz};
@@ -212,7 +221,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
     addEventListener('keydown',down);addEventListener('keyup',up);addEventListener('blur',release);document.addEventListener('pointerlockchange',lock);
     canvas.addEventListener('pointerdown',pdown);canvas.addEventListener('pointermove',pmove);canvas.addEventListener('pointerup',pup);canvas.addEventListener('pointercancel',pup);canvas.addEventListener('pointerleave',()=>stage.point(null));canvas.addEventListener('wheel',wheel,{passive:false});canvas.addEventListener('contextmenu',e=>e.preventDefault());
     const size=()=>{if(api.current.studio?.rolling)return;const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;const pick=live.current.opts.graphics,name=pick==='auto'?auto:pick,full=Math.min(devicePixelRatio||1,LEVEL[name].ratio);
-      if(!ratio||ratio>full)ratio=full;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h);look_.resize(w,h,name,ratio);host.dataset.level=name};
+      if(!ratio||ratio>full)ratio=full;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h);look_.resize(w,h,name,ratio);deck.resize(w,h);host.dataset.level=name};
     // The sound stage borrows the camera and the screen while it films, then hands them back.
     const studio=createStudio({scene,toy:i=>world.toy(models[i],i),camera,renderer,look:look_,
       frameSize:(w,h)=>{release();sound.hum(0);hands.tick(0,false,{});boardMesh.visible=board_.ribbon.visible=false;shared.arm.value=0;shared.blur=true;look_.drain(0);look_.resize(w,h,auto==='low'?'low':'high',1)},quality:()=>auto,
@@ -235,6 +244,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
     const point_=new THREE.Mesh(new THREE.OctahedronGeometry(.34),paint());point_.scale.y=1.5;const floor_=new THREE.Mesh(new THREE.RingGeometry(.75,.95,48),paint());floor_.rotation.x=-Math.PI/2;floor_.position.y=.13;marker.add(point_,floor_);marker.visible=false;scene.add(marker);let shown=false,dataAt=null;
     // The controller is read every frame, including while a menu is open.
     function padTick(dt){const ps=pad.poll(dt,padDown,padUp);if(ps.on&&covered()){navWait-=dt;const d=ps.ly<-.6?'up':ps.ly>.6?'down':ps.lx<-.6?'left':ps.lx>.6?'right':null;if(!d)navWait=0;else if(navWait<=0){navigate(d);navWait=.22}}}
+    window.__deck=(who)=>drawDeck(1/60,T,{...live.current,who:who??live.current.who},live.current.opts);
     function frame(now){
       raf=requestAnimationFrame(frame);const dt=Math.min(.05,(now-last)/1000);last=now;if(studio.rolling)return;
       padTick(dt);T+=dt;const t=T,l=live.current,o=l.opts;
@@ -255,7 +265,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
       slow=slow*.95+(dt>.024?1:0)*.05;if(slow>.6&&frames>150){if(ratio>1){ratio=Math.max(1,ratio-.2);size()}else if(o.graphics==='auto'&&auto!=='low'){auto=LEVELS[LEVELS.indexOf(auto)-1];size()}slow=0;frames=150}
       if(o.graphics!==graphics){graphics=o.graphics;ratio=0;size()}
       look_.follow(player.x,player.z,game.place.key==='factory'?0:player.y);game.place.sky?.position.copy(camera.position);look_.drain(powers.st.freeze>0?Math.min(1,powers.st.freeze*2):0);
-      if(!l.blocked)look_.render(dt);
+      if(!l.blocked){look_.render(dt);if(mode==='play'&&!l.menu&&!l.screen&&!touchOnly)drawDeck(dt,t,l,o)}
       if(photo){photo=false;sound.shutter();canvas.toBlob(b=>{if(!b)return;const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='storyline-'+Date.now()+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000);setToast('Photo saved')},'image/png')}
       if(!shown){shown=true;setReady(true)}
     }
@@ -467,7 +477,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
     raf=requestAnimationFrame(frame);
     return()=>{studio.stop();cancelAnimationFrame(raf);watch.disconnect();if(document.pointerLockElement)document.exitPointerLock();
       removeEventListener('keydown',down);removeEventListener('keyup',up);removeEventListener('blur',release);document.removeEventListener('pointerlockchange',lock);
-      sound.close();game.dispose();hands.dispose();stage.dispose();look_.dispose();world.dispose();scene.environment?.dispose();renderer.dispose();renderer.forceContextLoss();canvas.remove();delete window.__walk};
+      sound.close();game.dispose();hands.dispose();stage.dispose();look_.dispose();world.dispose();scene.environment?.dispose();deck.dispose();renderer.dispose();renderer.forceContextLoss();canvas.remove();delete window.__walk};
   },[models]);
 
   const set=(k,v)=>setOpts(o=>({...o,[k]:v}));

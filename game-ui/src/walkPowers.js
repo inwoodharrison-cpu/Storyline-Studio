@@ -77,7 +77,7 @@ export function createHands(camera){
     lagX+=(Math.max(-.12,Math.min(.12,(yaw-wasYaw)*1.4))-lagX)*(1-Math.exp(-12*dt));lagY+=(Math.max(-.1,Math.min(.1,(pitch-wasPitch)*1.4))-lagY)*(1-Math.exp(-12*dt));wasYaw=yaw;wasPitch=pitch;
     for(const k in ease)ease[k]+=((move[k]?1:0)-ease[k])*(1-Math.exp(-14*(dt||0)));const climb=move.mantle?Math.sin(Math.PI*Math.min(1,move.mantle*1.1)):0,press=move.mantle>.55?(move.mantle-.55)/.45:0;
     h.arms.forEach((a,k)=>{const s=k?1:-1,swing=step*s;let x=s*wide+lagX,y=-.3+Math.sin(t*1.8+k)*.006+lagY-air*.04,z=-.52,rx=.28,ry=s*.16,rz=0;
-      x-=s*go*.05;y+=Math.abs(Math.cos(phase))*.02*go+swing*.05*go;z-=swing*.13*go;rx+=swing*.25*go;
+      const gait=Math.min(1,speed/3);x-=s*go*.05;y+=Math.abs(Math.cos(phase))*.035*gait+swing*.07*gait;z-=swing*.19*gait;rx+=swing*.38*gait;rz+=swing*.05*s*gait;
       if(st.k&&st.pose){const p=st.pose,q=st.k;if(p==='glide'||p==='star'||p==='spin'){x+=s*.14*q;y+=.12*q;rz=-s*1*q;if(p==='spin')rz+=Math.sin(t*30)*.3}else if(p==='dash'){z-=.16*q;y+=.05*q}else if(p==='shout'&&!k){x+=.14*q;y+=.13*q;z-=.06*q}else if(p==='throw'&&k){z-=Math.sin((st.throw||0)*3.1)*.34;y+=.16*q}else if(p==='hang'||p==='cheer'){y+=.26*q;rx+=.9*q}else if(p==='listen'){x+=s*.02;y+=.2*q;rx+=.7*q}else if(p==='frog'){y+=.1*q;z-=.2*q}else if(p==='tuck')y-=.1*q}
       if(k&&wave>0){y+=.24*wave;x+=.02;rx+=1*wave;rz+=Math.sin(t*11)*.45*wave}
       // Sprinting pumps the arms hard; the tactical sprint throws the right hand up.

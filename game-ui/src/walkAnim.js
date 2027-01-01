@@ -73,8 +73,8 @@ export function animate(toy,s,takes=PICK){
   if(walking>0){let go=take('walk',takes.walk,s);if(running>0)go=blend(go,take('run',takes.run,s),running);o=blend(o,go,walking)}
   if(s.air>0)o=blend(o,take('jump',takes.jump,s),s.air);
   const side=info.free?1:-1;
-  // Things being carried stay put.
-  for(let k=0;k<2;k++)if(info.carry[k]){const c=info.carry[k],hold=[0,.1];o.arms[k]=mix(o.arms[k],hold,c);o.elbows[k]=mix(o.elbows[k],[0,0],c)}
+  // A hand that is holding something still swings with the stride, just less, so nobody walks with a stiff arm.
+  for(let k=0;k<2;k++)if(info.carry[k]){const c=info.carry[k],a=o.arms[k],e=o.elbows[k];o.arms[k]=mix(a,[a[0]*.62,.13],c);o.elbows[k]=mix(e,[e[0]*.6-.08*walking,0],c)}
   if(s.wave>0){const w=take('wave',takes.wave,s,info.free,side),k=info.free;o.arms[k]=mix(o.arms[k],w.arms[k],s.wave);o.elbows[k]=mix(o.elbows[k],w.elbows[k],s.wave);o.headZ+=w.headZ*s.wave;o.roll+=w.roll*s.wave;o.y+=w.y*s.wave}
   if(s.cheer>0){const hop=abs(sin(s.t*12));for(let k=0;k<2;k++)if(!info.carry[k])o.arms[k]=mix(o.arms[k],[-.2,2.4+hop*.25],s.cheer)}
   if(s.pose&&s.poseK>0){const p=blank();p.legs=[...o.legs];p.lift=[...o.lift];p.y=o.y;POSES[s.pose](s,p);o=blend(o,p,s.poseK)}
@@ -88,6 +88,6 @@ export function animate(toy,s,takes=PICK){
   toy.body.position.y=toy.hip-drop+o.y;toy.body.rotation.set(o.lean,o.twist,o.roll);
   for(let k=0;k<2;k++){const dir=k?1:-1;toy.arms[k].rotation.set(o.arms[k][0],0,dir*o.arms[k][1]);toy.fores[k].rotation.set(o.elbows[k][0],0,o.elbows[k][1]);
     // Both hands stay on the pineapple unless this one is waving.
-    if(info.single&&!(k===info.free&&(s.wave>0||s.pose==='throw')))toy.arms[k].rotation.set(0,0,0),toy.fores[k].rotation.set(0,0,0)}
+    if(info.single&&!(k===info.free&&(s.wave>0||s.pose==='throw')))toy.arms[k].rotation.set(sin(s.p*2)*.1*walking-.12*running,0,dir*sin(s.p)*.07*walking),toy.fores[k].rotation.set(-abs(sin(s.p))*.14*walking,0,0)}
   toy.head.rotation.set(o.headX,o.headY,o.headZ);toy.head.scale.set(s.ears||1,1,1);
 }

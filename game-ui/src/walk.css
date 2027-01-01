@@ -109,3 +109,5 @@ body.pad :is(button,input,select,a,summary):focus{outline:3px solid #46b4ff;outl
 .walk-controls{margin:8px 0;max-height:240px;overflow:auto}
 .walk-controls table{width:100%;border-collapse:collapse;font-size:12px}
 .walk-controls th,.walk-controls td{text-align:left;padding:3px 6px;border-bottom:1px solid rgba(127,127,127,.25);font-weight:500}
+/* On a computer the 3D instruments show the powers, so the flat bar stays off. */
+@media (pointer:fine){.g-powers{display:none!important}}
