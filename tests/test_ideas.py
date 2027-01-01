@@ -120,7 +120,7 @@ class Ideas(unittest.TestCase):
         first = ["If you slam the front door and it starts crying, well done, the whole street heard that.", "Don't stand there ringing the bell at it. It's upset, it's not deaf.",
                  "Instead, lift it into a pram and do two laps of the estate until the letterbox stops.", "Somebody in the chemist will ask, 'Is he sleeping through?' Say yes, on the latch.",
                  "By Sunday you'll know nine other parents with doors, and there'll be a group chat.", "Lay it down in bed, tuck it up, and next time let it close by itself."]
-        better = [*first[:5], "Lay it in bed, oil both hinges, and next time use the handle."]
+        better = [*first[:5], "Lay it in bed, hug it goodnight, and next time use the handle."]
         replies = [{"lines": ["Nope."]}, {"lines": first}, {"clear": 8, "filmable": 8, "funny": 4}, {"lines": [*better[:2], "Cheer it up somehow.", *better[3:]]},
                    {"options": ["Sing to it.", "It's not a baby, it's a door."]}, {"options": [first[2]]}, {"clear": 9, "filmable": 9, "funny": 9},
                    {"views": ["close", "front", "front", "front", "above", "front"], "who": "dame"}]

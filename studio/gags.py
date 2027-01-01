@@ -77,7 +77,7 @@ CUES = (
     ("giant", r"parked|giant|enormous|bigger|as big as|size of|grown|grows"),
     ("crowd", r"everyone|everybody|queue|crowd|neighbours|strangers|watching|staring|regulars"),
     ("help", r"driver|manager|police|officer|postman|warden|boss|someone|ask \w+|tell \w+|complaint|complains?"),
-    ("carry", r"carry|drag|lift|take it|bring it|move it|push"),
+    ("carry", r"carry|drag|lift\w*|pull\w*|hold\w* (?:it|him|her) up|brought|(?:get|take|bring) (?:it|him|her)\b|move it|push"),
     ("pile", r"pile|heap|on top of|fight"),
 )
 PLAIN = ("carry", "pile")  # clean coloured backdrop, like a toy photo
@@ -381,13 +381,23 @@ def apply(shot, kind):
         host.location = (-.42, -.68, lift + .16)
         host["base_location"] = tuple(host.location)
         k = min(.72 / w, 1.15 / h)
-        _box(col, "duvet", (0, -.4, .73), (1.9, 1.6, .42), "3f7fe6", .14, .85)
-        _box(col, "duvet fold", (0, .4, .82), (1.92, .2, .3), "eaf2ff", .12, .85)
+        quilt = _box(col, "duvet", (0, -.4, .73), (1.9, 1.6, .42), "ffc83d", .14, .85)
+        fold = _box(col, "duvet fold", (0, .4, .82), (1.92, .2, .3), "fffdf5", .12, .85)
+        spots = [people._ball("duvet spot", col, quilt, (x, y, .205), (.2, .2, .03), "ff7a45", .8, 20) for x in (-.66, -.22, .22, .66) for y in (-.55, -.12, .31)]
+        snores = [acts.letters(col, "Z", size, c) for size, c in ((.34, "fffdf5"), (.28, "9fd0ff"), (.24, "fffdf5"), (.3, "9fd0ff"))]
+        parts["movers"] = [quilt, fold, *snores]
 
         def update(i, sec, t):
-            place(prop, (.45, 1.12 - h * k / 2, .92 - d * k / 2), k, (math.radians(-90), 0, 0))
+            breath = math.sin(sec * 3.4)
+            quilt.scale, quilt.location.z = (1, 1, 1 + .13 * breath), .73 + .025 * breath
+            place(prop, (.45, 1.12 - h * k / 2, .92 - d * k / 2 + .03 * breath), k, (math.radians(-90), .05 * breath, 0))
+            for n, o in enumerate(snores):
+                p = (sec * .55 + n / 4) % 1
+                o.location = ((.5 if n % 2 else -.4) + .12 * math.sin(p * 7), .75 + .25 * p, 1.1 + 1.25 * p)
+                o.rotation_euler = (math.radians(65), .35 * math.sin(p * 6), 0)
+                o.scale = (max(.001, .5 + .9 * p) * (1 if p < .85 else max(.001, (1 - p) / .15)),) * 3
             return None, (0, math.radians(-30 if t > .35 else 0))
-        cams = [((.1, -1.5, 4.1), (.1, .35, .7), 38, 0), ((.2, -2.6, 2.3), (.12, .55, .85), 40, 0), ((-.1, -.6, 3.4), (.14, .55, .8), 36, 4)]
+        cams = [((.05, -1.2, 4.3), (.03, .5, .8), 40, 0), ((.85, -.9, 4.0), (.05, .55, .8), 40, 5), ((-.8, -.8, 4.0), (.05, .55, .8), 40, -5)]
     host.rotation_euler = tuple(host.rotation_euler)
     turn_rest = tuple(host.rotation_euler)
     prop["base_location"] = tuple(prop.location)
@@ -424,6 +434,7 @@ def apply(shot, kind):
 
     size = max(prop.dimensions)
     close = readable or kind not in ("swarm", "giant", "pile") and .12 < size < 1.7
+    close = close and kind not in acts.NO_CLOSE
     n0 = int(spec.get("shot", 0))
     guests = [p for p in parts["extras"] if p not in parts.get("still", ())][:1]
     order = [("cam", 0), *([("thing", 1)] if close else []), ("face", 0), ("cam", 1), *([("detail", 0)] if close else []), *([("guest", 0)] if guests else []), ("high", 0), ("cam", 2), *([("thing", -1)] if close else [])]
@@ -448,7 +459,23 @@ def apply(shot, kind):
         return tuple(raised(eye, aim, .78)), cams[0][1], cams[0][2] * .92, 0
     edit = {}
 
-    own = {o.name for o in [*_tree(prop), *_tree(host), *[q for p in parts["extras"] for q in _tree(p)]]}
+    from life import HOST, Life
+    life = Life(col, prop, host, (w, d, h), mid, parts, spec, kind, seconds, readable)
+    parts["movers"] = [*parts.get("movers", []), *life.movers]
+    if not spec.get("move") and kind in HOST:
+        spec["move"] = HOST[kind]
+    picture = update
+
+    def update(i, sec, t):
+        host["base_location"] = life.rest
+        got = picture(i, sec, t)
+        x, y, z = host["base_location"]
+        if abs(z) < .02:  # standing up, so he can jump
+            host["base_location"] = (x, y, z + life.hop(sec))
+        life.frame(sec, t)
+        return got
+
+    own = {o.name for o in [*_tree(prop), *_tree(host), *[q for p in [*parts["extras"], *parts.get("movers", [])] for q in _tree(p)]]}
 
     way_round = {}
 
@@ -540,6 +567,8 @@ def apply(shot, kind):
             return min(1, got["guest" if what == "guest" else "host"] / .4) * max(0, 1 - other * 3)
         people_in = got["host"] + got["guest"]
         if what in ("thing", "detail"):
+            if got["more"] > .25:
+                return 0.
             return min(1, got["prop"] / .15)
         shown = got["prop"] + got["more"] / 2
         whole = .72 if got["cut"] > got["prop"] * .22 else 1  # the star is half out of the picture
@@ -607,8 +636,8 @@ def apply(shot, kind):
         return [round(s[0] * fps) for s, j in zip(edit["shots"][1:], edit["joins"]) if j == "cut"]
 
     def drift(f, a, b, sec):
-        near = cutting.push(sec, a, b)
-        return (tuple(m + (e - m) * near for e, m in zip(f[0], f[1])), *f[1:])
+        near, (x, z) = cutting.push(sec, a, b), life.shake(sec)
+        return (tuple(m + (e - m) * near + s for e, m, s in zip(f[0], f[1], (x, 0, z))), tuple(m + s * .6 for m, s in zip(f[1], (x, 0, z))), *f[2:])
 
     def cut(sec):
         if not edit:

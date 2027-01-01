@@ -16,10 +16,35 @@ JOIN = ("and", "but", "then", "so", "until", "because", "while", "before", "when
 SOUNDS = {"counter": [("bell", .08)], "crowd": [("crowd", .02)], "bath": [("splash", .06), ("bubbles", .45)], "line": [("leaves", .1)], "pot": [("thud", .08), ("drip", .5)],
           "pram": [("squeak", .1), ("squeak", .55)], "lead": [("footsteps", .02), ("boing", .5)], "dinner": [("spoon", .15), ("spoon", .6)], "desk": [("type", .15)], "parked": [("stamp", .35), ("ticket", .55)],
           "sick": [("sneeze", .3)], "carry": [("footsteps", .02)], "giant": [("thud", .06)], "legs": [("footsteps", .02)], "swarm": [("swarm", .04)], "help": [("squeak", .2), ("squeak", .6)], "pile": [("boing", .1)],
-          "bed": [("squeak", .1)], **acts.SOUNDS}
+          "bed": [("squeak", .1)], "hold": [("boing", .1)], **acts.SOUNDS}
 VOICE = {"cry": "cry", "ill": "sneeze", "wet": "drip", "ticket": "ticket", "case": "suitcase", "tie": "type", "sprout": "leaves", "collar": "bark"}
 DAYS = "monday|tuesday|wednesday|thursday|friday|saturday|sunday"
 QUOTE = re.compile(r"(?<![A-Za-z])['‘\"“]([^'‘’\"“”]*(?:[’'][a-z][^'‘’\"“”]*)*)['’\"”](?![a-z])")
+
+
+# Somewhere named in the words is where it happens: "dig up the garden" is never filmed in the street.
+WHERE = (("field", r"gardens?|lawn|parks?|grass|fields?|flowerbeds?|hedge|picnic|allotment"), ("shop", r"shops?|supermarket|till|checkout|aisle|corner shop|market"), ("bedroom", r"beds?|bedrooms?|pillows?|duvet|spare room|asleep|sleeps?|tuck\w*"),
+         ("kitchen", r"kitchens?|kettle|sink|cupboards?|breakfast|dinner|tea time|plates?|worktop|microwave|toast"), ("laundry", r"laundry|launderette|washing machine|bath|bathroom|shower"),
+         ("station", r"work|office|school|station|library|hospital|surgery|vet|reception|waiting room|meeting|council|platform"), ("street", r"street|road|pavement|outside|doorstep|front door|drive|driveway|postman|neighbours?|bus stop|town|traffic"))
+WEAK = ("day", "wait", "number")  # only when nothing else is happening
+
+
+def somewhere(text):
+    low = text.lower()
+    found = [(m.start(), k) for k, p in WHERE if k in NEAR and (m := re.search(rf"\b(?:{p})\b", low))]
+    return min(found)[1] if found else None
+
+
+def unseen(line, main):
+    """The bits of a line with nothing in them to film: no action and no object. What somebody says in quotes is always shown."""
+    words, out, quote = line.split(), [], QUOTE.search(line)
+    for a, b in pieces(line):
+        said = " ".join(words[a:b])
+        if b - a < 3 or quote and line.index(quote[0]) < len(" ".join(words[:b])) and line.index(quote[0]) + len(quote[0]) > len(" ".join(words[:a])):
+            continue
+        if not _hits(said) and not [t for t in _things(said) if t != main]:
+            out.append(said.strip(" ,.;"))
+    return out
 
 
 def pieces(line):
@@ -60,13 +85,16 @@ def _hits(text):
         if m := re.search(rf"\b(?:{p})\b", low):
             found.append((m.start(), -10, k))
     # Something being done beats somewhere it is done; a day only counts when nothing else happens.
-    return [k for _, _, k in sorted(found, key=lambda f: (f[2] == "day", f[1] >= 50, f[0]))]
+    return [k for _, _, k in sorted(found, key=lambda f: (f[2] in WEAK, f[2] == "number", f[1] >= 50, f[0]))]
 
 
 def _things(text):
     low = text.lower()
     found = [(re.search(rf"\b(?:{p})\b", low), k) for k, p in WORDS.items()]
     return [k for _, k in sorted((m.start(), k) for m, k in found if m)]
+
+
+FIXED = {"sick", "floor", "dig", "pot", "line", "bath", "desk", "queue", "boil"}  # these only make sense where they are
 
 
 def plan(scene, used=()):
@@ -78,7 +106,7 @@ def plan(scene, used=()):
     out, taken, signed = [], list(used)[-2:], False
     quote = QUOTE.search(line)
     starts = {"cry": "cry", "ill": "cold", "sprout": "leaves", "collar": "follow", "case": "suitcase|moves in", "tie": "chair", "wet": "soaked", "ticket": "ticket"}.get(scene.get("sign"), "")
-    spans = pieces(line)
+    spans, here = pieces(line), scene.get("location")
     for n, (a, b) in enumerate(spans):
         said = " ".join(words[a:b])
         want = _hits(said)
@@ -89,19 +117,28 @@ def plan(scene, used=()):
             pick, beat["quote"] = "says", quote[1][:60]
         else:
             order = [k for k in want if k not in taken] + ([scene["staging"]] if scene.get("staging") in STAGINGS and scene["staging"] not in taken else [])
-            if not order and out and out[-1].get("face"):
-                continue
-            pick = next(iter(order), None) or "hold"
-            if not order:
-                beat["face"] = True  # nothing to show, so his face does the joke
+            seen = [t for t in _things(said) if t != main]
+            order = [k for k in want if k not in taken]  # never what the whole line is about when these few words say something else
+            if want and not order and not seen and out and out[-1]["staging"] in want:
+                continue  # still the same thing happening, so the picture carries on
+            if seen and "show" not in taken and order and order[0] in WEAK:
+                order = []  # a real object beats a clock on the wall
+            pick = next(iter(order), None) or ("show" if seen and "show" not in taken else None) or ("act" if "act" not in taken or want else "show" if seen else "act")
         if pick == "day":
             beat["quote"] = day[1].capitalize() if day else "Weekend"
         beat["staging"] = pick
         others = [t for t in _things(said) if t != main]
+        if pick == "ride" and not others:
+            others = ["car"] if main != "car" else ["bike"]
         if pick in acts.PAIRS and others:
             beat["with"] = others[0]
-        if place := {**steps.PLACE, **acts.PLACE}.get(pick):
-            beat["location"] = place if place in NEAR else scene.get("location")
+        place = {**steps.PLACE, **acts.PLACE}.get(pick)
+        if pick in FIXED and place in NEAR:
+            here = place
+        else:
+            here = somewhere(said) or (place if place in NEAR else None) or here
+        if here:
+            beat["location"] = here
         if scene.get("sign") and scene.get("first") and not signed:  # before it happens it is only an ordinary thing
             signed = bool(re.search(rf"\b(?:{starts})", said.lower()))
             if not signed:
@@ -140,7 +177,9 @@ def fill(scenes):
         shift = len(str(s["opener"]).split()) if s.get("opener") and rows and not s.get("opener_in_beats") else 0
         if shift:  # the opening line goes in front once the pictures are already chosen
             rows = [{**b, "from": b["from"] + shift if n else 0} for n, b in enumerate(rows)]
-        rows = rows or plan({**s, "first": i == 0}, used)
+        own = {b["from"]: b for b in plan({**s, "first": i == 0}, used)}
+        # Older scripts had nothing better than him holding it. If the words name something, that is shown instead.
+        rows = [{**own[b["from"]], **{k: b[k] for k in ("plain",) if k in b}} if b["staging"] == "hold" and b["from"] in own else b for b in rows] or list(own.values())
         used += [b["staging"] for b in rows]
         out.append({**s, "beats": rows})
     return out

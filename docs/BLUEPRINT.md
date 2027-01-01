@@ -52,3 +52,10 @@ Every few words get their own picture (`studio/beats.py`), chosen by the storybo
 
 ## Sharing the graphics card
 Filming and writing take turns on one card. After every film the writer gets up to three scripts or twelve minutes (`writers_turn` in `tools/render_worker.py`) before the next film. There is no limit on how many videos can be at a station; the floor shows the one being worked on, with the rest in line behind it on the belt in the order they will be done.
+
+## Lessons from the owner's reference recording (1 January)
+- The words are picked because they can be seen: every few words is one thing being done to one real object (`SEE` and `unseen` in `studio/ideas.py`; `beats.unseen` is the check).
+- Something happens in every picture, with a start and a finish. Nobody just stands holding the thing: with no action in the words he acts them out (`act`) or shows the object named (`show`).
+- It happens where the words say (`beats.WHERE`).
+- The thing is a character: `studio/life.py` gives it arms, shoes, a mouth, blinking, and a whole-body jolt on every sound, plus dust, loud lines and camera knocks.
+- Spotless: no puddles, specks or haze outdoors, hardly any surface grain, soft sun, glow only on real lights.

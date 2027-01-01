@@ -236,7 +236,7 @@ def setup(spec,w,h,threads,filmcraft="0",fps=24,graphics="0"):
     cam=camera(col);scene.camera=cam
     if filmcraft=="1":
         from filmcraft import apply_profile
-        apply_profile(scene,"outdoor_day" if loc in ("street","parking") else "closeup" if stage=="reaction" else "interior",keyframed=False,bloom=False)
+        apply_profile(scene,"outdoor_day" if loc in ("street","parking","field") else "closeup" if stage=="reaction" else "interior",keyframed=False,bloom=False)
     shot={"scene":scene,"collection":col,"actor":actor,"props":props,"camera":cam,"spec":spec,"world":world,"set_objects":set_objects}
     if world and spec.get("staging") and props and actor and actor.get("production_character_id")=="crew":
         import gags

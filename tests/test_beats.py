@@ -80,7 +80,7 @@ class Beats(unittest.TestCase):
         def generate(prompt, **_):
             return {"pictures": [{"piece": k, "picture": v} for k, v in answers.items()]}
         out = ideas.pictures(generate, list(CRISPS), scenes, "vending_machine")
-        self.assertEqual([b["staging"] for b in out[0]["beats"]], ["hug", "chase", "bark"])
+        self.assertEqual([b["staging"] for b in out[0]["beats"]], ["feed", "follow", "bark"])  # the words come first; the artist only fills in where they name nothing
         self.assertTrue(all(s["beats"] for s in out))
 
 
@@ -92,6 +92,11 @@ class Beats(unittest.TestCase):
         self.assertEqual(shown("By Wednesday it'll be chasing the postman and asking for a bag of salt and vinegar."), [("chase", None), ("wants", "crisps")])
         self.assertEqual(shown("Tuck it in with a blanket.")[0][0], "sick")
         self.assertEqual(shown("It'll dig up your garden.")[0][0], "dig")
+        self.assertEqual([beats.plan({"narration": "It'll dig up your garden.", "props": ["bin"], "location": "street"})[0][k] for k in ("staging", "location")], ["dig", "field"])
+        self.assertEqual(shown("Don't let it near the kettle.")[0], ("show", "kettle"))
+        self.assertEqual(shown("By Friday seven of them are in the queue, all wearing hats.")[-1], ("wear", "hat"))
+        self.assertEqual(ideas.unseen("bin", "It digs up the garden and steals your cake."), [])
+        self.assertTrue(ideas.unseen("bin", "You never really know where you stand with these things, and that's just how it goes sometimes."))
         from studio import acts
         self.assertEqual(acts.wanted({"narration": "and asking for a bag of salt and vinegar."}), "A bag of salt and vinegar!")
 

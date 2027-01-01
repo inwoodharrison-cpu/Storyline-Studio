@@ -35,6 +35,7 @@ def _mat(hexcode, rough=.55, grain=0.0, scale=14.0, glow=0.0):
     if glow:
         p.inputs["Emission Color"].default_value = (*rgb, 1)
         p.inputs["Emission Strength"].default_value = glow
+    grain *= .3  # smooth, like painted clay: only a hint of texture
     if grain:
         coords, noise = nodes.new("ShaderNodeTexCoord"), nodes.new("ShaderNodeTexNoise")
         noise.inputs["Scale"].default_value = scale
@@ -47,7 +48,7 @@ def _mat(hexcode, rough=.55, grain=0.0, scale=14.0, glow=0.0):
         links.new(noise.outputs["Fac"], ramp.inputs["Fac"])
         links.new(ramp.outputs["Color"], p.inputs["Base Color"])
         bump = nodes.new("ShaderNodeBump")
-        bump.inputs["Strength"].default_value = .25
+        bump.inputs["Strength"].default_value = .06
         bump.inputs["Distance"].default_value = .02
         links.new(noise.outputs["Fac"], bump.inputs["Height"])
         links.new(bump.outputs["Normal"], p.inputs["Normal"])
@@ -261,7 +262,7 @@ def _street(s, rng, dusk=False):
     for i in range(-20, 21):
         s.box((i * .6, 1.5, .022), (.012, 2.5, .006), _mat("9d9789", .8), 0)
     s.box((0, .14, .03), (40, .16, .12), _mat("d8d2c4", .7))
-    s.box((0, -5, -.07), (40, 10, .08), _mat("49515e", .35, .12, 18), 0)
+    s.box((0, -5, -.07), (40, 10, .08), _mat("49515e", .8, .12, 18), 0)
     for i in range(-12, 13):
         s.box((i * 1.1, -1.5, -.028), (.55, .09, .01), _mat("f4f0e2", .5), 0)
     walls = ("b9503a", "ecd9ae", "cf7a4a", "7ba7c2", "a8443c", "e7a7a0")
@@ -273,7 +274,7 @@ def _street(s, rng, dusk=False):
     s.box((0, 2.62, .55), (9.8, .035, .035), _mat("232a33", .35))
     black = _mat("2b313b", .35)
     for x in (-2.35, 2.35):  # lamp posts
-        s.tube((x, .55, 1.35), .045, 2.7, black, top=.032)
+        s.tube((x, .55, 1.35), .045, 2.7, black, top=.032).visible_shadow = False  # no stripes across the cast
         s.box((x - math.copysign(.2, x), .55, 2.7), (.45, .05, .05), black)
         s.ball((x - math.copysign(.4, x), .55, 2.63), (.2, .2, .14), _mat("fff0b8", .4, glow=5 if dusk else .8))
     for x in (-1.55, 1.75):  # street trees
@@ -487,7 +488,7 @@ def lights(scene, col, kind):
     _light(col, (-2.2, 1.5, 2.6), 60, 1.0, fill)
     if outdoor:
         sun = bpy.data.lights.new("world sun", "SUN")
-        sun.energy, sun.angle, sun.color = (1.75 if kind in ("street", "field") else .9), .08, key
+        sun.energy, sun.angle, sun.color = (1.75 if kind in ("street", "field") else .9), .3, key
         o = bpy.data.objects.new("world sun", sun)
         col.objects.link(o)
         o.rotation_euler = (math.radians(52), math.radians(-22), 0)

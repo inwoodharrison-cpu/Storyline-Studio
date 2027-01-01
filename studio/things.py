@@ -5,7 +5,7 @@ import re
 # What a line has to mention for each object to appear.
 WORDS = {
     "alarm_clock": r"alarms?|snooz\w*", "fridge": r"fridges?|freezer", "milk": r"milk|carton", "sandwich": r"sandwich(?:es)?|tuna",
-    "crisps": r"crisps|chips|snacks?|salt and vinegar|cheese and onion", "glue_stick": r"glue", "mug": r"mugs?|tea|coffee|cuppa", "kettle": r"kettles?", "toaster": r"toasters?|toast",
+    "crisps": r"crisps|chips|snacks?|salt|vinegar|cheese and onion", "glue_stick": r"glue", "mug": r"mugs?|tea|coffee|cuppa", "kettle": r"kettles?", "toaster": r"toasters?|toast",
     "bread": r"bread|loaf", "bank_card": r"bank card|credit card|debit card|your card|free trial|subscriptions?|refund",
     "tablet": r"tablets?|ipads?", "laptop": r"laptops?|computers?|website|spreadsheets?|online form",
     "phone": r"phones?|apps?|text|texts|message|messages|group chat|photo|online|email|999|landline|call|calls",
@@ -15,8 +15,12 @@ WORDS = {
     "basket": r"basket", "price_tag": r"price|discount|half price", "parcel": r"parcels?|package|box|delivery|courier", "clipboard": r"forms?|clipboard|paperwork|protocol",
     "receipt": r"receipts?|bill|tickets?", "bell": r"bells?|doorbell", "clock": r"clock|watch", "warning_cone": r"cones?", "door": r"doors?|knock\w*",
     "umbrella": r"umbrellas?", "vending_machine": r"vending(?: machines?)?", "storm_cloud": r"rain\w*|storm|thunder|clouds?|drenched|soaked",
+    "bone": r"bones?", "ball": r"(?:tennis |foot)?balls?|fetch", "cake": r"cakes?|birthday|candles?", "biscuit": r"biscuits?|cookies?|hobnobs?|digestives?", "sock": r"socks?|laundry|washing", "hat": r"hats?|caps?",
+    "crown": r"crowns?|king|queen", "balloon": r"balloons?", "flowers": r"flowers?|bouquet|roses|daffodils?", "brush": r"brush\w*|broom|sweep\w*|mop\w*", "duck": r"ducks?|rubber duck|bubble bath", "chair": r"(?:arm)?chairs?|sofa|settee",
+    "pillow": r"pillows?|cushions?", "tv": r"telly|tv|television|remote", "carrot": r"carrots?|veg\w*", "spade": r"spades?|shovel|compost|soil", "trophy": r"trophy|medal|prize|award|champion", "guitar": r"guitar|band|busking",
+    "scarf": r"scarf|scarves|blankets?", "soup": r"soup|grapes|medicine|porridge", "bike": r"bikes?|bicycles?|scooter", "pizza": r"pizzas?|takeaway|chippy",
 }
-NEW = ("alarm_clock", "fridge", "milk", "sandwich", "crisps", "glue_stick", "mug", "kettle", "toaster", "bread", "bank_card", "phone", "tablet", "laptop", "cash",
+NEW = ("alarm_clock", "fridge", "milk", "sandwich", "crisps", "glue_stick", "mug", "kettle", "bone", "ball", "cake", "biscuit", "sock", "hat", "crown", "balloon", "flowers", "brush", "duck", "chair", "pillow", "tv", "carrot", "spade", "trophy", "guitar", "scarf", "soup", "bike", "pizza", "toaster", "bread", "bank_card", "phone", "tablet", "laptop", "cash",
        "keys", "shopping_bag", "letter", "bin", "bus", "car")
 LARGE = ("fridge", "bin", "door", "vending_machine", "checkout", "trolley", "umbrella", "storm_cloud", "cloud")
 
@@ -181,6 +185,9 @@ def build(name, api, col, root):
     def tube(at, radius, depth, colour, rough=.35, turn=(0, 0, 0), top=None, edge=.012):
         return finish(api.cylinder(name, col, root, at, radius, depth, "steel", 48, turn, top), colour, rough, edge)
 
+    def blob(at, across, colour, rough=.4):
+        return people._ball(name, col, root, at, (across,) * 3, colour, rough, 24)
+
     def ring(at, big, small, colour, turn=(0, 0, 0), part=1., rough=.3):
         n, k = 40, 12
         v, f = [], []
@@ -277,6 +284,118 @@ def build(name, api, col, root):
         tube((0, 0, .51), .045, .06, "e3172b", .3, edge=.015)
         tube((-.26, 0, .33), .035, .2, "3fc1c9", .2, (0, -.95, 0), top=.055)
         ring((.21, 0, .28), .15, .034, "2a2233", flat, rough=.35)
+    elif name == "bone":
+        tube((0, 0, .18), .06, .5, "fff6e0", .4, (0, math.pi / 2, 0), edge=.02)
+        for x in (-.27, .27):
+            for z in (.11, .25):
+                blob((x, 0, z), .19, "fff6e0")
+    elif name == "ball":
+        blob((0, 0, .22), .44, "d8ef3c", .7)
+        ring((0, 0, .22), .215, .016, "fffdf5", (.9, .3, 0), rough=.6)
+    elif name == "cake":
+        tube((0, 0, .03), .36, .04, "fffdf5", .3)
+        tube((0, 0, .18), .29, .28, "f6b0c8", .5, edge=.03)
+        tube((0, 0, .335), .3, .07, "fffdf5", .5, edge=.03)
+        for n in range(5):
+            a = n / 5 * math.tau
+            tube((.17 * math.cos(a), .17 * math.sin(a), .44), .018, .16, ("4fa8ff", "ffd21f", "62c96b")[n % 3], .5)
+            blob((.17 * math.cos(a), .17 * math.sin(a), .55), .05, "ff9a2e", .3)
+    elif name == "biscuit":
+        tube((0, 0, .26), .26, .09, "d9a25a", .8, flat, edge=.03)
+        for n in range(9):
+            a, r = n * 2.4, .05 + .018 * n
+            blob((r * math.cos(a), -.05, .26 + r * math.sin(a)), .045, "4a2a18", .6)
+    elif name == "sock":
+        tube((0, 0, .36), .11, .42, "ffd21f", .8, edge=.03)
+        tube((-.1, 0, .1), .105, .34, "ffd21f", .8, (0, math.pi / 2, 0), edge=.05)
+        for z in (.34, .44, .54):
+            tube((0, 0, z), .116, .035, "e3172b", .8)
+    elif name == "hat":
+        tube((0, 0, .03), .34, .045, "2a2233", .5, edge=.015)
+        tube((0, 0, .2), .2, .32, "2a2233", .5, top=.215, edge=.02)
+        tube((0, 0, .09), .208, .07, "e3172b", .5)
+    elif name == "crown":
+        tube((0, 0, .09), .27, .16, "ffc21f", .2, edge=.015)
+        for n in range(7):
+            a = n / 7 * math.tau
+            tube((.25 * math.cos(a), .25 * math.sin(a), .25), .07, .2, "ffc21f", .2, top=.008)
+            blob((.25 * math.cos(a), .25 * math.sin(a), .37), .06, "e3172b", .15)
+    elif name == "balloon":
+        blob((0, 0, .66), .5, "ff4b6e", .15)
+        tube((0, 0, .4), .045, .05, "ff4b6e", .2, top=.012)
+        tube((0, 0, .2), .008, .38, "fffdf5", .6)
+    elif name == "flowers":
+        tube((0, 0, .2), .06, .4, "62c96b", .6, top=.13)
+        for n, c in enumerate(("ff5fa2", "ffd21f", "fffdf5", "8a6bff", "ff7a45")):
+            a = n / 5 * math.tau
+            x, z = .13 * math.cos(a), .5 + .1 * math.sin(a)
+            for k in range(6):
+                b = k / 6 * math.tau
+                blob((x + .055 * math.cos(b), -.02, z + .055 * math.sin(b)), .07, c, .6)
+            blob((x, -.055, z), .055, "ffb01f", .5)
+    elif name == "brush":
+        tube((0, 0, .72), .022, .9, "d9a25a", .6)
+        box((0, 0, .26), (.46, .13, .08), "e3172b", .03)
+        box((0, 0, .12), (.44, .12, .22), "ffd98a", .02, .9)
+    elif name == "duck":
+        blob((0, 0, .17), .42, "ffd21f", .25)
+        blob((-.12, 0, .4), .27, "ffd21f", .25)
+        box((-.28, 0, .38), (.12, .12, .04), "ff8a1f", .018)
+        for y in (-.075, .075):
+            blob((-.2, y - .01, .45), .045, "15121f", .2)
+    elif name == "chair":
+        box((0, 0, .32), (.7, .62, .24), "3fa37a", .09, .8)
+        box((0, .27, .62), (.7, .18, .7), "3fa37a", .08, .8)
+        for x in (-.36, .36):
+            box((x, 0, .42), (.15, .64, .42), "358c69", .065, .8)
+    elif name == "pillow":
+        box((0, 0, .18), (.8, .5, .3), "fffdf5", .14, .9)
+    elif name == "tv":
+        box((0, 0, .42), (1.0, .1, .62), "1c1a24", .03, .25)
+        box((0, -.055, .42), (.92, .012, .54), "59c1ff", .01, .15)
+        box((0, 0, .05), (.4, .24, .05), "1c1a24", .015)
+        tube((0, 0, .09), .03, .1, "1c1a24")
+    elif name == "carrot":
+        tube((0, 0, .3), .03, .52, "ff8a1f", .6, top=.12, edge=.01)
+        for x in (-.05, 0, .05):
+            tube((x, 0, .65), .02, .2, "4fae4f", .7, (0, x * 6, 0), top=.035)
+    elif name == "spade":
+        tube((0, 0, .75), .025, .7, "b97f4b", .6)
+        box((0, 0, 1.1), (.22, .05, .05), "b97f4b", .02, .6)
+        box((0, 0, .22), (.3, .035, .42), "aeb9c6", .015, .25)
+    elif name == "trophy":
+        tube((0, 0, .05), .17, .1, "2a2233", .4)
+        tube((0, 0, .18), .035, .18, "ffc21f", .15)
+        tube((0, 0, .42), .07, .34, "ffc21f", .15, top=.21, edge=.01)
+        for x in (-.2, .2):
+            ring((x, 0, .45), .09, .02, "ffc21f", flat, rough=.15)
+    elif name == "guitar":
+        for z, r in ((.24, .24), (.5, .18)):
+            tube((0, 0, z), r, .1, "d97a2e", .25, flat, edge=.02)
+        tube((0, -.056, .42), .07, .01, "2a1a12", .5, flat)
+        box((0, -.03, .88), (.07, .05, .56), "4a2a18", .01, .4)
+        box((0, -.03, 1.2), (.12, .05, .14), "2a2233", .02, .4)
+    elif name == "scarf":
+        ring((0, 0, .3), .2, .075, "ff5f4a", rough=.9)
+        for n, x in enumerate((.1, .2)):
+            box((x, -.18, .12), (.1, .05, .34), ("ff5f4a", "fff6e0")[n], .02, .95, (0, .15, 0))
+    elif name == "soup":
+        tube((0, 0, .12), .13, .22, "fffdf5", .2, top=.28, edge=.015)
+        tube((0, 0, .215), .25, .02, "ff8a3c", .2)
+        tube((.2, -.05, .34), .014, .36, "c9d2dc", .15, (0, .7, 0))
+    elif name == "bike":
+        for x in (-.36, .36):
+            ring((x, 0, .24), .21, .024, "2a2233", flat)
+        for (x, z, r, l) in ((-.02, .42, .95, .42), (.2, .42, -.35, .42), (.06, .6, 1.57, .4)):
+            tube((x, 0, z), .022, l, "e3172b", .25, (0, r, 0))
+        box((-.14, 0, .66), (.2, .09, .05), "2a2233", .02)
+        tube((.28, 0, .72), .018, .34, "2a2233", .3, flat)
+    elif name == "pizza":
+        tube((0, 0, .03), .36, .05, "d9a25a", .8, edge=.02)
+        tube((0, 0, .06), .31, .03, "ffc94a", .5)
+        for n in range(7):
+            a, r = n * 2.4, .06 + .03 * n
+            tube((r * math.cos(a), r * math.sin(a), .08), .05, .02, "d6382c", .5)
     elif name == "toaster":
         box((0, 0, .26), (.72, .38, .46), "ff6b4a", .12, .2)
         box((0, 0, .03), (.66, .34, .06), "2a2233", .02)

@@ -240,6 +240,25 @@ RULES = (
     "Weak, never do this: 'Your phone is your manager. It wants a bonus in quid. Pretend it's a broken clock. It'll ask for directions.' Four different jokes, nothing follows, nothing to film.\n")
 
 
+SEE = (
+    "WE SEE EVERY WORD. While the voice says it, the film shows exactly that, a new picture every few words. So every few words must be one thing being done to one real object.\n"
+    "  No: 'you don't know where it's been.' There is nothing to look at. Yes: 'a sock comes out of the plughole.'\n"
+    "  No: 'it gets a bit much.' Yes: 'it digs up the garden and steals your cake.'\n"
+    "  Things we film brilliantly: it follows you, chases somebody, barks at something, digs up the garden, steals something and legs it, drives your car, rides a bike, sits in your chair, sleeps in your bed while you take the floor, "
+    "boils over, floods the kitchen, sneezes, stinks, laughs at you, stares at you, dances, leaves you a note, packs a suitcase, knocks at the door, grows, shrinks, blows up, floats off, loads of something pour out of it, a queue of them, "
+    "an exact number of them turn up; you push it, throw it, whack it, hammer it, shout at it, hide from it, hug it, bath it, put a hat or a crown on it, walk it on a lead, shut the door on it, pay for it, ring somebody about it.\n"
+    "  Objects we have: bone, ball, cake, biscuits, sock, hat, crown, balloon, flowers, brush, rubber duck, armchair, pillow, telly, carrot, spade, trophy, guitar, scarf, soup, bike, pizza, kettle, crisps, mug of tea, car, umbrella, cash, letter, parcel, sandwich.\n")
+
+
+def unseen(thing, line):
+    """Words in this line that would leave the screen with nothing to show."""
+    from studio import beats
+    blank = beats.unseen(line, thing)
+    if len(blank) == 1 and len(blank[0].split()) <= 7:
+        return []  # one dry aside a line is part of the joke, and he acts it out
+    return [f"there is nothing to see in '{bit}'; say something being done to a real object" for bit in blank]
+
+
 def at(agent, doing):
     """Tells the factory floor who is doing what right now. The worker replaces this."""
 
@@ -422,9 +441,9 @@ def next_line(generate, world, thing, lines, opening, learned="", after=(), why=
     note_for = chains.outline(world, opening).split("\n")[n - 1].split(": ", 1)[1] if n else f"If {opening}, ..."
     story = "\n".join(f"{i}. {x}" for i, x in enumerate(lines, 1)) or "(nothing yet)"
     ahead = "\nWhat comes after it, already written:\n" + "\n".join(f"{i}. {x}" for i, x in enumerate(after, n + 2)) if after else ""
-    good, faults = [], [why] if why else []
+    good, fair, faults = [], [], [why] if why else []
     for heat in (.9, 1.0, 1.1, 1.2):
-        reply = generate(f"{brief('writer')}{RULES}\n{HUMAN}{tone()}{learned}\n"
+        reply = generate(f"{brief('writer')}{RULES}{SEE}\n{HUMAN}{tone()}{learned}\n"
                          f"You are writing about a {name}. It is treated like {world}; nobody finds that odd and nobody says so.\nThe script so far:\n{story}{ahead}\n\n"
                          f"Now line {n + 1}. {JOB[n]}\nWhat happens in it (notes, capitals must appear in ordinary letters): {note_for}\n"
                          f"How that line went in other videos, for the tone only:\n" + "\n".join(f"- {e[n]}" for e in [*others, model])
@@ -442,12 +461,18 @@ def next_line(generate, world, thing, lines, opening, learned="", after=(), why=
             wrong += [f"another video already says '{before[:90]}'"] if (before := told(n, line)) else []
             if line in good:
                 continue
+            if not wrong and (blank := unseen(thing, line)):
+                fair.append((len(blank), line))  # sound, but part of it has no picture
+                faults += blank
+                continue
             if wrong:
                 faults += wrong
             else:
                 good.append(line)
         if len(good) >= 3 or (good and heat > .95):
             break
+    if not good and fair:
+        good = [min(fair)[1]]
     if not good:
         raise RuntimeError(f"line {n + 1} would not come right: " + "; ".join(dict.fromkeys(faults))[:300])
     if len(good) == 1:
@@ -463,7 +488,7 @@ def draft(generate, world, thing, opening, learned=""):
     name = chains.THINGS.get(thing, thing.replace("_", " "))
     at("writer", f"Writing about a {name}")
     model, other = random.sample([e for w, e in EXAMPLES if w != world], 2)  # its own world's example gets copied, so it is never shown
-    reply = generate(f"{brief('writer')}{RULES}\n{HUMAN}{tone()}\n{BLUEPRINT}{learned}\n"
+    reply = generate(f"{brief('writer')}{RULES}{SEE}\n{HUMAN}{tone()}\n{BLUEPRINT}{learned}\n"
                      "A finished script, for the voice:\n" + "\n".join(f"{i}. {x}" for i, x in enumerate(other, 1))
                      + "\n\nAnother, from a different video:\n" + "\n".join(f"{i}. {x}" for i, x in enumerate(model, 1))
                      + f"\n\nWrite a new one about a {name}, at least as good. Before you write, think about: what is particular to a {name} (its parts, noises, what people do and say about it); "
@@ -507,6 +532,7 @@ def faults(world, thing, lines, opening):
         same = next((c for _, e in EXAMPLES if n and (c := chains.copied(line, e[n], 10))), "")
         if same:
             wrong.append(f"'{same}' is from another video")
+        wrong += unseen(thing, line)
         if before := told(n, line):
             wrong.append(f"another video already says '{before[:90]}', so find a different detail")
         if wrong:
@@ -562,7 +588,7 @@ def pictures(generate, lines, scenes, thing):
                            f"Give every piece its own picture. The {name} is 'the thing' and he is our host.\n{ask}\n\n"
                            "Pictures you can film:\n" + "\n".join(f"- {k}: {STAGINGS[k]}" for k in names)
                          + "\n- says: somebody leans in and says it, with the words in a bubble (only for words in quotation marks)\n- day: a page is torn off a giant calendar (only when a day is all the piece is about)\n"
-                           "- face: close on his deadpan face (only for a remark with nothing to show, once a line at most)\n"
+                           ""
                            "Take the words literally: if it says follows you home, show follow; if it says barks at the kettle, show bark with a mug. Never the same picture twice in a row.\n"
                            f"with is a second object in the picture, only for {', '.join(beats.acts.PAIRS)}, one of {sorted(WORDS)}, or null.\nplace is one of {sorted(NEAR)}, wherever it would really happen.\n"
                            'Reply with JSON only: {"pictures": [{"piece": "1a", "picture": str, "with": str or null, "place": str}]}')
@@ -571,12 +597,12 @@ def pictures(generate, lines, scenes, thing):
             own = {b["from"]: b for b in beats.plan({**out[n], "first": n == 0})}
             shown = []
             for k, (a, b) in enumerate(pairs):
-                r, base = rows.get(f"{n + 1}{chr(97 + k)}", {}), own.get(a, {"from": a, "staging": "hold", "face": True})
+                r, base = rows.get(f"{n + 1}{chr(97 + k)}", {}), own.get(a, {"from": a, "staging": "act"})
                 pick = r.get("picture")
-                if base["staging"] in ("says",) or pick not in {*names, "day", "face"} or (pick == "day" and not base.get("quote")):
+                if base["staging"] not in ("act", "show") or pick in ("hold", "face") or pick not in {*names, "day", "face"} or (pick == "day" and not base.get("quote")):
                     shown.append(base)  # a quote is always seen being said; anything unusable falls back to the words themselves
                     continue
-                beat = {"from": a, "staging": "hold" if pick == "face" else pick, **({"face": True} if pick == "face" else {}), **{key: base[key] for key in ("plain", "quote") if key in base}}
+                beat = {"from": a, "staging": pick, **{key: base[key] for key in ("plain", "quote", "location") if key in base}}
                 if isinstance(r.get("with"), str) and r["with"] != thing and pick in beats.acts.PAIRS:
                     beat["with"] = r["with"]
                 if isinstance(r.get("place"), str):

@@ -124,8 +124,8 @@ def complete(shot,api,r):
         rug=api.mesh("displaced mat",c,None,v,f,"navy");t=bpy.data.textures.new("Woven relief",type="CLOUDS");t.noise_scale=.07
         mod=rug.modifiers.new("Woven displacement","DISPLACE");mod.texture=t;mod.strength=.03;mod.mid_level=.3;mod.direction="Z";mod.texture_coords="GLOBAL"
         mark("displacement_mapping","Height texture displaces a subdivided floor mat")
-    drift=_dust(shot,api)
-    if outdoor:
+    clean=bool(shot.get("gag"));drift=(lambda t:None) if clean else _dust(shot,api)  # the clay films are spotless: no specks, no puddles
+    if outdoor and not clean:
         flow=_water(shot,api)
         mark("flow_maps","Two-phase flow field moves the ripples on a wet patch");mark("planar_reflections","Mirror-smooth water with a plane probe")
     else:
@@ -143,7 +143,7 @@ def complete(shot,api,r):
     if s.render.engine!="CYCLES":
         s.eevee.use_raytracing=True;s.eevee.use_fast_gi=True
     mark("ambient_occlusion","Ambient occlusion from the renderer")
-    if _glow(s,1.1):mark("bloom","Compositor glare on bright highlights")
+    if _glow(s,2.6 if clean else 1.1):mark("bloom","Compositor glare on bright highlights")
     def update(i):
         sec=i/max(1,s.render.fps);flow(sec);drift(sec)
     shot["graphics_update"]=update;update(0)
