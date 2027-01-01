@@ -229,7 +229,10 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
       const sin=Math.sin(cam.yaw),cos=Math.cos(cam.yaw),len=Math.hypot(fwd,side)||1;let wx=(-sin*fwd+cos*side)/len*mag*top,wz=(-cos*fwd-sin*side)/len*mag*top;
       if(sliding){wx=Math.sin(player.slideYaw)*top*.85+wx*.15;wz=Math.cos(player.slideYaw)*top*.85+wz*.15}
       const rate=player.board?3.4:!player.grounded?(boost>1?3.2:6.5):sliding?9:mag>.01?11:14;
-      if(st.push){player.vx=st.push.x;player.vz=st.push.z}else{player.vx=damp(player.vx,wx,rate,dt);player.vz=damp(player.vz,wz,rate,dt)}
+      // A pad throw stays aimed until your feet touch something, even if a stomp stretches the flight.
+      if(player.launch){player.launch.t-=dt;if(player.grounded||player.y<player.launch.from-4)player.launch=null}
+      const go=player.launch;
+      if(st.push){player.vx=st.push.x;player.vz=st.push.z}else if(go){const left=Math.max(go.t,.22);player.vx=(go.x-player.x)/left+wx*.15;player.vz=(go.z-player.z)/left+wz*.15}else{player.vx=damp(player.vx,wx,rate,dt);player.vz=damp(player.vz,wz,rate,dt)}
       const bx=player.x,bz=player.z;
       // Fast moves are taken in short steps so nothing thin can be jumped through.
       const far=Math.hypot(player.vx,player.vz)*dt,bits=Math.max(1,Math.ceil(far/.4));for(let i=0;i<bits;i++)glide(player.vx*dt/bits,player.vz*dt/bits);
@@ -239,7 +242,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
       if(player.buffer>0&&!busy){
         if(player.coyote>0){const hop=landed<.17&&speed>6.5;if(player.slide>0){player.slide=0;rushLeft=2.4;boost=Math.max(boost,3.4)}else if(hop){boost=Math.min(6.4,boost+1.1);kick=Math.max(kick,3)}
           player.vy=7.4*st.jump;player.buffer=player.coyote=0;player.grounded=false;player.boing=false;player.squash=-.55;game.jumps(0);sound.jump()}
-        else if(game.jumps()<game.air()&&!player.grounded){game.jumps(game.jumps()+1);player.vy=7.1*st.jump;player.buffer=0;player.boing=false;flip=.44;sound.flip();fx.ring(player.x,player.y+.1,player.z,{color:PICKS[l.who].color,to:1.5,life:.3});fx.burst(player.x,player.y+.1,player.z,8,{color:['#fff',PICKS[l.who].color],speed:3,up:-1})}}
+        else if(game.jumps()<game.air()&&!player.grounded){game.jumps(game.jumps()+1);player.vy=7.1*st.jump;player.launch=null;player.buffer=0;player.boing=false;flip=.44;sound.flip();fx.ring(player.x,player.y+.1,player.z,{color:PICKS[l.who].color,to:1.5,life:.3});fx.burst(player.x,player.y+.1,player.z,8,{color:['#fff',PICKS[l.who].color],speed:3,up:-1})}}
       // Letting go early gives a smaller hop; falling is quicker than rising.
       if(player.vy<=0)player.boing=false;player.vy-=(player.vy<0?25:player.held||player.boing||st.push?18:34)*dt;player.vy=Math.max(player.vy,-st.fall,-32);const fell=player.vy;
       if(player.vy>0&&game.roof(player.x,player.y,player.z,player.tall))player.vy=0;

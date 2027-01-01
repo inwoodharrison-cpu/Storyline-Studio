@@ -80,6 +80,7 @@ function laser(p,x,y,z,w,yaw,on=1.3,off=1.5,shift=0){const g=new THREE.Group(),b
 // Lays platforms one after another and remembers the route, so reach can be checked and a guide can follow it.
 function trail(p,skin){
   let x=0,y=0,z=0,w=6,d=6,dir=0;const route=p.route=[];
+  let aim=null;
   const T={
     get at(){return{x,y,z}},
     turn(a){dir=a;return T},
@@ -87,6 +88,7 @@ function trail(p,skin){
       const fx=Math.round(Math.sin(dir)),fz=-Math.round(Math.cos(dir)),along=Math.abs(fx)?w:d,nalong=Math.abs(fx)?nw:nd,step=along/2+gap+nalong/2;
       x+=fx*step-fz*side;z+=fz*step+fx*side;y+=up;w=nw;d=nd;
       const b=p.solid(x,y-(thin||1.2),z,w,thin||1.2,d);route.push({x,y,z,w,d,gap,up,move,pad});
+      if(aim){aim.to={x,y,z};aim=null} // a pad throws you at whatever comes after it
       if(move||fall){const g=piece(q=>skin(q,0,0,0,w,d,route.length,look));g.position.set(x,y,z);p.group.add(g);p.movers.push({g,b,x,y,z,w,d,high:thin||1.2,move,fall,t:0,down:0,dx:0,dy:0,dz:0})}
       else skin(p.k,x,y,z,w,d,route.length,look);
       return T},
@@ -97,7 +99,7 @@ function trail(p,skin){
     foe(kind='walk',ox=0,oz=0,range=1.6){foe(p,kind,x+ox,y+(kind==='fly'?1.1:0),z+oz,range);return T},
     pole(len,speed,c){pole(p,x,y,z,len,speed,c);return T},
     laser(span,yaw=0,on,off,shift,oz=0){laser(p,x,y,z+oz,span,yaw,on,off,shift);return T},
-    pad(power,mesh){const m=mesh?.();if(m){m.position.set(x,y,z);p.group.add(m)}p.pad(x,y,z,1.5,power,m);return T},
+    pad(power,mesh){const m=mesh?.();if(m){m.position.set(x,y,z);p.group.add(m)}p.pad(x,y,z,1.5,power,m);aim=p.pads.at(-1);return T},
     check(){p.checkpoint(x+(Math.abs(Math.cos(dir))>.5?w/2-.6:0),y,z+(Math.abs(Math.sin(dir))>.5?d/2-.6:0),-dir);const c=p.checks.at(-1);c.rx=x;c.rz=z;return T},
     finish(){p.goal=finishLine(p,x,y,z,-dir);return T}
   };return T;
