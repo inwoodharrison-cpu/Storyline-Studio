@@ -1,3 +1,4 @@
+import {gate} from './walkPortal.js';
 // Every world outside the factory: the Backlot you roam, five levels and the boss.
 // Each doubles as a film set, so nothing here relies on being played.
 import * as THREE from 'three';
@@ -10,6 +11,7 @@ import {sign} from './walkWorld.js';
 import {buildShop} from './walkShop.js';
 import {buildTown,built,site,SITES} from './walkTown.js';
 import {onHQ} from './walkHQ.js';
+import {cosmos,cosmosSky,deck,deckMaterial} from './walkCosmos.js';
 import breakfastView from './worlds/breakfast.webp';
 import gardenView from './worlds/garden.webp';
 import pillowsView from './worlds/pillows.webp';
@@ -40,7 +42,7 @@ const NEED={
   neon:['vending','payphone','phonebox','aircon','bins','utility','streetlamp'],
   boss:['alarm','pocketwatch'],
   backlot:['treewood','shrub2','gazania','fern','dandelion','mossrocks','streetlamp','bench','picnic','crate','crate2','barrel','football','balloon','cinecam','projector','chalkboard','floodlights','sofa','treasure','megaphone','aircon','shutter','bins','phonebox','pot','toadstool','sunflower','washer2','pillow','bed','vending','alarm','croissant','pancakes','teaset']};
-const AIR={backlot:['leaves','pollen'],breakfast:['steam'],garden:['pollen','leaves'],pillows:['feathers'],laundry:['bubbles'],neon:['rain'],boss:['embers']};
+const AIR={backlot:['pollen'],breakfast:['steam'],garden:['pollen','leaves'],pillows:['feathers'],laundry:['bubbles'],neon:['rain'],boss:['embers']};
 const GOLD='#ffc83d',INK='#241a4d',PAPER='#fff8ea',V=(x,y,z)=>new THREE.Vector3(x,y,z);
 const glass=(color,opacity=.35)=>new THREE.MeshBasicMaterial({color,transparent:true,opacity,depthWrite:false,side:THREE.DoubleSide,toneMapped:false});
 
@@ -112,38 +114,7 @@ function finishLine(p,x,y,z,yaw){
   const g=piece(q=>{for(const s of[-1,1]){q.with({metal:.45,rough:.3}).ring('#ffc83d',1.05,.17,s*2.3,1.25,0,0);for(let i=0;i<5;i++){const a=i*1.257;q.ring('#ffc83d',.27,.1,s*2.3+Math.cos(a)*.6,1.25+Math.sin(a)*.6,0,0)}q.cyl('#ffc83d',.2,.2,.3,s*2.3,1.25,0,Math.PI/2);q.with({rough:.5}).cyl(INK,.11,.15,4.4,s*2.3,2.2,-.25);q.ball('#ff4d9d',.24,s*2.3,4.5,-.25)}
     for(let r=0;r<2;r++)for(let i=0;i<10;i++)q.box((i+r)%2?INK:'#fff',.47,.42,.12,-2.12+i*.47,3.5+r*.42,-.25,0,.02);for(let i=0;i<8;i++)for(let r=0;r<2;r++)q.box((i+r)%2?INK:'#fff',.5,.05,.5,-1.75+i*.5,.02,-.25+r*.5,0,.01)});
   const s=sign(3,.85,100);s.position.set(0,5,-.2);s.userData.write(['Finish'],GOLD);g.add(s);g.position.set(x,y,z);g.rotation.y=yaw;p.group.add(g);return{x,y,z,yaw}}
-// Every way in is an object from the world behind it, and what you see through it is that world.
-const round=(w,h,r)=>{const s=new THREE.Shape(),x=-w/2,y=-h/2;s.moveTo(x+r,y);s.lineTo(x+w-r,y);s.quadraticCurveTo(x+w,y,x+w,y+r);s.lineTo(x+w,y+h-r);s.quadraticCurveTo(x+w,y+h,x+w-r,y+h);s.lineTo(x+r,y+h);s.quadraticCurveTo(x,y+h,x,y+h-r);s.lineTo(x,y+r);s.quadraticCurveTo(x,y,x+r,y);return s};
-const DOORS={
-  // A studio loading bay with its shutter rolled up.
-  backlot:{y:2.35,shape:()=>round(4,4.1,.1),label:6.1,make(q){q.with({rough:.45});for(const s of[-1,1]){q.box('#4a3399',.7,4.9,1,s*2.35,2.45,0,0,.1);for(let i=0;i<6;i++)q.box(i%2?INK:'#ffc83d',.72,.4,1.02,s*2.35,.5+i*.4,0,0,.03)}q.with({metal:.4,rough:.35});for(let i=0;i<5;i++)q.cyl(i%2?'#c9d3ea':'#aab4d4',.14,.14,4.2,0,4.3+i*.2,.2,0,Math.PI/2);q.cyl('#8f9bc0',.42,.42,4.5,0,5.1,-.1,0,Math.PI/2);q.with({rough:.4}).ball('#ff4d4d',.2,1.9,5.6,.3)}},
-  factory:{y:2.35,shape:()=>round(4,4.1,.1),label:6.1,make(q){DOORS.backlot.make(q);q.with({metal:.4,rough:.3}).ring('#ffc83d',.85,.16,-3,1.1,.2,0);for(let i=0;i<8;i++){const a=i*.785;q.box('#ffc83d',.3,.34,.28,-3+Math.cos(a)*1.05,1.1+Math.sin(a)*1.05,.2,0,.04,a-Math.PI/2)}}},
-  // A slice of toast standing up, butter still on it, crust all round.
-  breakfast:{y:2.5,shape:()=>round(3.5,3.6,1),label:5.9,make(q){q.with({tex:'crumb',rough:.85});for(const s of[-1,1]){q.box('#b9743a',.75,4,1,s*2.1,2.35,0,0,.34);q.ball('#b9743a',.95,s*1.5,4.55,0,1.1,.85,.55)}q.box('#b9743a',4,.95,1,0,4.75,0,0,.4);q.box('#b9743a',4.9,.75,1,0,.38,0,0,.3);q.with({rough:.2}).box('#ffe27a',1.15,.26,1.15,1.5,5.42,0,.4,.1);q.ball('#ffe27a',.3,1.9,4.6,.5,.8,1.7,.5);q.ball('#ffe27a',.22,1.35,4.75,.52,.8,1.5,.5);q.with({metal:.7,rough:.25}).cyl('#dfe6f5',.09,.09,4.4,-3,2.2,.2,0,.12);q.ball('#dfe6f5',.55,-3.28,4.6,.2,.8,1.2,.3)}},
-  // A flower big enough to walk into.
-  garden:{y:3,shape:()=>new THREE.Shape().absarc(0,0,1.75,0,Math.PI*2),label:6.9,make(q){q.with({rough:.6});for(let i=0;i<12;i++){const a=i/12*6.283;q.ball(i%2?'#ff7ab8':'#ff9ecb',.85,Math.cos(a)*2.35,3+Math.sin(a)*2.35,-.15-(i%2)*.15,1.15,1.15,.4)}q.with({tex:'knit'}).ring('#ffc83d',1.85,.3,0,3,.05,0);q.with({rough:.6});for(const s of[-1,1])q.ball('#4fb04a',1.1,s*1.7,.35,.2,1.5,.3,.7)}},
-  // A bed stood on end, with the covers pulled back.
-  pillows:{y:2.6,shape:()=>round(3.1,3.9,.35),label:6.3,make(q){q.with({tex:'plank',rough:.5});for(const s of[-1,1]){q.box('#a06a45',.5,5,.9,s*2.05,2.5,0,0,.18);q.ball('#ffc83d',.34,s*2.05,5.2,0)}q.box('#a06a45',4.1,.9,.6,0,4.95,0,0,.35);q.with({tex:'knit',rough:.95});for(const s of[-1,1])q.box('#fff6fb',1.55,.75,.55,s*.8,4.5,.32,0,.25,s*.06);q.box('#7f8cff',4.3,1.15,1,0,.5,.25,0,.4);q.box('#ffe08a',4.32,.26,1.04,0,.98,.25,0,.12)}},
-  // The washing machine. You go in through the drum.
-  laundry:{y:2.5,shape:()=>new THREE.Shape().absarc(0,0,1.62,0,Math.PI*2),label:6.1,make(q){q.with({rough:.25});q.box('#f4f8ff',1.1,5.2,1.5,-2.15,2.6,0,0,.3);q.box('#f4f8ff',1.1,5.2,1.5,2.15,2.6,0,0,.3);q.box('#f4f8ff',5,1.25,1.5,0,4.65,0,0,.3);q.box('#f4f8ff',5,.95,1.5,0,.46,0,0,.3);q.with({metal:.6,rough:.25}).ring('#a9b9d2',1.82,.27,0,2.5,.72,0);q.ring('#dfe9f8',2.02,.3,0,2.5,.5,0);q.with({rough:.3}).box('#2d4f86',1.7,.55,.1,-1.05,4.7,.76,0,.08);q.cyl('#ff4d9d',.3,.34,.24,1.5,4.7,.82,Math.PI/2);q.cyl('#37d6ff',.16,.16,.2,.75,4.7,.8,Math.PI/2);for(const[x,y,r]of[[-1.3,.5,.34],[-.7,.3,.24],[1.2,.35,.3],[1.7,.7,.2]])q.ball('#ffffff',r,x,y,.95)}},
-  // A drinks machine on a night street.
-  neon:{y:2.45,shape:()=>round(2.9,3.3,.12),label:6.2,make(q){q.with({rough:.35,metal:.2});for(const s of[-1,1]){q.box('#33246e',.75,5.2,1.5,s*1.85,2.6,0,0,.14);q.flat('#ff4d9d',.09,4.5,.06,s*1.55,2.6,.77,0,true)}q.box('#33246e',4.4,1.05,1.5,0,4.68,0,0,.14);q.box('#33246e',4.4,.8,1.5,0,.4,0,0,.14);q.flat('#37d6ff',2.9,.09,.06,0,4.16,.77,0,true);q.flat('#37d6ff',2.9,.09,.06,0,.76,.77,0,true);for(let i=0;i<5;i++)q.cyl(['#ff4d9d','#ffd21f','#7cf29a','#37d6ff','#b085ff'][i],.17,.17,.5,-1.2+i*.6,4.7,.8,0,0,16,true);q.box('#120a2e',1.7,.3,.1,0,.38,.76,0,.06);q.box('#ffd21f',.28,.5,.1,1.85,2.3,.78,0,.05)}},
-  // The boss's own alarm clock, bells and all.
-  boss:{y:3.3,shape:()=>new THREE.Shape().absarc(0,0,2.1,0,Math.PI*2),label:8,make(q){q.with({rough:.3});q.cyl('#ff4d4d',2.75,2.75,.01,0,3.3,-.5,Math.PI/2,0,48);q.ring('#ff4d4d',2.5,.45,0,3.3,0,0);q.with({metal:.5,rough:.25}).ring('#ffc83d',2.18,.14,0,3.3,.38,0);for(const s of[-1,1]){q.ball('#ffc83d',.85,s*1.65,6,0,1,.8,1);q.cyl('#ffc83d',.12,.12,.8,s*1.35,5.5,0,0,s*.4);q.cyl(INK,.2,.32,1.1,s*1.55,.6,0,0,-s*.3)}q.cyl('#ffc83d',.1,.1,.9,0,6.15,0);q.ball('#ffc83d',.24,0,6.65,0)}}
-};
-const loader=new THREE.TextureLoader();
-export function door(p,key,x,z,yaw,color,title){
-  const D=DOORS[key],g=piece(q=>{D.make(q);q.with({tex:'tile',rough:.6}).box('#4a3399',5.4,.16,2.6,0,.06,.3,0,.07)}),map=loader.load(VIEWS[key]);map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=8;
-  const geo=new THREE.ShapeGeometry(D.shape(),36),b=new THREE.Box3().setFromBufferAttribute(geo.attributes.position),u=geo.attributes.uv,q=geo.attributes.position,side=Math.max(b.max.x-b.min.x,b.max.y-b.min.y);for(let i=0;i<u.count;i++)u.setXY(i,.5+q.getX(i)/side,.5+q.getY(i)/side);
-  // The view shifts as you walk past, as a real window would, and ripples when you are about to step in.
-  const mat=new THREE.ShaderMaterial({side:THREE.DoubleSide,uniforms:{map:{value:map},time:{value:0},near:{value:0},open:{value:1}},vertexShader:'varying vec2 u;varying vec3 v;void main(){u=uv;vec4 p=modelViewMatrix*vec4(position,1.);v=(inverse(modelViewMatrix)*vec4(0.,0.,0.,1.)).xyz-position;gl_Position=projectionMatrix*p;}',
-    fragmentShader:'uniform sampler2D map;uniform float time,near,open;varying vec2 u;varying vec3 v;void main(){vec2 s=(u-.5)*.72-v.xy/max(abs(v.z),2.)*.1;float d=length(u-.5);s+=near*.012*vec2(sin(u.y*26.+time*5.),cos(u.x*24.+time*4.));vec3 c=texture2D(map,clamp(s+.5,.01,.99)).rgb;float g=dot(c,vec3(.3,.6,.1));c=mix(vec3(g)*vec3(.34,.3,.5),c,open);gl_FragColor=vec4(c*(1.-.35*smoothstep(.3,.56,d)),1.);}'});
-  const view=new THREE.Mesh(geo,mat);view.position.set(0,D.y,0);g.add(view);
-  const lock=piece(q=>{q.with({metal:.6,rough:.3}).ring('#c9d3ea',.5,.13,0,.6,0,0);q.with({rough:.35}).box('#ffc83d',1.5,1.2,.45,0,0,0,0,.18);q.cyl(INK,.16,.16,.1,0,.1,.22,Math.PI/2);q.box(INK,.14,.4,.1,0,-.16,.22,0,.03)});lock.position.set(0,D.y-.1,.55);g.add(lock);
-  const s=sign(4.6,.95,100);s.position.set(0,D.label,.15);s.userData.write([title],color);g.add(s);const r=s.clone();r.rotation.y=Math.PI;r.position.z=-.15;g.add(r);g.position.set(x,0,z);g.rotation.y=yaw;p.group.add(g);
-  p.ticks.push(t=>{mat.uniforms.time.value=t;const f=shared.feet.value;mat.uniforms.near.value+=((Math.hypot(f.x-x,f.z-z)<7?1:0)-mat.uniforms.near.value)*.08;if(lock.visible)lock.rotation.z=Math.sin(t*2)*.05});
-  return{x,y:0,z,yaw,allow(on){mat.uniforms.open.value=on?1:0;lock.visible=!on}};
-}
+export const door=(p,key,x,z,yaw,color,title)=>gate(p,key,x,z,yaw,color,VIEWS[key],sign,title);
 const bob=(p,g,amp=.3,speed=1,turn=0)=>{const y=g.position.y,o=g.position.x+g.position.z;p.ticks.push((t,dt)=>{g.position.y=y+Math.sin(t*speed+o)*amp;g.rotation.y+=turn*dt})};
 
 // ---- the levels ----
@@ -254,31 +225,25 @@ const MAKE={
 const TOWN_R=86;
 function backlot(){
   const p=ground('backlot','The Backlot'),q=p.k,R=random(13);
-  p.look={photo:'backlot',at:[.7,0,-.7],light:2.7,clouds:.34,lamp:'#ffeccb',near:110,far:330,env:.78,fill:.06,down:'#7a8a4a'};
+  p.look={photo:'backlot',cosmos:true,at:[.7,0,-.7],light:2.3,clouds:0,lamp:'#ffd9b8',near:120,far:520,env:1,fill:.35,down:'#3a2a6b',haze:'#1a1440',rays:.5};
   p.spawn={x:0,y:0,z:30,yaw:0};p.floor=(x,z)=>Math.hypot(x,z)<TOWN_R||onHQ(x,z)?0:-Infinity;p.fallAt=-3.4;
-  q.with({tex:'grass',rough:.95}).isle('#567a33','#85603f',TOWN_R,0,0,0,20);
-  // The beach has its own sand: the shared surface material went black on the shaded side of a ring this big.
-  {const grain=(rx,ry,n)=>{const t=texture(n).clone();if(n==='sand-c')t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rx,ry);t.needsUpdate=true;return t};
-    const sand=(rx,ry)=>new THREE.MeshStandardMaterial({color:'#fff0c8',map:grain(rx,ry,'sand-c'),normalMap:grain(rx,ry,'sand-n'),roughness:.95,emissive:'#4a3a1c'});
-    const beach=new THREE.Mesh(new THREE.CylinderGeometry(TOWN_R+5,TOWN_R+9,2,96),[sand(200,1),sand(64,64),sand(1,1)]);beach.position.y=-2.2;beach.receiveShadow=true;p.group.add(beach);
-    const bank=new THREE.Mesh(new THREE.CylinderGeometry(TOWN_R+.15,TOWN_R+.9,1.2,96,1,true),new THREE.MeshStandardMaterial({color:'#d8b48c',map:grain(220,1,'soil-c'),normalMap:grain(220,1,'soil-n'),roughness:1,emissive:'#33200f'}));bank.material.map.colorSpace=THREE.SRGBColorSpace;bank.position.y=-.62;p.group.add(bank)}
-  const pave=(w,d,x,z,ry=0,c='#d9b98c')=>q.with({tex:'brick',rough:.8}).box(c,w,.1,d,x,.01,z,ry,.04);
-  q.with({tex:'brick',rough:.8}).cyl('#dcc096',13.5,13.5,.1,0,.02,4,0,0,56);q.ring('#e2a45f',13.5,.22,0,.06,4);pave(6,24,0,27);pave(26,5,24,22);pave(26,5,-24,22);
+  {const below=cosmos(),base=deck(TOWN_R);p.group.add(below.group,base.group);p.ticks.push(t=>{below.tick(t);base.tick(t)})}
+  const pave=(w,d,x,z,ry=0,c='#c9cfe6')=>{q.with({tex:'metal',rough:.32,metal:.75}).box(c,w,.1,d,x,.01,z,ry,.04);const cs=Math.cos(ry),sn=Math.sin(ry),long=d>w,half=(long?w:d)/2-.18,len=(long?d:w)-.3;for(const u of[-half,half]){const ox=long?u:0,oz=long?0:u;q.flat('#46b4ff',long?.09:len,.02,long?len:.09,x+ox*cs+oz*sn,.07,z-ox*sn+oz*cs,ry,1.6)}};
+  q.with({tex:'metal',rough:.28,metal:.8}).cyl('#e4e2ee',13.5,13.5,.1,0,.02,4,0,0,72);q.ring('#1e7bff',13.5,.18,0,.08,4,Math.PI/2,0,true);q.ring('#46b4ff',11.2,.05,0,.08,4,Math.PI/2,0,true);q.ring('#ff7a1a',8.2,.07,0,.08,4,Math.PI/2,0,true);pave(6,24,0,27);pave(26,5,24,22);pave(26,5,-24,22);
   const arrive=(x,z)=>LEVELS.some((l,i)=>{const a=(i-2.5)*.5,g=Math.sin(a),c=Math.cos(a),gx=g*29,gz=5-c*29;return[3,6,9].some(d=>Math.hypot(gx-g*d-x,gz+c*d-z)<6)});
-  const tree=(x,z,s=1)=>{if(arrive(x,z))return;q.tree(x,z,7.2*s,x+z);p.solid(x,0,z,.9*s,2.6*s,.9*s,false)};
-  const lamp=(x,z)=>{q.prop('streetlamp',x,0,z,{h:4.4,ry:Math.atan2(-x,0)});p.solid(x,0,z,.4,3.8,.4,false)};
+    const lamp=(x,z)=>{q.prop('streetlamp',x,0,z,{h:4.4,ry:Math.atan2(-x,0)});p.solid(x,0,z,.4,3.8,.4,false)};
   for(const[x,z]of[[-4.6,20],[4.6,20],[-4.6,34],[4.6,34],[-12,15],[12,15],[-15,0],[15,0]])lamp(x,z);
   // The clapperboard fountain.
   q.with({tex:'tile',rough:.4}).cyl('#eadcff',4.6,4.9,.9,0,.45,4,0,0,48);p.solid(0,0,4,8.4,.9,8.4);const basin=pool(4.12),spray=jets();basin.position.set(0,.92,4);spray.position.set(0,.95,4);p.group.add(basin,spray);q.with({rough:.4}).box('#241a4d',4.4,2.9,.5,0,2.9,4,0,.14);for(let i=0;i<4;i++)q.box(i%2?'#241a4d':'#fff',1.1,.7,.52,-1.65+i*1.1,4.75,4,0,.04);p.solid(0,0,4,4.4,5.1,.6,false);
   const face=sign(4,2.3,110);face.position.set(0,2.85,4.27);face.userData.write(['The Backlot','Pick a world'],GOLD);p.group.add(face);const rear=face.clone();rear.position.z=3.73;rear.rotation.y=Math.PI;p.group.add(rear);
   const clap=piece(k=>{k.with({rough:.4});for(let i=0;i<4;i++)k.box(i%2?'#fff':'#241a4d',1.1,.6,.52,.55+i*1.1,0,0,0,.04)});clap.position.set(-2.2,5.3,4);p.group.add(clap);p.ticks.push(t=>{const u=t%3.2;clap.rotation.z=u<.25?.55*(1-u/.25):u<2.4?0:Math.min(.55,(u-2.4)*.7)});
   // A gate to every level, in an arc.
-  p.gates=LEVELS.map((l,i)=>{const a=(i-2.5)*.5,x=Math.sin(a)*29,z=5-Math.cos(a)*29,g=door(p,l.key,x,z,-a,l.color,l.title);const mx=Math.sin(a)*20.5,mz=5-Math.cos(a)*20.5;pave(4.6,11,mx,mz,-a);q.with({rough:.3});for(const s of[-1,1]){const gx=x+Math.cos(a)*s*3.6,gz=z+Math.sin(a)*s*3.6;q.cyl('#4a3399',.35,.45,1.5,gx,.75,gz);q.ball(l.color,.42,gx,1.8,gz,1,1,1,true);p.solid(gx,0,gz,.8,1.9,.8,false)}
+  p.gates=LEVELS.map((l,i)=>{const a=(i-2.5)*.5,x=Math.sin(a)*29,z=5-Math.cos(a)*29,g=door(p,l.key,x,z,-a,l.color,l.title);const mx=Math.sin(a)*20.5,mz=5-Math.cos(a)*20.5;pave(4.6,11,mx,mz,-a)
     return{...g,level:i,key:l.key,title:l.title,color:l.color,r:2.4}});
   site(p,SITES.shop,buildShop);
   buildTown(p);
   // Football: a pitch, a goal and a ball that rolls.
-  q.with({tex:'grass',rough:.95}).box('#5d8a3a',20,.08,13,36,.03,22,0,.03);for(const s of[-1,1]){q.flat('#fff',19,.04,.16,36,.08,22+s*6);q.flat('#fff',.16,.04,12,36+s*9.5,.08,22)}q.ring('#fff',1.9,.07,36,.06,22);
+  q.with({tex:'metal',rough:.22,metal:.7}).box('#1a2152',20,.08,13,36,.03,22,0,.03);for(let i=-9;i<=9;i+=1.5)q.flat('#2a63c8',.05,.01,12,36+i,.075,22,0,1.2);for(const s of[-1,1]){q.flat('#fff',19,.04,.16,36,.08,22+s*6);q.flat('#fff',.16,.04,12,36+s*9.5,.08,22)}q.ring('#fff',1.9,.07,36,.06,22);
   q.with({rough:.3});for(const s of[-1,1])q.cyl('#fff',.11,.11,2.8,46,1.4,22+s*2.7);q.cyl('#fff',.11,.11,5.4,46,2.8,22,Math.PI/2);for(let i=-5;i<=5;i++)q.cyl('#ffffff',.02,.02,2.8,47,1.4,22+i*.5,0,0,5);for(let i=0;i<6;i++)q.cyl('#ffffff',.02,.02,5.2,47,.25+i*.5,22,Math.PI/2,0,5);for(const s of[-1,1])p.solid(46,0,22+s*2.7,.3,2.8,.3,false);p.solid(47.2,0,22,.3,2.8,5.6,false);
   const ball=piece(k=>{k.with({rough:.4}).ball('#ffffff',.55,0,0,0);for(const[a,b]of[[0,0],[1.2,.6],[2.5,-.5],[3.8,.5],[5,-.6],[0,1.4],[0,-1.4]])k.ball(INK,.2,Math.cos(a)*Math.cos(b)*.43,Math.sin(b)*.43,Math.sin(a)*Math.cos(b)*.43,1,1,1,false,10)});p.group.add(ball);p.ball={g:ball,x:36,y:.6,z:22,vx:0,vy:0,vz:0,home:[36,22],goal:{x:46,z0:19.5,z1:24.5,h:2.7}};
   // The climb: stacked film cans up to a lookout.
@@ -287,7 +252,7 @@ function backlot(){
   // Trampolines.
   for(const[x,z,c]of[[-46,8,'#ff4d9d'],[-41,3,'#37d6ff'],[44,2,'#ffd21f'],[24,33,'#7cf29a']]){const m=piece(k=>{k.with({rough:.4}).ring('#3a2a86',1.7,.2,0,.5,0);k.with({tex:'denim'}).cyl(c,1.6,1.6,.1,0,.5,0,0,0,36);for(let i=0;i<6;i++)k.cyl('#3a2a86',.07,.07,.5,Math.cos(i*1.05)*1.6,.25,Math.sin(i*1.05)*1.6)});m.position.set(x,0,z);p.group.add(m);p.pad(x,.5,z,1.7,15,m);p.solid(x,0,z,2.8,.5,2.8);for(let i=0;i<4;i++)p.coin(x,3+i*1.5,z)}
   // Floating islands, reached from the trampolines and the lookout.
-  for(const[x,y,z,r]of[[-50,7,-4,3.4],[-43,9,-12,2.8],[-36,11,-17,3],[48,7,-5,3.4],[41,9.4,-13,2.8],[-24,10.4,22,2.6],[-17,12,26,3.2]]){q.with({tex:'grass',rough:.95}).isle('#587d36','#8d6a48',r,x,y,z,r*1.5);p.solid(x,y-.7,z,r*1.7,.7,r*1.7);for(let i=0;i<4;i++)p.coin(x+Math.cos(i*1.57)*r*.5,y+1,z+Math.sin(i*1.57)*r*.5)}
+  for(const[x,y,z,r]of[[-50,7,-4,3.4],[-43,9,-12,2.8],[-36,11,-17,3],[48,7,-5,3.4],[41,9.4,-13,2.8],[-24,10.4,22,2.6],[-17,12,26,3.2]]){q.with({tex:'metal',rough:.35,metal:.8}).isle('#d9dcee','#2a2f52',r,x,y,z,r*1.5);q.ring('#46b4ff',r+.02,.09,x,y-.3,z,Math.PI/2,0,true);q.ring('#ff7a1a',r*.5,.07,x,y-r*1.25,z,Math.PI/2,0,true);p.solid(x,y-.7,z,r*1.7,.7,r*1.7);for(let i=0;i<4;i++)p.coin(x+Math.cos(i*1.57)*r*.5,y+1,z+Math.sin(i*1.57)*r*.5)}
   // The ring race: fly through them in order.
   p.race=[[10,1.6,38],[26,1.6,40],[42,1.6,32],[52,1.6,12],[50,1.6,-8],[20,1.6,12],[0,1.6,18],[-20,1.6,12],[-26,1.6,4],[-39,1.6,9],[-49,1.6,15],[-44,1.6,32],[-26,1.6,41],[-8,1.6,38]].map(([x,y,z],i,all)=>{const n=all[(i+1)%all.length],g=new THREE.Mesh(new THREE.TorusGeometry(1.7,.13,12,44),new THREE.MeshBasicMaterial({color:'#ffd21f',toneMapped:false,transparent:true,opacity:.25}));g.position.set(x,y+.3,z);g.rotation.y=Math.atan2(n[0]-x,n[2]-z);p.group.add(g);return{x,y,z,g}});
   const stand=(x,z,ry,c,label)=>{q.at(x,0,z,ry);q.with({rough:.5}).box(c,3.8,1.1,1.5,0,.55,0,0,.15);q.box('#fff8ea',4.1,.16,1.8,0,1.15,0,0,.06);for(const s of[-1,1])q.cyl('#3a2a86',.08,.08,3.2,s*1.8,1.6,-.4);for(let u=0;u<6;u++)q.box(u%2?'#fff':c,.72,.16,2.5,-1.8+u*.72,3.2,.1,0,.06,0,.22);q.home();p.solid(x,0,z,3.9,1.2,2.2,false);const s=sign(3.4,.8,110);s.position.set(x+Math.sin(ry)*1.25,2.45,z+Math.cos(ry)*1.25);s.rotation.y=ry;s.userData.write([label],c);p.group.add(s)};
@@ -299,26 +264,17 @@ function backlot(){
     put('sofa',-11,36,1.1,2.9,{wide:2.2});put('treasure',15,11,1.1,-.8);
     for(const[x,z,a]of[[-22,8,0],[22,8,.5],[-34,28,1],[33,-14,.2],[-33,-12,.8]]){put('crate',x,z,1.4,a);put('crate2',x+1.5,z+.3,1.1,a+.4);put('barrel',x-.2,z+1.6,1.5,a);put('crate2',x,z,1.1,a+.9,{y:1.4,soft:true})}
     put('phonebox',-31,34,3.2,.9);put('vending',27,36,2.6,-2.5);put('balloon',14,27,1.5,0,{soft:true});put('phonebox',34,-22,3.2,-.9);
-    // Planting, in clumps at the foot of the lamps and round the edge.
-    const R2=random(29),green=['fern','gazania','shrub2','dandelion','fern'];const few=matchMedia('(pointer:coarse)').matches;for(let i=0;i<(few?40:105);i++){const a=R2()*6.28,d=19+R2()*(TOWN_R-21),x=Math.cos(a)*d,z=Math.sin(a)*d,n=green[i%5];if(built(x,z,1.5)||Math.abs(x)<5||(x>23&&x<49&&z>12&&z<33)||p.boxes.some(b=>x>b.x0-1.5&&x<b.x1+1.5&&z>b.z0-1.5&&z<b.z1+1.5)||p.gates.some(g=>Math.hypot(g.x-x,g.z-z)<5))continue;q.prop(n,x,0,z,{r:n==='shrub2'?2.2:n==='gazania'?1.1:1.4,ry:R2()*6})}
-    for(const[x,z,rr]of[[-72,-10,3],[73,48,3.6],[-42,68,2.6],[46,66,3],[70,-52,2.8]])put('mossrocks',x,z,rr*.6,x,{part:1,wide:rr})}
+  }
   // The way back to the factory, and the film studio.
   p.home=door(p,'factory',0,42,Math.PI,'#8f7bff','The factory');p.home.allow(true);
-  for(let i=0;i<78;i++){const a=R()*6.28,d=31+R()*44,x=Math.cos(a)*d,z=Math.sin(a)*d;if(built(x,z,2.5)||z<6&&Math.abs(x)<46||p.boxes.some(b=>x>b.x0-3&&x<b.x1+3&&z>b.z0-3&&z<b.z1+3)||(x>23&&x<49&&z>12&&z<33)||p.race.some(r=>Math.hypot(r.x-x,r.z-z)<5)||Math.abs(x)<7||(x>12&&x<34&&z>30)||built(x,z,2.5))continue;tree(x,z,.8+R()*.7,['#4fb848','#3fa855','#6cc24a'][i%3])}
-  for(const[x,z,s]of[[-15,40,1.1],[16,42,1.2],[-21,6,.85],[21,7,.9],[-35,-1,1.1],[36,-2,1],[-13,-13,.8],[13,-14,.85]])tree(x,z,s);
-  const pts=[];for(let i=0;i<14000;i++){const a=R()*6.28,d=Math.sqrt(R())*(TOWN_R-1),x=Math.cos(a)*d,z=Math.sin(a)*d;if(built(x,z,.2)||Math.hypot(x,z-4)<14.3||(Math.abs(x)<3.6&&z>14)||(x>25.6&&x<46.5&&z>15&&z<29)||(Math.abs(Math.abs(x)-24)<13.2&&Math.abs(z-22)<2.8)||p.boxes.some(b=>x>b.x0-.3&&x<b.x1+.3&&z>b.z0-.3&&z<b.z1+.3)||p.gates.some(g=>Math.hypot(g.x-x,g.z-z)<4||Math.hypot(g.x*.72-x,(5+(g.z-5)*.71)-z)<4.6))continue;pts.push([x,0,z])}p.group.add(meadow(pts,{tall:.3,wide:.65,low:'#36561f',high:'#759440'}));
-  for(let i=0;i<(matchMedia('(pointer:coarse)').matches?12:36);i++){const[x,,z]=pts[(i*131)%pts.length];q.prop(i%2?'gazania':'dandelion',x,0,z,{r:.9,part:i%(i%2?8:5),ry:i})}
-  // Overhead: clouds, two balloons and an airship.
-  p.group.add(clouds(16,{low:24,high:44,spread:130}));
-  for(const[x,y,z,c]of[[-30,20,-4,'#ff6b8a'],[32,24,-24,'#ffb03a'],[10,28,44,'#8f7bff']]){const b=piece(k=>{k.with({rough:.5});for(let i=0;i<10;i++)k.ball(i%2?c:'#fff8ea',3.1,Math.cos(i*.628)*.34,0,Math.sin(i*.628)*.34,.95,1.12,.95,false,18);k.with({tex:'knit'}).box('#b9875a',1.4,1,1.4,0,-5.3,0,0,.15);for(const a of[-1,1])for(const d of[-1,1])k.cyl('#5b3a22',.03,.03,2.6,a*.7,-3.7,d*.7,0,0,5)});b.position.set(x,y,z);p.group.add(b);bob(p,b,1.1,.5,.08)}
-  p.water=water({y:-3.1,shore:TOWN_R+6.5});p.group.add(p.water);p.splash=['#4fd0f5','#ffffff'];return p.end();
+  p.splash=['#46b4ff','#ffffff'];return p.end();
 }
 
 // Built the first time you go there, then kept.
 export function createPlaces(scene){
   const made={};
   const load=key=>loadProps(NEED[key]||[],prepare);
-  return{load,loadAll:()=>Promise.all(Object.keys(NEED).map(load)),get(key){if(made[key])return made[key];const p=key==='backlot'?backlot():MAKE[key]();const l=p.look;p.sky=sky(l.photo,{at:l.at,bright:l.dim??1});p.group.add(p.sky);for(const a of AIR[key]||[])p.group.add(air(a));if(p.water)wet(p.group,p.water);p.group.visible=false;scene.add(p.group);
+  return{load,loadAll:()=>Promise.all(Object.keys(NEED).map(load)),get(key){if(made[key])return made[key];const p=key==='backlot'?backlot():MAKE[key]();const l=p.look;p.sky=l.cosmos?cosmosSky():sky(l.photo,{at:l.at,bright:l.dim??1});p.group.add(p.sky);for(const a of AIR[key]||[])p.group.add(air(a));if(p.water)wet(p.group,p.water);p.group.visible=false;scene.add(p.group);
       if(p.route){const r=p.route[0];p.spawn={x:r.x,y:r.y,z:r.z+2,yaw:0}}return made[key]=p},
     made,dispose(){for(const p of Object.values(made))scene.remove(p.group)}};
 }

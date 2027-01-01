@@ -20,12 +20,15 @@ const LOOK={paint:['paint',3.2],plain:null,grass:['grass',3],soil:['soil',3],pla
 export const DISSOLVE=`{vec3 up_=(viewMatrix*vec4(0.,1.,0.,0.)).xyz;if(arm>1.&&dot(normalize(vNormal),up_)<.75){float d_=vViewPosition.z,r_=length(vViewPosition.xy);
   float k_=min(smoothstep(.7,2.2,length(vViewPosition)),max(smoothstep(.8,1.7,r_),smoothstep(arm-1.1,arm-.5,d_)));
   if(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))>k_)discard;}}`;
+// Fresnel rim: edges that turn away from you pick up the blue of the sky. Floors are left alone.
+export const RIM=`{vec3 up_=(viewMatrix*vec4(0.,1.,0.,0.)).xyz,n_=normalize(normal);float f_=pow(1.-clamp(abs(dot(n_,normalize(vViewPosition))),0.,1.),3.5)*(1.-smoothstep(.55,.9,dot(n_,up_)));outgoingLight+=vec3(.09,.2,.5)*f_*(.35+.65*diffuseColor.rgb);}
+#include <opaque_fragment>`;
 // Light passing through thin things, like a leaf with the sun behind it, and the soft red edge where light wraps into skin.
 const THROUGH=`uniform vec3 sunDir,sunTint;uniform float through;
   float sat_(float x){return clamp(x,0.,1.);}
   vec3 passing(vec3 n,vec3 c,vec3 v){vec3 l=normalize((viewMatrix*vec4(sunDir,0.)).xyz);float back=pow(sat_(dot(v,-normalize(l+n*.35))),3.),wrap=sat_((dot(n,l)+.55)/1.55)-sat_(dot(n,l));return c*sunTint*(back*1.3+wrap*.3)*through;}`;
 const addThrough=(s,k)=>{Object.assign(s.uniforms,{sunDir:shared.sunDir,sunTint:shared.sunTint,through:{value:k}});s.fragmentShader=THROUGH+'\n'+s.fragmentShader.replace('#include <opaque_fragment>','outgoingLight+=passing(normal,diffuseColor.rgb,normalize(vViewPosition));\n#include <opaque_fragment>')};
-export function dissolve(mat,{through=0,wind=0,key=''}={}){mat.onBeforeCompile=s=>{s.uniforms.arm=shared.arm;s.uniforms.time=shared.time;s.fragmentShader='uniform float arm;\n'+s.fragmentShader.replace('#include <map_fragment>',DISSOLVE+'\n#include <map_fragment>');if(through)addThrough(s,through);
+export function dissolve(mat,{through=0,wind=0,key=''}={}){mat.onBeforeCompile=s=>{s.uniforms.arm=shared.arm;s.uniforms.time=shared.time;s.fragmentShader='uniform float arm;\n'+s.fragmentShader.replace('#include <map_fragment>',DISSOLVE+'\n#include <map_fragment>');if(through)addThrough(s,through);s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',RIM);
     if(wind)s.vertexShader='uniform float time;\n'+s.vertexShader.replace('#include <project_vertex>',`vec4 mvPosition=vec4(transformed,1.);
       #ifdef USE_INSTANCING
       mvPosition=instanceMatrix*mvPosition;
@@ -38,7 +41,10 @@ export function dissolve(mat,{through=0,wind=0,key=''}={}){mat.onBeforeCompile=s
 // stretches: its colour, its bumps, how rough each bit is, and the shade down in its cracks. Slow procedural noise over the
 // top hides the repeat and adds wear.
 export function surface({tex='paint',rough=.7,metal=0,wind=0,through=0,colour}={}){
-  const look=LOOK[tex],m=new THREE.MeshStandardMaterial({vertexColors:!colour,roughness:rough,metalness:metal,...colour?{color:colour}:{}}),size=look?1/look[1]:.3;
+  // Lacquer (clear coat) over paint, metal and tile; soft light bleeding through cloth.
+  const coat=/^(paint|metal|tile)$/.test(tex),soft=/^(knit|towel|velvet|denim|gingham)$/.test(tex),base={vertexColors:!colour,roughness:rough,metalness:metal,...colour?{color:colour}:{}};
+  if(soft&&!through)through=.35;
+  const look=LOOK[tex],m=coat?new THREE.MeshPhysicalMaterial({...base,clearcoat:.55,clearcoatRoughness:.16}):new THREE.MeshStandardMaterial(base),size=look?1/look[1]:.3;
   m.onBeforeCompile=s=>{
     Object.assign(s.uniforms,{arm:shared.arm,time:shared.time,cloud:shared.cloud,...look?{tC:{value:texture(look[0]+'-c',true)},tN:{value:texture(look[0]+'-n')},tR:{value:texture(look[0]+'-r')}}:{}});
     s.vertexShader='varying vec3 vAt,vFace;uniform float time;\n'+s.vertexShader
@@ -54,7 +60,7 @@ export function surface({tex='paint',rough=.7,metal=0,wind=0,through=0,colour}={
     if(look)f=f.replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
       {vec2 x_=texture2D(tN,p_.zy).xy*2.-1.,y_=texture2D(tN,p_.xz).xy*2.-1.,z_=texture2D(tN,p_.xy).xy*2.-1.;vec3 g_=vec3(0.,x_.y,x_.x)*b_.x+vec3(y_.x,0.,y_.y)*b_.y+vec3(z_.x,z_.y,0.)*b_.z;vec2 u_=texture2D(tN,p_.zy*4.3).xy*2.-1.,v_=texture2D(tN,p_.xz*4.3).xy*2.-1.,w_=texture2D(tN,p_.xy*4.3).xy*2.-1.;g_+=(vec3(0.,u_.y,u_.x)*b_.x+vec3(v_.x,0.,v_.y)*b_.y+vec3(w_.x,w_.y,0.)*b_.z)*.55;normal=normalize(normalMatrix*normalize(normalize(vFace)+g_*1.25));}`)
       .replace('#include <aomap_fragment>','#include <aomap_fragment>\nreflectedLight.indirectDiffuse*=mix(1.,arm_.r,.9);reflectedLight.indirectSpecular*=mix(1.,arm_.r,.7);');
-    s.fragmentShader=f;if(through)addThrough(s,through)};
+    s.fragmentShader=f;if(through)addThrough(s,through);s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',RIM)};
   m.customProgramCacheKey=()=>'surface'+tex+wind+through+(colour?'c':'');return m;
 }
 export const prepare=(m,name)=>{const leaf=m.userData.leaf||/sunflower|butterfly/.test(name);m.envMapIntensity=1;if(m.isMeshStandardMaterial)dissolve(m,{through:leaf?1:/food|apple|kiwi|lemon|cake|croissant|pancake|donut|mushroom|toadstool|bolete|duck/.test(name)?.45:0,wind:leaf&&!/butterfly/.test(name)?.5:0,key:name});return m};

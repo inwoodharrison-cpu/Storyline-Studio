@@ -144,20 +144,25 @@ function dragon(p){
 }
 // A floating rock that pours a waterfall into a pool.
 function falls(p,x,z){
-  const top=13;put(p,piece(k=>{k.with({tex:'grass',rough:.95}).isle('#5d8a3a','#8d6a48',4.6,0,top,0,6);k.with({tex:'rock',rough:.85});for(const[a,b,s]of[[-2,-1,1.6],[1.6,-1.8,1.2],[-.6,-2.6,2]])k.ball('#9a8a9a',s,a,top+s*.4,b,1,.8,1);for(let i=0;i<5;i++)k.ball(['#4c8a3a','#6aa84f'][i%2],.8,Math.sin(i*2.1)*3,top+.6,Math.cos(i*2.6)*2.6)}),x,0,z);
+  const top=13;put(p,piece(k=>{k.with({tex:'metal',rough:.35,metal:.85}).isle('#d9dcee','#232849',4.6,0,top,0,6);k.ring('#46b4ff',4.62,.1,0,top-.35,0,Math.PI/2,0,true);k.ring('#ff7a1a',2.3,.09,0,top-5.4,0,Math.PI/2,0,true);
+    // a reactor: a caged core with fins and vents
+    k.cyl('#8b93b5',1.5,2,.8,0,top+.4,0,0,0,8);k.ball('#7fd0ff',1.15,0,top+2.1,0,1,1.1,1,true);k.ring('#f3f1ec',1.7,.14,0,top+2.1,0,0,0);k.ring('#f3f1ec',1.7,.14,0,top+2.1,0,0,1.5708);k.ring('#f3f1ec',1.75,.12,0,top+2.1,0);
+    for(let i=0;i<6;i++){const a=i*1.0472,x2=Math.cos(a)*3.5,z2=Math.sin(a)*3.5;k.box('#aab1d0',.35,3.6-i%3*.8,1.3,x2,top+1.8-i%3*.4,z2,-a,.1);k.flat('#46b4ff',.12,2.6-i%3*.8,.12,x2*1.1,top+1.8-i%3*.4,z2*1.1,-a,true)}}),x,0,z);
   const sheet=new THREE.ShaderMaterial({uniforms:{time:shared.time},transparent:true,depthWrite:false,side:THREE.DoubleSide,vertexShader:'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader:`uniform float time;varying vec2 u;float h(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5453);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
-      void main(){float s=n(vec2(u.x*24.,u.y*5.+time*5.))*.6+n(vec2(u.x*55.,u.y*11.+time*9.))*.4,foam=smoothstep(.22,0.,u.y);vec3 c=mix(vec3(.18,.55,.8),vec3(.92,.98,1.),smoothstep(.45,.85,s)+foam);gl_FragColor=vec4(c,(.55+s*.45)*smoothstep(0.,.12,u.x)*smoothstep(1.,.88,u.x));}`});
+      void main(){float s=n(vec2(u.x*24.,u.y*5.+time*5.))*.6+n(vec2(u.x*55.,u.y*11.+time*9.))*.4,foam=smoothstep(.22,0.,u.y);vec3 c=mix(vec3(.08,.3,1.),vec3(.8,.95,1.),smoothstep(.45,.85,s)+foam)*1.5;gl_FragColor=vec4(c,(.55+s*.45)*smoothstep(0.,.12,u.x)*smoothstep(1.,.88,u.x));}`});
   const fall=new THREE.Mesh(new THREE.PlaneGeometry(2.8,top-.5,8,24),sheet),P=fall.geometry.attributes.position;for(let i=0;i<P.count;i++){const k=.5-P.getY(i)/(top-.5);P.setZ(i,Math.sqrt(Math.max(0,k))*1.3)}fall.position.set(x,(top+.5)/2,z+4.3);p.group.add(fall);
-  const water=pool(3.6,1);put(p,water,x,.5,z+5.6);put(p,piece(k=>{k.with({tex:'rock',rough:.85});for(let i=0;i<16;i++){const a=i/16*6.2832;k.ball(i%2?'#9a8a9a':'#b3a4ad',.8+.25*(i%3),Math.cos(a)*3.9,.3,Math.sin(a)*3.9,1,.75,1,false,14)}}),x,0,z+5.6);
+  const water=pool(3.6,1);put(p,water,x,.5,z+5.6);put(p,piece(k=>{k.with({tex:'metal',rough:.3,metal:.85});for(let i=0;i<20;i++){const a=i/20*6.2832;k.box(i%5?'#c9cee4':'#ff7a1a',.95,.7+(i%2)*.18,.9,Math.cos(a)*3.9,.35,Math.sin(a)*3.9,-a,.14)}k.ring('#46b4ff',4.4,.09,0,.1,0,Math.PI/2,0,true)}),x,0,z+5.6);
   p.solid(x,0,z+5.6,8,.6,8,true);
 }
-// A striped lighthouse on its own islet out in the sea, sweeping two beams.
+// A signal beacon on its own hovering dock, sweeping two beams.
 function lighthouse(p,x,z){
-  put(p,piece(k=>{k.with({tex:'rock',rough:.85}).isle('#a8987e','#7a6a5e',5,0,.4,0,7);k.with({tex:'paint',rough:.35});for(let i=0;i<6;i++){const r=2.1-i*.16;k.cyl(i%2?'#e5484d':'#fff1d6',r-.16,r,2.4,0,1.6+i*2.4,0,0,0,32)}
-    k.with({tex:'metal',metal:.8,rough:.3}).cyl(INK,1.9,1.9,.25,0,15.1,0);k.ring(GOLD,1.85,.07,0,15.9,0);k.cone('#e5484d',1.5,1.4,0,17.6,0,0,0,28);k.ball('#fff2b0',.75,0,16.1,0,1,1,1,true)}),x,0,z);
+  put(p,piece(k=>{k.with({tex:'metal',rough:.35,metal:.85}).isle('#d9dcee','#232849',5,0,.4,0,7);k.ring('#46b4ff',5.02,.1,0,.05,0,Math.PI/2,0,true);
+    for(let i=0;i<6;i++){const r=2.1-i*.17,y=1.6+i*2.4;k.cyl(i%2?'#8b93b5':'#f3f1ec',r-.3,r,2.15,0,y,0,0,0,8);k.ring(i%3===2?'#ff7a1a':'#46b4ff',r-.22,.08,0,y+1.18,0,Math.PI/2,0,true);
+      if(i<5)for(let f=0;f<3;f++){const a=f*2.0944+i*.7;k.box('#5b628a',1.3,.16,.5,Math.cos(a)*(r+.35),y+.4,Math.sin(a)*(r+.35),-a,.05);k.flat('#46b4ff',.18,.18,.18,Math.cos(a)*(r+1),y+.4,Math.sin(a)*(r+1),-a,true)}}
+    k.cyl('#242945',1.9,1.5,.35,0,15.1,0,0,0,8);k.ring('#ff7a1a',1.9,.08,0,15.9,0,Math.PI/2,0,true);k.ball('#bfe6ff',.75,0,16.1,0,1,1,1,true);k.ring('#f3f1ec',1.25,.1,0,16.1,0,0,0);k.ring('#f3f1ec',1.25,.1,0,16.1,0,0,1.5708);k.cyl('#8b93b5',.04,.2,4,0,18.4,0,0,0,6);k.ball('#ff7a1a',.22,0,20.5,0,1,1,1,true)}),x,0,z);
   const beam=new THREE.Group();beam.position.set(x,16.1,z);p.group.add(beam);
-  for(const s of[-1,1]){const g=new THREE.ConeGeometry(2.6,26,24,1,true);g.translate(0,-13,0);g.rotateZ(s*Math.PI/2);beam.add(new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:'#fff2b0',transparent:true,opacity:.09,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,toneMapped:false})))}
+  for(const s of[-1,1]){const g=new THREE.ConeGeometry(2.6,26,24,1,true);g.translate(0,-13,0);g.rotateZ(s*Math.PI/2);beam.add(new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:'#7fd0ff',transparent:true,opacity:.09,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,toneMapped:false})))}
   spin(p,t=>beam.rotation.y=t*.8);
 }
 

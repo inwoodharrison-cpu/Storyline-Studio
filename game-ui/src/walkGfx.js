@@ -6,6 +6,7 @@ import {N8AOPostPass} from 'n8ao';
 import {Reflector} from 'three/addons/objects/Reflector.js';
 import {shared} from './walkKit.js';
 import {skyInfo,skyLight} from './walkAssets.js';
+import {cosmosLight,SUN} from './walkCosmos.js';
 
 // high: everything. medium: no mirror floor. low: phones and slow machines.
 export const LEVELS=['low','medium','high'];
@@ -115,6 +116,8 @@ export function createLook(renderer,scene,camera,hall){
     mood(m){shared.cloud.value=m?.clouds??0;shiny=!m;outside=m;if(mirror)mirror.visible=shiny;const t=++ticket;
       if(!m){sun.color.set('#ffe6c2');sun.intensity=2.35;hemi.color.set('#cfd9ff');hemi.groundColor.set('#d9945c');hemi.intensity=.75;back.intensity=.75;angle=[-11,24,13];scene.fog.color.set('#3a2a6b');scene.fog.near=38;scene.fog.far=90;scene.background.set('#2a1d55');if(rays)rays.blendMode.opacity.value=0;
         skyLight('factory',renderer).then(e=>{if(t===ticket){scene.environment=e;scene.environmentIntensity=.55;scene.environmentRotation.set(0,0,0)}});shared.sunDir.value.set(-11,24,13).normalize();shared.sunTint.value.set('#ffe6c2').multiplyScalar(.8);return}
+      if(m.cosmos){angle=[SUN.x*30,SUN.y*30,SUN.z*30];sun.color.set(m.lamp);sun.intensity=m.light;back.intensity=.9;hemi.intensity=m.fill;hemi.color.set('#9fb8ff');hemi.groundColor.set(m.down);scene.fog.color.set(m.haze);scene.fog.near=m.near;scene.fog.far=m.far;scene.background.set(m.haze);
+        shared.sunDir.value.copy(SUN);shared.sunTint.value.set(m.lamp).multiplyScalar(.8);disc.userData.dir=SUN;disc.material.color.set(m.lamp);if(rays)rays.blendMode.opacity.value=m.rays;scene.environment=cosmosLight(renderer);scene.environmentIntensity=m.env;scene.environmentRotation.set(0,0,0);return}
       // The sun in the game stands exactly where it stands in the photograph, and that photograph lights everything.
       const i=skyInfo(m.photo),az=Math.atan2(m.at[0],-m.at[2]),low=i.elev*Math.PI/180,el=Math.max(low,.42);angle=[Math.sin(az)*Math.cos(el)*30,Math.sin(el)*30,-Math.cos(az)*Math.cos(el)*30];
       sun.color.set(m.lamp);sun.intensity=m.light;back.intensity=0;hemi.intensity=m.fill??0;hemi.color.set('#fff');hemi.groundColor.set(m.down||'#8a7a66');const haze=m.haze||i.fog;scene.fog.color.set(haze);scene.fog.near=m.near;scene.fog.far=m.far;scene.background.set(haze);
