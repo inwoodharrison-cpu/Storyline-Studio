@@ -543,7 +543,7 @@ def apply(shot, kind):
         """What is really on screen from here: how much of the picture is the thing, the host or somebody else, and how much is something right up against the lens."""
         eye, aim, tall = Vector(f[0]), Vector(f[1]), 16 / f[2]
         deps, turn = bpy.context.evaluated_depsgraph_get(), (aim - eye).to_track_quat("-Z", "Y")
-        far, got = (aim - eye).length, {"prop": 0, "host": 0, "guest": 0, "more": 0, "near": 0, "cut": 0}
+        far, got = (aim - eye).length, {"prop": 0, "host": 0, "guest": 0, "more": 0, "near": 0, "cut": 0, "half": 0}
         for row in range(11):
             for column in range(7):
                 way = turn @ Vector(((column / 3 - 1) * tall * .5625 * .93, (row / 5 - 1) * tall * .93, -1)).normalized()
@@ -559,6 +559,7 @@ def apply(shot, kind):
                     if name:
                         got[name] += 1
                         got["cut"] += name == "prop" and column in (0, 6)
+                        got["half"] += name == "host" and column in (0, 6)
         return {k: v / 77 for k, v in got.items()}
 
     def worth(what, f):
@@ -575,7 +576,7 @@ def apply(shot, kind):
                 return 0.
             return min(1, got["prop"] / .15)
         shown = got["prop"] + got["more"] / 2
-        whole = .72 if got["cut"] > got["prop"] * .22 else 1  # the star is half out of the picture
+        whole = .72 if got["cut"] > got["prop"] * .22 or got["half"] > got["host"] * .55 else 1  # somebody is half out of the picture
         return whole * min(1, shown / .05) * (.6 + .4 * min(1, people_in / .04)) * (1 if shown + people_in > .1 else .5)
 
     def tested(shots):

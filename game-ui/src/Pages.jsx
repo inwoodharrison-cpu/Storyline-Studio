@@ -158,9 +158,18 @@ export function Backstage({live,state}){
       </ul></section></>}</>;
 }
 
+const EFFORTS=[['away','When I’m not using it','Stops within seconds when you touch the PC or play something full screen. Starts again once it has been left for five minutes.'],['gentle','Gently, any time','One camera with breaks between frames. Slower and cooler.'],['full','Flat out','Fastest. The PC will be busy and warm.'],['off','Stop for now','No filming or writing until you change this.']];
+/** How hard the owner's PC is allowed to work. */
+export function Effort(){
+  const [on,setOn]=useState(null),[busy,setBusy]=useState(false),[note,setNote]=useState('');
+  useEffect(()=>{fetch('/api/style',{credentials:'same-origin',cache:'no-store'}).then(r=>r.ok?r.json():Promise.reject()).then(s=>setOn(s.effort)).catch(()=>setNote('Could not load this. Check your connection.'))},[]);
+  const pick=async k=>{setBusy(true);setNote('');try{const r=await fetch('/api/style',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({effort:k})});const j=await r.json();if(!r.ok)throw new Error(j.error||j.detail||'That did not work.');setOn(j.effort);setNote('Saved. Your PC picks this up within half a minute.')}catch(x){setNote(x.message)}finally{setBusy(false)}};
+  return <section className="panel voice open"><h2>How hard your PC works</h2><div className="voice-pick" role="group" aria-label="How hard your PC works">{EFFORTS.map(([k,t,d])=><button key={k} disabled={busy||on==null} aria-pressed={on===k} onClick={()=>pick(k)}><b>{t}</b><small>{d}</small></button>)}</div>{note&&<p className="say" role="status">{note}</p>}</section>;
+}
+
 export function SettingsPage({live,go}){
   const [note,setNote]=useState('');
-  return <><Head title="Settings"/><section className="panel set"><div><h2>Picture sharpness</h2><p>The factory finds the sharpest picture your screen can run smoothly. Changed your screen or graphics card? Let it measure again.</p></div><button className="btn outline" onClick={()=>{try{Object.keys(localStorage).filter(k=>k.startsWith('storyline-sharpness')).forEach(k=>localStorage.removeItem(k));setNote('')}catch{setNote('Your browser blocked that. Try again outside private browsing.');return}location.reload()}}>Measure again</button>{note&&<p role="alert">{note}</p>}</section>
+  return <><Head title="Settings"/><Effort/><section className="panel set"><div><h2>Picture sharpness</h2><p>The factory finds the sharpest picture your screen can run smoothly. Changed your screen or graphics card? Let it measure again.</p></div><button className="btn outline" onClick={()=>{try{Object.keys(localStorage).filter(k=>k.startsWith('storyline-sharpness')).forEach(k=>localStorage.removeItem(k));setNote('')}catch{setNote('Your browser blocked that. Try again outside private browsing.');return}location.reload()}}>Measure again</button>{note&&<p role="alert">{note}</p>}</section>
     <section className="panel set"><div><h2>What goes in the videos</h2><p>Approve characters and places, or visit an agent to tell them how to work.</p></div><div className="row"><button className="btn outline" onClick={()=>go('characters')}>Cast and sets</button><button className="btn outline" onClick={()=>go('agents')}>Agents</button></div></section>
     <section className="panel set"><div><h2>Connection</h2><p>{live?'Connected. Everything you see is live.':'Not connected, so this is the last saved picture. It reconnects by itself.'}</p></div>{!live&&<button className="btn outline" onClick={()=>location.reload()}>Reconnect</button>}</section></>;
 }

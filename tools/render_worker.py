@@ -78,6 +78,9 @@ def run_job(url, password, job):
                     continue
                 task = json.loads(found.read_text(encoding="utf8"))
                 frames = sorted(Path(task["frames_dir"]).glob("frame_*.png"))
+                if PAUSE.exists():
+                    send("Paused while you use your PC" if EFFORT["now"] == "away" else "Paused", len(frames), sum(int(s["frames"]) for s in task["scenes"]))
+                    continue
                 total = sum(int(s["frames"]) for s in task["scenes"])
                 if len(frames) >= total:
                     send("Adding sound and captions, then checking the video", total, total)
@@ -90,7 +93,7 @@ def run_job(url, password, job):
 
     threading.Thread(target=report, daemon=True).start()
     os.environ["STORYLINE_SCENE_STORE"] = str(work / "scene-store")
-    os.environ.setdefault("STORYLINE_CREWS", "3")  # three cameras at once; one alone leaves most of the graphics card waiting
+    os.environ.update(STORYLINE_CREWS=CREWS.get(EFFORT["now"], "1"), STORYLINE_REST=REST.get(EFFORT["now"], "0"), STORYLINE_PAUSE=str(PAUSE), STORYLINE_RENDER_TIMEOUT="172800")
     try:
         video, meta = render_story(job["story"], out, preview=job["preview"], voice_provider=job["voice_provider"],
                                    checkpoint_root=work / "checkpoints" / str(job["attempt_id"]),
@@ -141,8 +144,60 @@ def writers_log(message):
     path.write_text("\n".join([*old, line]) + "\n", encoding="utf8")
 
 
+PAUSE = ROOT / "data" / "worker" / "paused"  # while this file is there every camera stops between two frames
+EFFORT = {"now": "away"}  # the owner's choice on the site
+CREWS, REST = {"away": "2", "gentle": "1", "full": "3"}, {"gentle": ".6"}  # three cameras film 828 frames in about 12 minutes
+AWAY = 300  # seconds without a touch before the PC counts as free
+
+
+def untouched():
+    """Seconds since anybody used this PC. A game or a film filling the screen counts as using it, pad or no pad."""
+    if os.name != "nt":
+        return 1e9
+    import ctypes
+    from ctypes import wintypes
+
+    class Last(ctypes.Structure):
+        _fields_ = [("size", wintypes.UINT), ("time", wintypes.DWORD)]
+    last, state = Last(ctypes.sizeof(Last), 0), ctypes.c_int(0)
+    ctypes.windll.user32.GetLastInputInfo(ctypes.byref(last))
+    if ctypes.windll.shell32.SHQueryUserNotificationState(ctypes.byref(state)) == 0 and state.value in (2, 3, 4):
+        return 0
+    ctypes.windll.kernel32.GetTickCount.restype = wintypes.DWORD
+    return ((ctypes.windll.kernel32.GetTickCount() - last.time) & 0xFFFFFFFF) / 1000
+
+
+def must_wait(effort, idle):
+    return effort == "off" or effort == "away" and idle < AWAY
+
+
+def guard(url, password):
+    """Watches whether the owner is at the PC, and stops or starts everything heavy within a few seconds."""
+    asked = 0
+    while True:
+        try:
+            if time.time() - asked > 20:
+                asked = time.time()
+                EFFORT["now"] = request(f"{url}/api/worker/effort", password)["effort"]
+        except Exception:
+            pass
+        try:
+            wait = must_wait(EFFORT["now"], untouched())
+            if wait and not PAUSE.exists():
+                PAUSE.parent.mkdir(parents=True, exist_ok=True)
+                PAUSE.write_text("paused")
+                print("Paused: you are using this PC." if EFFORT["now"] == "away" else "Paused from the site.", flush=True)
+            elif not wait and PAUSE.exists():
+                PAUSE.unlink(missing_ok=True)
+                print("Carrying on.", flush=True)
+        except OSError:
+            pass
+        time.sleep(3)
+
+
 CARD = threading.Lock()  # one job at a time on the graphics card: filming, or writing with the big model
 WROTE = [0]  # scripts and changes finished since this window opened
+IDLE = {"since": 0.}
 RESTING = threading.Event()  # set while the writer has nothing in front of them
 CAMERA = threading.Event()  # set while filming wants or has the card
 NOW = {}  # what the agents on this PC are doing, sent to the factory floor
@@ -241,6 +296,15 @@ def office(url, password, once=False):
     while True:
         try:
             rules = fresh_rules(rules)
+            if PAUSE.exists():
+                time.sleep(5)
+                continue
+            if CAMERA.is_set() and EFFORT["now"] != "full":
+                time.sleep(5)  # one heavy job at a time
+                continue
+            if RESTING.is_set() and time.time() - IDLE["since"] < 120:
+                time.sleep(5)  # nothing to write: look again in two minutes, with the writer's memory given back
+                continue
             if not CAMERA.is_set() and CARD.acquire(timeout=1):
                 try:
                     run_edit(url, password)
@@ -293,6 +357,10 @@ def _edit(url, password):
     edit = request(f"{url}/api/worker/edit?writer={writer}", password)["edit"]
     RESTING.clear() if edit and edit["id"] != "ideas" and not str(edit["id"]).startswith("sharpen-") else RESTING.set()
     if not edit:
+        from studio.ollama_edit import rest
+        if time.time() - IDLE["since"] > 110:
+            rest()
+        IDLE["since"] = time.time()
         return
     if edit["id"] == "ideas":
         from studio.ollama_edit import brainstorm
@@ -358,11 +426,15 @@ def main(once=False):
     if once:
         office(url, password, True)
     else:
+        threading.Thread(target=guard, args=(url, password), daemon=True).start()
+        time.sleep(4)
         threading.Thread(target=office, args=(url, password), daemon=True).start()
         threading.Thread(target=answer_questions, args=(url, password), daemon=True).start()
     while True:
         try:
             job = request(f"{url}/api/worker/job?providers={voices}&look={LOOK}", password)["job"]
+            if job and PAUSE.exists():
+                job = None  # it keeps its place; the PC is being used
             if job:
                 from studio.ollama_edit import rest
                 CAMERA.set()  # the writer finishes the script in hand, then the camera has the card

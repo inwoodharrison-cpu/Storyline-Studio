@@ -355,6 +355,9 @@ async def jarvis_tts(payload:dict):
 
 WRITING={"id":None,"at":0.}  # the one script the writer has in hand, so only that one says it is being written
 
+@app.get("/api/worker/effort")
+def worker_effort():return {"effort":style.read()["effort"]}
+
 @app.get("/api/worker/edit")
 def worker_edit(writer:int=0):
     given=_next_edit(writer);edit=given["edit"] or {}
@@ -378,7 +381,8 @@ def _next_edit(writer:int=0):
         if writer and production.ahead(state["episodes"],edit_queue.stuck)<production.READY and (production.agents_write() or not STORE.generate_ideas([],1)["ideas"]):
             return {"edit":{"id":"ideas","used":used,"learned":_learned(writer>1),"bank":bank.fresh(used)[:8]}}
         # Everything is written: have another go at the script that has waited longest, and keep it only if it is better.
-        spare=[x for x in state["episodes"] if writer and _own(x) and x.get("storyboard") and edit_queue.polished(x["id"]) and not x.get("render") and not x.get("approval") and not (remote_queue and x["id"] in remote_queue.busy_episodes())]
+        unread=sum(1 for x in state["episodes"] if x.get("storyboard") and _own(x) and edit_queue.polished(x["id"]) and not production.stand_in(x) and style.needs_ok(x))
+        spare=[x for x in state["episodes"] if writer and unread<4 and _own(x) and x.get("storyboard") and edit_queue.polished(x["id"]) and not x.get("render") and not x.get("approval") and not (remote_queue and x["id"] in remote_queue.busy_episodes())]
         if spare:
             e=min(spare,key=lambda x:(edit_queue.goes(x["id"]),x["id"]));edit_queue.went(e["id"])
             return {"edit":{"id":f"sharpen-{e['id']}","episode_id":e["id"],"request":"Try to beat this script","title":e["title"],"idea":e["premise"][:600],"scenes":e["storyboard"]["scenes"],"learned":_learned(writer>1,e["id"])}}

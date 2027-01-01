@@ -59,3 +59,6 @@ Filming and writing take turns on one card. After every film the writer gets up 
 - It happens where the words say (`beats.WHERE`).
 - The thing is a character: `studio/life.py` gives it arms, shoes, a mouth, blinking, and a whole-body jolt on every sound, plus dust, loud lines and camera knocks.
 - Spotless: no puddles, specks or haze outdoors, hardly any surface grain, soft sun, glow only on real lights.
+
+## How hard the PC works
+The owner chooses in Settings (`effort` in `studio/style.py`): `away` (default, two cameras, only after five minutes without a touch and never over a full-screen game), `gentle` (one camera with rests), `full` (three cameras), `off`. `guard` in `tools/render_worker.py` writes `data/worker/paused`, and Blender stops between two frames while that file exists, so nothing filmed is lost. Writing waits too, and the writers stop polishing once four scripts are waiting to be read.

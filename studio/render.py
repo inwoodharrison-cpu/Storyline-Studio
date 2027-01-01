@@ -47,7 +47,8 @@ def _tool(name):
 def _run(args, cwd=None, timeout=180):
     try:
         result=subprocess.run([str(a) for a in args],cwd=cwd,check=False,stdout=subprocess.PIPE,
-                              stderr=subprocess.STDOUT,timeout=timeout,text=True,errors="replace")
+                              stderr=subprocess.STDOUT,timeout=timeout,text=True,errors="replace",
+                              creationflags=0x4000 if os.name=="nt" else 0)  # below everything else, so the PC stays usable
     except (OSError,subprocess.TimeoutExpired) as e:
         raise RenderError(f"{Path(str(args[0])).name} could not finish: {type(e).__name__}") from e
     if result.returncode:
@@ -441,7 +442,7 @@ def render_episode(storyboard,out_dir,preview=True,*,resolution=None,sample_fps=
         (work/"render.json").write_text(json.dumps(job,ensure_ascii=False),encoding="utf8")
         # One Blender process per episode; files and data are local.
         render_timeout=int(os.getenv("STORYLINE_RENDER_TIMEOUT","7200" if not preview else "3600"))
-        if not 60<=render_timeout<=14400:raise RenderError("STORYLINE_RENDER_TIMEOUT must be 60–14400 seconds.")
+        if not 60<=render_timeout<=172800:raise RenderError("STORYLINE_RENDER_TIMEOUT must be 60 to 172800 seconds.")
         def film(plan):
             return _run([blender,"-b","--disable-autoexec","--factory-startup","-t",str(job["threads"]),"--python",str(script),"--",str(plan)],cwd=work,timeout=render_timeout)
         crews=max(1,min(4,int(os.getenv("STORYLINE_CREWS","1")),len(scenes))) if style_profile=="low_poly" else 1

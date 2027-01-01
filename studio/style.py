@@ -6,6 +6,9 @@ from studio import ideas
 from studio.engine import WorkflowError, utc_now
 
 
+EFFORT = ("away", "gentle", "full", "off")  # how hard the PC may work: only when nobody is using it, slowly all the time, flat out, or not at all
+
+
 class Style:
     def __init__(self, data):
         self.path = Path(data) / "style.json"
@@ -21,7 +24,7 @@ class Style:
         # Until the owner picks, the agents' best one is used. An empty choice means no opening line at all.
         using = chosen if chosen is not None else (options[0]["text"] if options else "")
         return {"language": level, "opener": using, "picked": chosen is not None, "options": options, "wanted": bool(kept.get("wanted")) or not options,
-                "ask": kept.get("ask") is not False}
+                "ask": kept.get("ask") is not False, "effort": kept.get("effort") if kept.get("effort") in EFFORT else "away"}
 
     def _save(self, **change):
         try:
@@ -49,6 +52,10 @@ class Style:
                     raise WorkflowError("Two to five words that lead into “if you…”, with no swearing. It cannot be one other people already use.")
                 said = tidy
             change["opener"] = said
+        if "effort" in payload:
+            if payload["effort"] not in EFFORT:
+                raise WorkflowError("Pick one of the four choices for your PC.")
+            change["effort"] = payload["effort"]
         if isinstance(payload.get("ask"), bool):
             change["ask"] = payload["ask"]
         if payload.get("more"):

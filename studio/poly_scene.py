@@ -1,6 +1,6 @@
 """Reconstructed opt-in local Merv scene renderer: authored angular sets."""
 from __future__ import annotations
-import json,math,os,sys
+import json,math,os,sys,time
 from pathlib import Path
 import bpy
 from mathutils import Vector,Quaternion
@@ -446,12 +446,15 @@ def render(job):
                 if job.get("graphics")=="1":
                     tmp=report_path.with_suffix(".tmp");tmp.write_text(json.dumps({**shot["graphics_report"],"map":tapped}));os.replace(tmp,report_path)
                 gag=shot.get("gag");cuts={k for f in gag["cuts"]() for k in (f-1,f)} if gag else cut_frames(path)
+            hold,rest=os.getenv("STORYLINE_PAUSE"),float(os.getenv("STORYLINE_REST","0") or 0)
             for i in todo:
-                pose_frame(shot,i)
+                while hold and os.path.exists(hold):time.sleep(1)  # somebody is using the PC
+                began=time.time();pose_frame(shot,i)
                 # Blur belongs to things moving, never to a cut: it would smear one shot into the next, which reads as a flash.
                 if shot.get("blur"):shot["scene"].render.use_motion_blur=i not in cuts
                 dest=root/f"frame_{index+i:06d}.png";tmp=root/f".frame_{index+i:06d}.tmp.png";shot["scene"].render.filepath=str(tmp);bpy.ops.render.render(write_still=True);os.replace(tmp,dest);count+=1
                 print("STORYLINE_FRAME_COMMITTED",index+i,flush=True)
+                if rest:time.sleep(min(5,rest*(time.time()-began)))
         index+=spec["frames"]
     print("STORYLINE_RENDERED",total,"NEW",count,flush=True)
 if __name__=="__main__":

@@ -227,6 +227,7 @@ function label(text,sub,color){
 const status=e=>{const j=e.render_job;
   if(e.notes_working)return 'Agents on your notes';
   if(e.approval==='approved')return e.station==='done'?'Posted':'Approved';
+  if(j?.status==='running'&&/^Paused/.test(j.stage||''))return j.stage;
   if(j?.status==='running')return j.frames_total?'Filming '+Math.round((j.frames_rendered||0)/j.frames_total*100)+'%'+(j.seconds_left!=null?', '+Math.max(1,Math.round(j.seconds_left/60))+' min':''):'Starting to film';
   if(j?.status==='failed')return 'Needs another try';
   if(e.video)return e.version>1?'Version '+e.version+' ready':'Ready to watch';
