@@ -138,6 +138,12 @@ export function FilmIt({id,onDone}){
   return <><button className="btn primary" disabled={busy} onClick={async()=>{setBusy(true);setNote('');try{await send('/api/episodes/'+id+'/film');await onDone?.()}catch(x){setNote(x.message)}finally{setBusy(false)}}}>{busy?'One moment…':'Film this one'}</button>{note&&<p role="alert">{note}</p>}</>;
 }
 
+/** Same script, filmed from scratch with whatever the studio has learned since. */
+export function Again({id,onDone,className='btn outline'}){
+  const [busy,setBusy]=useState(false),[note,setNote]=useState('');
+  return <><button className={className} disabled={busy||!!note} onClick={async()=>{setBusy(true);try{const r=await send('/api/episodes/'+id+'/again');setNote(r.say);await onDone?.(r.episode_id)}catch(x){setNote(x.message)}finally{setBusy(false)}}}>{busy?'One moment…':'Film it again'}</button>{note&&<p role="status">{note}</p>}</>;
+}
+
 function Episode({e,onDecide,onEdit,onReopen}){
   const job=e.render_job,running=job?.status==='running',at=Math.max(0,STATIONS.findIndex(s=>s[0]===e.station)),decided=e.approval&&!e.replaced;
   const [tab,setTab]=useState(e.approval==='approved'?'post':'script'),[sure,setSure]=useState(''),[note,setNote]=useState(''),[busy,setBusy]=useState(false),[again,setAgain]=useState('');
@@ -151,7 +157,7 @@ function Episode({e,onDecide,onEdit,onReopen}){
     {running&&<div className="ep-now" role="status"><b>{job.stage||'Waiting for your PC to pick this up'}</b>{job.frames_total?<><progress value={job.frames_rendered||0} max={job.frames_total}/><small>{Math.round((job.frames_rendered||0)/job.frames_total*100)}% filmed{minutes(job.seconds_left)}</small></>:null}</div>}
     {job?.status==='failed'&&!e.video&&<div className="ep-now"><b>Filming stopped</b><p>{job.error}</p><button className="btn primary" disabled={busy} onClick={async()=>{setBusy(true);setNote('');try{const j=await send('/api/episodes/'+e.id+'/retry');setAgain(j.say);await onReopen(e.id)}catch(x){setAgain('That did not work: '+x.message)}finally{setBusy(false)}}}>{busy?'One moment…':'Try again'}</button></div>}
     {again&&<p className="ep-now" role="status">{again}</p>}
-    {e.video&&!e.approval&&<div className="ep-act"><button className="btn primary" onClick={()=>onDecide(e.id,'approved')}>Approve</button><button className="btn outline" onClick={()=>onEdit(e.id)}>Edit and leave notes</button><button className="btn outline bad" onClick={()=>onDecide(e.id,'rejected')}>Bin it</button></div>}
+    {e.video&&!e.approval&&<div className="ep-act"><button className="btn primary" onClick={()=>onDecide(e.id,'approved')}>Approve</button><button className="btn outline" onClick={()=>onEdit(e.id)}>Edit and leave notes</button><Again id={e.id} onDone={id=>onReopen(id)}/><button className="btn outline bad" onClick={()=>onDecide(e.id,'rejected')}>Bin it</button></div>}
     {!e.video&&!e.approval&&!running&&['script','render'].includes(e.station)&&<div className="ep-act">{e.needs_ok&&<FilmIt id={e.id} onDone={()=>onReopen(e.id)}/>}<button className="btn outline bad" onClick={()=>onDecide(e.id,'rejected')}>Bin this idea</button></div>}
     {decided&&<div className="ep-mind"><p>{e.approval==='approved'?'You approved this one.':'You binned this one.'} Changed your mind?</p>
       {sure?<div className="ep-act"><button className="btn primary" disabled={busy} onClick={()=>undo(sure)}>{busy?'One moment…':sure==='bin'?'Yes, bin it':sure==='edit'?'Yes, send it back':'Yes, bring it back'}</button><button className="btn outline" onClick={()=>setSure('')}>Leave it</button></div>

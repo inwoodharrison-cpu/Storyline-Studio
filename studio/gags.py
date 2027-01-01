@@ -195,6 +195,10 @@ def apply(shot, kind):
             if o.name in col.objects and o.type == "MESH":
                 col.objects.unlink(o)
         _backdrop(col, SHADES[(int(spec.get("shot", 0)) + len(spec.get("narration", ""))) % len(SHADES)])
+    if kind in ("bed", "sick", "floor") and spec.get("location") == "bedroom":  # this picture brings its own bed
+        for o in shot.get("set_objects", ()):
+            if o.name in col.objects and o.type == "MESH" and abs(o.location.x) < 1.9 and .9 < o.location.y < 2.8 and .1 < o.location.z < 1.3:
+                col.objects.unlink(o)
     (w, d, h), mid = _size(prop)
     dressed = steps.dress(col, scene, prop, _tree(prop), (w, d, h), mid, spec["sign"]) if spec.get("sign") in steps.SIGNS else None
     parts = {"host": host, "extras": []}

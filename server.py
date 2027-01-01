@@ -422,6 +422,18 @@ def film_it(episode_id:int):
         style.green(episode_id);STORE.log("owner","script_approved","complete","Read the script and said film it.",episode_id)
     return {"ok":True}
 
+@app.post("/api/episodes/{episode_id}/again")
+def film_again(episode_id:int):
+    """Same script, filmed again from scratch with everything the studio can do now."""
+    with lock:
+        e=STORE.get_episode(episode_id)
+        if not e.get("render"):raise WorkflowError("This one has not been filmed yet.")
+        if e.get("approval"):raise WorkflowError("This version is finished with. Open the newest one.")
+        scenes=[{k:v for k,v in s.items() if k not in ("beats","move")} for s in e["storyboard"]["scenes"]]
+        new=jarvis.apply_edit(STORE,episode_id,e["title"],scenes,"Film it again, same script")
+        style.green(new)
+    return {"episode_id":new,"say":"It's in line to be filmed again. Same script, new pictures."}
+
 @app.get("/api/style")
 def get_style():return style.read()
 
