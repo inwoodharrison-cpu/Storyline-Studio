@@ -70,15 +70,24 @@ export function createHands(camera){
       k.with({rough:.6}).ball(h.skin,.088,0,0,-.03,.95,.8,1.15);for(let i=0;i<4;i++){k.ball(h.skin,.036,-.056+i*.037,.03,-.115,1,1,1.35,false,12);k.ball(h.skin,.034,-.056+i*.037,-.012,-.145,1,1.15,1,false,12)}k.ball(h.skin,.038,-s*.085,.03,-.045,.95,.95,1.5,false,12)});g.add(a);return a});
     const held=h.hold==='projector'?piece(k=>{k.with({metal:.9,rough:.3}).cyl('#aeb6c6',.018,.018,.62,0,0,-.04,0,0,16);k.with({metal:.45,rough:.26});for(const y of[-.1,.1])k.ring('#ff7412',.026,.012,0,y,-.04);k.box('#1565ee',.15,.15,.2,0,.38,-.06,0,.05);k.cyl('#f4f2ee',.072,.085,.08,0,.38,-.19,Math.PI/2);k.ring('#ff7412',.072,.014,0,.38,-.235,0);k.cyl('#fff6da',.058,.058,.012,0,.38,-.235,Math.PI/2,0,24,true);for(const z of[-.1,.04]){k.ring('#f4f2ee',.065,.012,0,.52,z,0,Math.PI/2);k.cyl('#242a40',.046,.046,.02,0,.52,z,0,Math.PI/2)}}):h.hold==='stick'?piece(k=>{k.with({tex:'plank',rough:.8}).cyl('#8a4b25',.02,.026,.8,0,.05,-.06);for(let i=0;i<9;i++){const a=i*.7;k.ball('#8a4b25',.025,Math.cos(a)*(.085-i*.007)-.07,.47+Math.sin(a)*(.085-i*.007),-.06,1,1,1,false,8)}}):h.hold==='pineapple'?piece(k=>{k.with({tex:'knit',rough:.5}).ball('#f2b53a',.13,-.2,.1,-.12,1,1.3,1);for(let i=0;i<9;i++){const a=i*.7;k.cone('#3fa855',.03,.2,-.2+Math.cos(a)*.05,.33,-.12+Math.sin(a)*.05,Math.sin(a)*.5,-Math.cos(a)*.5,6)}}):null;
     if(h.hold==='projector')held.scale.setScalar(.55);if(held)arms[w===0?0:1].add(held);arms.forEach(a=>a.scale.setScalar(.86));g.visible=false;g.traverse(o=>{if(o.isMesh){o.castShadow=false;o.frustumCulled=false;o.renderOrder=5}});camera.add(g);return{g,arms,held}});
-  let lagX=0,lagY=0,wasYaw=0,wasPitch=0;
-  return{tick(w,show,{t,dt,phase,speed,air,wave,st,yaw,pitch,ready,narrow}){
+  let lagX=0,lagY=0,wasYaw=0,wasPitch=0;const ease={sprint:0,tac:0,slide:0,dive:0,crouch:0};
+  return{tick(w,show,{t,dt,phase,speed,air,wave,st,yaw,pitch,ready,narrow,...move}){
     all.forEach((h,i)=>{h.g.visible=show&&i===w});if(!show)return;const h=all[w],go=Math.min(1,speed/8.6),step=Math.sin(phase),wide=narrow?.15:.3;
     // Hands trail behind a quick turn and settle back.
     lagX+=(Math.max(-.12,Math.min(.12,(yaw-wasYaw)*1.4))-lagX)*(1-Math.exp(-12*dt));lagY+=(Math.max(-.1,Math.min(.1,(pitch-wasPitch)*1.4))-lagY)*(1-Math.exp(-12*dt));wasYaw=yaw;wasPitch=pitch;
+    for(const k in ease)ease[k]+=((move[k]?1:0)-ease[k])*(1-Math.exp(-14*(dt||0)));const climb=move.mantle?Math.sin(Math.PI*Math.min(1,move.mantle*1.1)):0,press=move.mantle>.55?(move.mantle-.55)/.45:0;
     h.arms.forEach((a,k)=>{const s=k?1:-1,swing=step*s;let x=s*wide+lagX,y=-.3+Math.sin(t*1.8+k)*.006+lagY-air*.04,z=-.52,rx=.28,ry=s*.16,rz=0;
       x-=s*go*.05;y+=Math.abs(Math.cos(phase))*.02*go+swing*.05*go;z-=swing*.13*go;rx+=swing*.25*go;
       if(st.k&&st.pose){const p=st.pose,q=st.k;if(p==='glide'||p==='star'||p==='spin'){x+=s*.14*q;y+=.12*q;rz=-s*1*q;if(p==='spin')rz+=Math.sin(t*30)*.3}else if(p==='dash'){z-=.16*q;y+=.05*q}else if(p==='shout'&&!k){x+=.14*q;y+=.13*q;z-=.06*q}else if(p==='throw'&&k){z-=Math.sin((st.throw||0)*3.1)*.34;y+=.16*q}else if(p==='hang'||p==='cheer'){y+=.26*q;rx+=.9*q}else if(p==='listen'){x+=s*.02;y+=.2*q;rx+=.7*q}else if(p==='frog'){y+=.1*q;z-=.2*q}else if(p==='tuck')y-=.1*q}
       if(k&&wave>0){y+=.24*wave;x+=.02;rx+=1*wave;rz+=Math.sin(t*11)*.45*wave}
+      // Sprinting pumps the arms hard; the tactical sprint throws the right hand up.
+      x-=s*.04*ease.sprint;y+=(-.03+swing*.08)*ease.sprint;z-=swing*.09*ease.sprint;rx+=(.22+swing*.3)*ease.sprint;rz+=s*.18*ease.sprint;
+      if(k){y+=.17*ease.tac;x-=.08*ease.tac;rx+=.95*ease.tac;rz-=.35*ease.tac}
+      // Sliding braces one hand low and out; diving reaches for the floor.
+      y-=(k?.01:.07)*ease.slide;x+=(k?0:-.06)*ease.slide;z+=(k?-.07:.02)*ease.slide;rz+=(k?.2:-.5)*ease.slide;
+      z-=.17*ease.dive;y+=.07*ease.dive;x-=s*.07*ease.dive;rx-=.25*ease.dive;y-=.03*ease.crouch;
+      // Mantling: up to the edge, then pushing it down past you.
+      y+=.34*climb-.2*press;z-=.1*climb;rx+=.6*climb-.9*press;
       a.position.set(x,y,z);a.rotation.set(rx,ry,rz)});
     if(w===4&&h.held)h.held.visible=!(ready[0]>1.2);
   },dispose(){all.forEach(h=>camera.remove(h.g))}};

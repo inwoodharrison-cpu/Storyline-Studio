@@ -1,4 +1,5 @@
 import {gate} from './walkPortal.js';
+import {buildArena,ARENA} from './walkArena.js';
 // Every world outside the factory: the Backlot you roam, five levels and the boss.
 // Each doubles as a film set, so nothing here relies on being played.
 import * as THREE from 'three';
@@ -271,10 +272,18 @@ function backlot(){
 }
 
 // Built the first time you go there, then kept.
+// The arena floats on its own deck under the same sky.
+function arena(){
+  const p=ground('arena','Storyline Arena');
+  p.look={photo:'backlot',cosmos:true,at:[.7,0,-.7],light:2.3,clouds:0,lamp:'#ffd9b8',near:120,far:520,env:1,fill:.35,down:'#3a2a6b',haze:'#1a1440',rays:.5};
+  p.spawn={x:-26,y:0,z:0,yaw:-Math.PI/2};p.floor=(x,z)=>Math.hypot(x/(ARENA.x+4),z/(ARENA.z+4))<1?0:-Infinity;p.fallAt=-3.4;
+  const below=cosmos(),base=deck(46);p.group.add(below.group,base.group);p.ticks.push(t=>{below.tick(t);base.tick(t)});
+  buildArena(p);return p.end();
+}
 export function createPlaces(scene){
   const made={};
   const load=key=>loadProps(NEED[key]||[],prepare);
-  return{load,loadAll:()=>Promise.all(Object.keys(NEED).map(load)),get(key){if(made[key])return made[key];const p=key==='backlot'?backlot():MAKE[key]();const l=p.look;p.sky=l.cosmos?cosmosSky():sky(l.photo,{at:l.at,bright:l.dim??1});p.group.add(p.sky);for(const a of AIR[key]||[])p.group.add(air(a));if(p.water)wet(p.group,p.water);p.group.visible=false;scene.add(p.group);
+  return{load,loadAll:()=>Promise.all(Object.keys(NEED).map(load)),get(key){if(made[key])return made[key];const p=key==='backlot'?backlot():key==='arena'?arena():MAKE[key]();const l=p.look;p.sky=l.cosmos?cosmosSky():sky(l.photo,{at:l.at,bright:l.dim??1});p.group.add(p.sky);for(const a of AIR[key]||[])p.group.add(air(a));if(p.water)wet(p.group,p.water);p.group.visible=false;scene.add(p.group);
       if(p.route){const r=p.route[0];p.spawn={x:r.x,y:r.y,z:r.z+2,yaw:0}}return made[key]=p},
     made,dispose(){for(const p of Object.values(made))scene.remove(p.group)}};
 }

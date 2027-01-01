@@ -117,7 +117,7 @@ export function createGame({scene,factory,player,fx,sound,hud,store,who,tall,say
       if(race)return{...place.race[race.i],color:'#ffd21f'};
       if(place===factory)return null;
       if(place.key==='backlot'){const i=LEVELS.findIndex((l,i)=>!s().levels[l.key]&&open(s(),i));if(i<0)return null;const g=place.gates[i];return{x:g.x+sin(g.yaw)*1.6,z:g.z+cos(g.yaw)*1.6,color:g.color}}
-      if(place.boss)return null;const c=place.checks.find(c=>!c.on)||place.goal;return{x:c.rx??c.x,z:c.rz??c.z,y:c.y,color:'#ffd21f'}},
+      if(place.boss||!(place.goal||place.checks.length))return null;const c=place.checks.find(c=>!c.on)||place.goal;if(!c)return null;return{x:c.rx??c.x,z:c.rz??c.z,y:c.y,color:'#ffd21f'}},
     buy(k){const st=s();if(st.own.includes(k)||wallet(st)<price(k))return false;change(v=>{v.own.push(k);if(TRAILS.some(t=>t.key===k))v.trail=k;if(BOARDS.some(t=>t.key===k))v.board=k});sound.win();if(k==='heart'){hearts=full();hud({hearts,full:full()})}return true},
     wear(k){change(v=>{if(BOARDS.some(t=>t.key===k))v.board=k;else v.trail=v.trail===k?'':k})},
     // Coins won by riding.

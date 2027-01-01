@@ -27,12 +27,12 @@ const FORM={
 };
 
 const mats=new Map();
-const skin=(colour,rough=.24,metal=.72,tex='metal')=>{const k=[colour,rough,metal,tex].join();if(!mats.has(k)){const m=surface({tex,rough,metal,colour});m.side=THREE.DoubleSide;mats.set(k,m)}return mats.get(k)};
-const lit=c=>{const k='lit'+c;if(!mats.has(k))mats.set(k,new THREE.MeshBasicMaterial({color:c,toneMapped:false}));return mats.get(k)};
-const add=(to,geo,mat,cast=true)=>{const m=new THREE.Mesh(geo,mat);m.castShadow=m.receiveShadow=cast;to.add(m);return m};
-const tube=(to,pts,r,mat,n=32)=>add(to,new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),n,r,8),mat,false);
+export const skin=(colour,rough=.24,metal=.72,tex='metal')=>{const k=[colour,rough,metal,tex].join();if(!mats.has(k)){const m=surface({tex,rough,metal,colour});m.side=THREE.DoubleSide;mats.set(k,m)}return mats.get(k)};
+export const lit=c=>{const k='lit'+c;if(!mats.has(k))mats.set(k,new THREE.MeshBasicMaterial({color:c,toneMapped:false}));return mats.get(k)};
+export const add=(to,geo,mat,cast=true)=>{const m=new THREE.Mesh(geo,mat);m.castShadow=m.receiveShadow=cast;to.add(m);return m};
+export const tube=(to,pts,r,mat,n=32)=>add(to,new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),n,r,8),mat,false);
 // A smooth sheet from f(u,v). out says which way is outside, so the light falls on the right face.
-function sheet(to,f,nu,nv,mat,out,flat){
+export function sheet(to,f,nu,nv,mat,out,flat){
   let g=new ParametricGeometry((u,v,t)=>t.copy(f(u,v)),nu,nv);
   const p=g.attributes.position,i=Math.floor((nv/2|0)*(nu+1)+nu/3),at=V(p.getX(i),p.getY(i),p.getZ(i));g.computeVertexNormals();
   const n=V(g.attributes.normal.getX(i),g.attributes.normal.getY(i),g.attributes.normal.getZ(i));

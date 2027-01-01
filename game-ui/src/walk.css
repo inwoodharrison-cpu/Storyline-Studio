@@ -103,3 +103,9 @@
 .walk:has([data-rush="1"]):after{opacity:.6;animation:walk-rush .22s steps(3) infinite}
 @keyframes walk-rush{to{transform:rotate(3deg) scale(1.08)}}
 @media (prefers-reduced-motion:reduce){.walk:after{display:none}}
+
+/* Controller: show what A will press. */
+body.pad :is(button,input,select,a,summary):focus{outline:3px solid #46b4ff;outline-offset:3px}
+.walk-controls{margin:8px 0;max-height:240px;overflow:auto}
+.walk-controls table{width:100%;border-collapse:collapse;font-size:12px}
+.walk-controls th,.walk-controls td{text-align:left;padding:3px 6px;border-bottom:1px solid rgba(127,127,127,.25);font-weight:500}
