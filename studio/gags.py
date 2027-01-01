@@ -430,7 +430,7 @@ def apply(shot, kind):
     # Lines do not all open on the same picture.
     order = order if not n0 else order[n0 % 3:] + order[:n0 % 3]
     if "beat" in spec:  # one picture for a few words: show what happens first, then get closer
-        order = [*([("face", 0)] if spec.get("face") else []), ("cam", n0 % 3 if n0 and kind != "says" else 0), *([("thing", 1)] if close else []), ("cam", (n0 + 1) % 3), *([("guest", 0)] if guests else [])]
+        order = [*([("face", 0)] if spec.get("face") else []), ("cam", n0 % 3 if n0 and kind not in ("says", "wants") else 0), *([("thing", 1)] if close else []), ("cam", (n0 + 1) % 3), *([("guest", 0)] if guests else [])]
 
     def guest():
         head = people.controls(guests[0])["head"].matrix_world

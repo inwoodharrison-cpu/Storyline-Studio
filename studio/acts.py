@@ -5,6 +5,7 @@ moment it happens. steps.py holds the ones where the thing is treated like somet
 """
 import math
 import random
+import re
 from pathlib import Path
 
 # name: (what you see, words that ask for it, where, [(sound, how far through the picture it is heard)])
@@ -33,6 +34,7 @@ ACTS = {
     "push": ("he shoves the thing along with all his weight", r"push\w*|shov\w*|heav\w*|move it|shift it|back to the shop|take it back", "street", [("squeak", .15), ("squeak", .5), ("squeak", .82)]),
     "drop": ("the thing falls out of the sky and hits the floor", r"drop\w*|falls?|fell|lands?|tip\w* over", "street", [("whoosh", .05), ("splash", .4)]),
     "says": ("somebody leans in and says it, with the words in a bubble", r"says?|said|asks?|asked|tells? you|told|shout\w* through|calls? through", "", [("pop", .1)]),
+    "wants": ("the thing asks him for something, with the words in a bubble", r"ask(?:s|ed|ing)? (?:you )?for|wants?|wanting|demand\w*|beg(?:s|ging)?\b|order(?:s|ing)", "street", [("voice", .08), ("pop", .14)]),
     "day": ("a page is torn off a giant calendar", r"mondays?|tuesdays?|wednesdays?|thursdays?|fridays?|saturdays?|sundays?|next week|weekend|tomorrow", "", [("paper", .3)]),
     "hug": ("he gives the thing a great big hug", r"hug\w*|cuddl\w*|love\w*|comfort\w*|cheer it up|pat\b|stroke\w*", "bedroom", [("squeak", .25)]),
     "dig": ("the thing is nose down in the garden digging, with soil flying everywhere", r"digs?|digging|dug|holes?|bur(?:y|ies|ied)|flowerbeds?|(?:up|in) (?:the|your) garden", "field", [("leaves", .08), ("thud", .36), ("leaves", .6)]),
@@ -40,7 +42,7 @@ ACTS = {
     "fly": ("the thing floats off up into the sky and he hangs on", r"float\w*|fl(?:y|ies|ew)\b|takes? off|away it goes|gone", "field", [("whoosh", .1), ("gasp", .35)]),
 }
 KINDS = {k: v[0] for k, v in ACTS.items()}
-PAIRS = ("feed", "bark", "flood")  # these can show a second thing as well
+PAIRS = ("feed", "bark", "flood", "drop", "wants")  # these can show a second thing as well
 SOUNDS = {k: v[3] for k, v in ACTS.items()}
 PLACE = {k: v[2] for k, v in ACTS.items() if v[2]}
 FONT = Path(__file__).resolve().parents[1] / "assets" / "fonts" / "LilitaOne-Regular.ttf"
@@ -87,7 +89,7 @@ def wrap(words, width=15):
     return "\n".join([*rows, row])
 
 
-ROOM = {"grow": 1.3, "throw": 1.55, "drop": 1.45, "fly": 1.15, "queue": 1.3, "hug": 1.2, "says": 1.22, "day": 1.25, "floor": 1.12, "multiply": 1.25}  # how far back each picture needs to be on a tall screen
+ROOM = {"grow": 1.3, "throw": 1.55, "drop": 1.45, "fly": 1.15, "queue": 1.3, "hug": 1.2, "says": 1.22, "wants": 1.22, "day": 1.25, "floor": 1.12, "multiply": 1.25}  # how far back each picture needs to be on a tall screen
 
 
 def build(kind, c):
@@ -95,6 +97,15 @@ def build(kind, c):
     update, cams = _build(kind, c)
     back = ROOM.get(kind, 1.38)
     return update, [(tuple(a + (e - a) * back for e, a in zip(eye, aim)), aim, lens, roll) for eye, aim, lens, roll in cams]
+
+
+def wanted(spec):
+    """What it is asking for, in its own words: 'asking for a bag of crisps' becomes 'A bag of crisps.'"""
+    if spec.get("quote"):
+        return spec["quote"]
+    said = re.search(rf"\b(?:{ACTS['wants'][1]})\s+(.+)", str(spec.get("narration") or ""), re.I)
+    ask = " ".join(said[1].split()[:7]).strip(" ,.?!'\"") if said else ""
+    return ask[:1].upper() + ask[1:] + "!" if ask else "Oi!"
 
 
 def _build(kind, c):
@@ -564,13 +575,24 @@ def _build(kind, c):
                 q = min(1, since * 1.5)
                 o.location = (.4 + math.cos(a) * far * q, math.sin(a) * far * q * .6, max(-.2, up * q - 3.2 * q * q)) if t > .38 else (0, 0, -9)
             return {"L": (-.75, -.2, 1.5), "R": (-.6, -.3, 1.45)} if t > .3 else None, (math.radians(-20 if t < .3 else 10), 0)
+        if other:  # the thing drops something, rather than being dropped
+            def update(i, sec, t):
+                p = min(1, t / .38)
+                since = max(0., t - .38) * seconds
+                jolt = .12 * math.exp(-since * 6) * math.sin(since * 30) if t > .38 else .16 * p
+                place(prop, (.35, .25, h * k / 2), k, (0, jolt, -.2))
+                second((.1, -.6, .24 + 1.15 * (1 - p * p) + .14 * abs(math.sin(since * 7)) * math.exp(-since * 3)), .62, (.3 * p, 2.4 * (1 - p), .2))
+                return {"L": (-.75, -.2, 1.5), "R": (-.6, -.3, 1.45)} if t > .3 else None, (math.radians(10), 0)
+            for o in splash:
+                o.location = (0, 0, -9)
         return update, front
 
-    if kind == "says":
+    if kind in ("says", "wants"):
         k = fit(.8, .85, .6)
-        speaker = person(guest_name, (.55, .1, 0), math.radians(-14))
+        asks = kind == "wants"
+        speaker = None if asks else person(guest_name, (.55, .1, 0), math.radians(-14))
         stand((-.75, .05, 0), 24)
-        words = wrap(str(spec.get("quote") or "Right then.").strip("'\"“”‘’ ")[:60])
+        words = wrap(str(wanted(spec) if asks else spec.get("quote") or "Right then.").strip("'\"“”‘’ ")[:60])
         rows = words.count("\n") + 1
         bubble = bpy.data.objects.new("bubble", None)
         col.objects.link(bubble)
@@ -586,6 +608,12 @@ def _build(kind, c):
             size = max(.001, boing((t - .04) / .16))
             bubble.scale = (size,) * 3
             bubble.location = (.12, -.35, 1.92 + tall / 2 + .012 * math.sin(sec * 3))
+            if asks:
+                hop = abs(math.sin(sec * 7))
+                big = k * 1.3
+                place(prop, (.42, -.1, h * big / 2 + .07 * hop), big, (0, .07 * math.sin(sec * 7), -.25))
+                second((-.5, -.5, .98), .01)
+                return {"L": (-.95, -.3, 1.02), "R": (-.5, -.32, 1.02)}, (math.radians(4), math.radians(8))
             place(prop, (-.3, -.42, .98), k * .62, (0, .04 * math.sin(sec * 3), 0))
             nod = .06 * math.sin(sec * 8)
             parts["hands"] = {speaker: {"R": (.2, -.3, 1.16 + nod), "L": (.82, -.12, .98)}}

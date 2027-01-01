@@ -24,7 +24,7 @@ STAGED = {"hold": "He holds it up", "carry": "He carries it", "giant": "As big a
           "grow": "It grows huge", "shrink": "It shrinks to nothing", "multiply": "One turns into loads", "slam": "He whacks it", "throw": "He throws it", "shout": "He shouts at it", "hide": "He hides from it",
           "run": "He grabs it and runs", "call": "He is on the phone", "queue": "A queue of people with theirs", "knock": "It turns up at the door", "rain": "It gets rained on", "pay": "His money flies off",
           "boom": "It blows up", "sit": "It sits in his chair", "push": "He shoves it along", "drop": "It falls from the sky", "says": "Someone says it, in a bubble", "day": "A page off the calendar",
-          "hug": "He hugs it", "fly": "It floats away with him", "dig": "It digs up the garden", "floor": "It has his bed, he is on the floor"}
+          "hug": "He hugs it", "fly": "It floats away with him", "dig": "It digs up the garden", "wants": "It asks for something, in a bubble", "floor": "It has his bed, he is on the floor"}
 
 
 def init(store):

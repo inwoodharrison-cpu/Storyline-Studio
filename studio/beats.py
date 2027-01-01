@@ -55,7 +55,7 @@ def _hits(text):
     found = [(m.start(), n, k) for n, (k, v) in enumerate(acts.ACTS.items()) if k != "says" and (m := re.search(rf"\b(?:{v[1]})\b", low))]
     found += [(m.start(), 50 + n, k) for n, (k, p) in enumerate(CUES) if (m := re.search(rf"\b(?:{p})\b", low))]
     for k, p in (("bath", r"baths?|scrub\w*"), ("pram", r"pram|pushchair"), ("lead", r"lead|leash|walkies|walk it"), ("line", r"peg\w*|washing line|on the line"), ("pot", r"pot|water it"),
-                 ("dinner", r"table|dinner|soup|supper|plate"), ("desk", r"desk|office|meeting|boss"), ("sick", r"hot water bottle|temperature|poorly"), ("parked", r"warden|double yellow|parking"),
+                 ("dinner", r"table|dinner|soup|supper|plate"), ("desk", r"desk|office|meeting|boss"), ("sick", r"hot water bottle|temperature|poorly|tuck\w*|blankets?"), ("parked", r"warden|double yellow|parking"),
                  ("counter", r"counter|reception\w*|chemist|vet|doctor'?s?|surgery|council|dry cleaner'?s?|garden centre")):
         if m := re.search(rf"\b(?:{p})\b", low):
             found.append((m.start(), -10, k))

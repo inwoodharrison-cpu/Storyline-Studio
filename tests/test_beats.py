@@ -84,5 +84,17 @@ class Beats(unittest.TestCase):
         self.assertTrue(all(s["beats"] for s in out))
 
 
+    def test_it_makes_sense(self):
+        """Dropping something, asking for something and being tucked in are three different pictures."""
+        def shown(line):
+            return [(b["staging"], b.get("with")) for b in beats.plan({"narration": line, "props": ["vending_machine"], "location": "street", "sign": "collar"})]
+        self.assertEqual(shown("It'll drop a bag of chips and pretend it's a lost dog.")[0], ("drop", "crisps"))
+        self.assertEqual(shown("By Wednesday it'll be chasing the postman and asking for a bag of salt and vinegar."), [("chase", None), ("wants", "crisps")])
+        self.assertEqual(shown("Tuck it in with a blanket.")[0][0], "sick")
+        self.assertEqual(shown("It'll dig up your garden.")[0][0], "dig")
+        from studio import acts
+        self.assertEqual(acts.wanted({"narration": "and asking for a bag of salt and vinegar."}), "A bag of salt and vinegar!")
+
+
 if __name__ == "__main__":
     unittest.main()

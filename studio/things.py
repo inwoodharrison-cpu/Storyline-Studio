@@ -5,11 +5,11 @@ import re
 # What a line has to mention for each object to appear.
 WORDS = {
     "alarm_clock": r"alarms?|snooz\w*", "fridge": r"fridges?|freezer", "milk": r"milk|carton", "sandwich": r"sandwich(?:es)?|tuna",
-    "crisps": r"crisps|chips|snacks?", "glue_stick": r"glue", "mug": r"mugs?|tea|coffee|cuppa", "kettle": r"kettles?", "toaster": r"toasters?|toast",
+    "crisps": r"crisps|chips|snacks?|salt and vinegar|cheese and onion", "glue_stick": r"glue", "mug": r"mugs?|tea|coffee|cuppa", "kettle": r"kettles?", "toaster": r"toasters?|toast",
     "bread": r"bread|loaf", "bank_card": r"bank card|credit card|debit card|your card|free trial|subscriptions?|refund",
     "tablet": r"tablets?|ipads?", "laptop": r"laptops?|computers?|website|spreadsheets?|online form",
     "phone": r"phones?|apps?|text|texts|message|messages|group chat|photo|online|email|999|landline|call|calls",
-    "cash": r"cash|money|quid|pounds?|£\d*|pence|tips?|fined?|pay|pays|paid|paying", "keys": r"keys?", "shopping_bag": r"shopping|carrier bag|bags?",
+    "cash": r"cash|money|quid|pounds?|£\d*|pence|tips?|fined?|pay|pays|paid|paying", "keys": r"keys?", "shopping_bag": r"shopping|carrier bag|bags?(?! of (?:crisps|chips|salt))",
     "letter": r"letters?|envelopes?|delivery card|post|postman|postcode|mail", "bin": r"wheelie bins?|bins?|binned|rubbish", "bus": r"bus|buses", "car": r"cars?|lift home",
     "checkout": r"self-checkout|checkout|till|scales", "banana": r"bananas?", "lemon": r"lemons?", "onion": r"onions?", "trolley": r"trolleys?",
     "basket": r"basket", "price_tag": r"price|discount|half price", "parcel": r"parcels?|package|box|delivery|courier", "clipboard": r"forms?|clipboard|paperwork|protocol",
