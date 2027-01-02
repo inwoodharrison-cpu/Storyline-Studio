@@ -177,7 +177,7 @@ def _squeezed(path,_changed):
     return gzip.compress(Path(path).read_bytes(),6)
 
 @app.get("/health")
-def health():return {"ok":True,"version":"0.8.0","posting":"authorized_queue" if social_queue.enabled() else "locked","real_metrics":False}
+def health():return {"ok":True,"version":"0.8.0","world_story_version":2,"build":str(os.getenv("RAILWAY_GIT_COMMIT_SHA","local"))[:40],"posting":"authorized_queue" if social_queue.enabled() else "locked","real_metrics":False}
 
 def _workflow_state(*,floor_only=False):
     s=STORE.state()
@@ -502,30 +502,80 @@ def film_again(episode_id:int):
         style.green(new)
     return {"episode_id":new,"say":"It's in line to be filmed again. Same script, new pictures."}
 
+backup_lock=threading.Lock()
+
+@app.get("/api/backup/manifest")
+def studio_backup_manifest():
+    if not SECRET:raise HTTPException(403,"Configure the studio owner password before exporting private data.")
+    from studio import backup
+    if not backup_lock.acquire(blocking=False):raise HTTPException(409,"A backup check is already in progress.")
+    try:
+        m=backup.backup_manifest(STORE);counts=m["video_status_counts"]
+        unverified=m["video_records"]-counts.get("verified",0)
+        return {"episodes":m["database_rows"].get("episodes",0),"rendered_videos":m["video_records"],
+                "video_bytes":m["observed_distinct_video_bytes"],"missing_videos":counts.get("missing",0),
+                "backup_scope":f"Private progress database and video hash manifest. MP4s stay in existing storage. {unverified} video records are missing, changed or unverified."}
+    except (OSError,ValueError,TimeoutError) as exc:raise HTTPException(503,str(exc)[:180]) from None
+    finally:backup_lock.release()
+
+@app.get("/api/backup/export")
+def studio_backup_export():
+    if not SECRET:raise HTTPException(403,"Configure the studio owner password before exporting private data.")
+    import tempfile
+    from studio import backup
+    from starlette.background import BackgroundTask
+    if not backup_lock.acquire(blocking=False):raise HTTPException(409,"A backup is already in progress.")
+    folder=Path(tempfile.mkdtemp(prefix="storyline-private-backup-"))
+    try:
+        path=backup.create_backup(STORE,style.path,folder/"storyline-backup.zip")
+        return FileResponse(path,media_type="application/zip",filename="storyline-progress-backup.zip",headers={"Cache-Control":"no-store"},background=BackgroundTask(shutil.rmtree,folder,True))
+    except (OSError,ValueError,TimeoutError) as exc:
+        shutil.rmtree(folder,ignore_errors=True)
+        raise HTTPException(503,str(exc)[:180]) from None
+    finally:backup_lock.release()
+
 @app.get("/api/world-story/status")
 def world_status():return world_pipeline.status()
+
+@app.get("/api/world-story/{episode_id}/plan")
+def world_plan_view(episode_id:int):
+    ep=STORE.get_episode(episode_id);plan=world_story.plan_for(ep)
+    if not plan:raise HTTPException(404,"This is not a World Story.")
+    timing=((ep.get("render") or {}).get("metadata") or {}).get("renderer",{}).get("shot_timing",[])
+    return {"episode_id":episode_id,"title":ep["title"],"approved":not style.needs_ok(ep),"render_available":_floor_render_available(ep.get("render")),"plan":plan,"shot_timing":timing if isinstance(timing,list) else []}
 
 @app.post("/api/world-story/{episode_id}/revise")
 def world_revise(episode_id:int,payload:dict):
     with lock:
-        token=world_pipeline.request_revision(episode_id,payload.get("text"),moments=[payload["at"]] if "at" in payload else None)
+        token=world_pipeline.request_revision(episode_id,payload.get("text"),moments=[payload["at"]] if "at" in payload else None,shot_idx=payload.get("shot_idx"),visual_only=payload.get("visual_only") is True)
         return {"status":"sent","token":token,"say":"Revision queued. The original is preserved and the new script needs your approval."}
 
 @app.post("/api/world-story/settings")
 def world_settings(payload:dict):
     with lock:
-        if type(payload.get("enabled")) is not bool:raise WorkflowError("Choose on or off.")
-        style.choose({"world_story_enabled":payload["enabled"]})
+        choices={}
+        if "enabled" in payload:
+            if type(payload["enabled"]) is not bool:raise WorkflowError("Choose on or off.")
+            choices["world_story_enabled"]=payload["enabled"]
+        if "target" in payload:choices["world_daily_target"]=payload["target"]
+        if not choices:raise WorkflowError("Choose a format or a daily target.")
+        style.choose(choices)
         return world_pipeline.status()
 
 @app.post("/api/worker/world-story/heartbeat")
 def world_heartbeat(payload:dict):
+    if payload.get("protocol")!=2:return {"ok":False,"upgrade_required":True}
     world_pipeline.heartbeat(payload.get("writer"),payload.get("renderer"))
     return {"ok":True}
 
 @app.post("/api/worker/world-story/claim")
 def world_claim(payload:dict):
+    if payload.get("protocol")!=2:return {"enabled":False,"task":None,"upgrade_required":True}
     with lock:return {"enabled":style.read()["world_story_enabled"],"task":world_pipeline.claim(payload.get("writer"),payload.get("renderer"))}
+
+@app.post("/api/worker/world-story/{token}/renew")
+def world_renew(token:str,payload:dict):
+    return {"ok":world_pipeline.renew(token,payload.get("lease_id"))}
 
 @app.post("/api/worker/world-story/{token}")
 def world_submit(token:str,payload:dict):
@@ -1048,6 +1098,7 @@ async def scheduler():
     while True:
         try:
             await asyncio.to_thread(STORE.run_due)
+            await asyncio.to_thread(world_pipeline.goal_receipt)
             # The game's own film studio films new scripts. The old renderer only does it if STUDIO_FILM=worker asks for it.
             if remote_queue and "world_edge" in remote_queue.providers() and world_pipeline.status()["worker"]["renderer"]:
                 ident=world_story.eligible(STORE,style)

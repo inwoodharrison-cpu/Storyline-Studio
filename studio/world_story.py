@@ -3,6 +3,8 @@ No external posting, paid models, or untrusted code execution.
 """
 from __future__ import annotations
 import hashlib, json, math, re, secrets, time
+from datetime import datetime,timezone
+from zoneinfo import ZoneInfo
 from studio.engine import WorkflowError
 
 CAST={"ears":"big-ears","ginger":"ginger-man","wide":"wide-head","pine":"pineapple-man","grandad":"tiny-grandad"}
@@ -201,33 +203,65 @@ def review_receipt(reply):
     scores={k:number(reply.get(k),0,10) for k in ("coherence","visual_coverage","payoff")}
     return {**scores,"reason":txt(reply.get("reason"),240),"passed":min(scores.values())>=7}
 
-def generate(ask,recent,review_ask=None):
+def generate(ask,recent,review_ask=None,history=None):
     last=None
     for _ in range(3):
-        response=ask(prompt(recent)+("\nPrevious response failed validation: "+str(last) if last else ""))
+        response=ask(prompt(recent)+(" Previous response failed validation: "+str(last) if last else ""))
+        candidate={"title":str(response.get("title") or "Untitled candidate")[:140] if isinstance(response,dict) else "Invalid candidate","scores":None}
         try:
             p=validate(response);scenes(p)
             if p["title"].casefold() in {str(r.get("title","")).casefold() for r in recent}:fail("duplicate title")
             if review_ask:
                 p["writer_review"]=creative_review(review_ask,p)
+                candidate["scores"]={k:p["writer_review"][k] for k in ("coherence","visual_coverage","payoff")}
                 if not p["writer_review"]["passed"]:fail("creative reviewer: "+p["writer_review"]["reason"])
+                candidate["reason"]=p["writer_review"]["reason"]
+            candidate.update(status="accepted",reason=candidate.get("reason","Structural check passed"))
+            if history is not None:history.append(candidate)
             return p
-        except WorkflowError as e:last=e
+        except WorkflowError as e:
+            last=e;candidate.update(status="rejected",reason=str(e)[:240])
+            if history is not None:history.append(candidate)
     raise last or WorkflowError("World Story writer did not generate a valid plan.")
 
+def locate_shot(plan,idx):
+    if type(idx) is not int or idx<0:fail("choose a real shot")
+    cursor=0
+    for li,line in enumerate(plan["lines"]):
+        if cursor<=idx<cursor+len(line["shots"]):return li,idx-cursor
+        cursor+=len(line["shots"])
+    fail("shot index outside the storyboard")
+
+def ensure_edit_scope(old,new,targets):
+    if not targets:return
+    touched={t["line"] for t in targets}
+    if len(old["lines"])!=len(new["lines"]) or any(a!=b for i,(a,b) in enumerate(zip(old["lines"],new["lines"])) if i not in touched):
+        fail("targeted revision changed unmarked lines")
+    if all(t.get("visual_only") for t in targets):
+        if any(old.get(k)!=new.get(k) for k in ("title","places","keys","cast","music","voice")):
+            fail("single-shot visual edit changed global production settings")
+    for i in touched:
+        selected=[t for t in targets if t["line"]==i]
+        if not all(t.get("visual_only") for t in selected):continue
+        a,b=old["lines"][i],new["lines"][i]
+        allowed={t["shot_index"] for t in selected}
+        if a["say"]!=b["say"] or a["pause"]!=b["pause"] or len(a["shots"])!=len(b["shots"]):
+            fail("visual-only revision changed narration or shot count")
+        if any(x!=y for j,(x,y) in enumerate(zip(a["shots"],b["shots"])) if j not in allowed):
+            fail("visual-only revision changed another shot")
 def generate_revision(ask,revision,review_ask=None):
     original=revision["plan"];targets=revision.get("targets",[])
     touched={t["line"] for t in targets}
     last=None
     for _ in range(3):
         request = ("Revise the existing World Story. Keep the original premise, cast and ending except as requested. "
-                   "For marked frames edit ONLY the indicated zero-based lines, keeping all others unchanged. Return the entire JSON. "
+                   "For marked frames edit ONLY the indicated zero-based lines, keeping all others unchanged. If visual_only is true change ONLY the marked shot_index in that line, preserve all spoken words, pauses, shot count, cut words and global settings. Return the entire JSON. "
                    "Owner request: "+revision["instruction"]+" Exact shot targets: "+json.dumps(targets)+
                    " Original plan: "+json.dumps(original,ensure_ascii=False))
         result=ask(prompt([])+request+(f" Fix validation: {last}" if last else ""))
         try:
             plan=validate(result);scenes(plan)
-            if touched and (len(plan["lines"])!=len(original["lines"]) or any(a!=b for i,(a,b) in enumerate(zip(original["lines"],plan["lines"])) if i not in touched)):fail("untouched lines changed")
+            ensure_edit_scope(original,plan,targets)
             if digest(plan)==digest(original):fail("no real change returned")
             if review_ask:
                 plan["writer_review"]=creative_review(review_ask,plan)
@@ -240,7 +274,7 @@ def eligible(store,style):
     if any(j.get("status")=="running" for j in store.render_job_state().values()):return None
     with store.connect() as c:
         failed=dict(c.execute("SELECT episode_id,COUNT(*) FROM render_job_attempts WHERE status='failed' GROUP BY episode_id"))
-    candidates=[e["id"] for e in store.state()["episodes"] if plan_for(e) and e.get("render_handoff") and not e.get("render") and not e.get("approval") and not style.needs_ok(e) and failed.get(e["id"],0)<2]
+    candidates=[e["id"] for e in store.state()["episodes"] if plan_for(e) and e.get("render_handoff") and (not e.get("render") or (e["render"].get("metadata") or {}).get("quality")=="preview") and not e.get("approval") and not style.needs_ok(e) and failed.get(e["id"],0)<2]
     return min(candidates,default=None)
 
 class Pipeline:
@@ -250,9 +284,13 @@ class Pipeline:
         with store.connect(True) as c:
             c.execute("""CREATE TABLE IF NOT EXISTS world_writer_jobs(token TEXT PRIMARY KEY, issued REAL NOT NULL, state TEXT NOT NULL, episode_id INTEGER, error TEXT)""")
             columns={r["name"] for r in c.execute("PRAGMA table_info(world_writer_jobs)")}
-            for key,kind in (("source_id","INTEGER"),("instruction","TEXT"),("targets","TEXT"),("note_ids","TEXT")):
+            for key,kind in (("source_id","INTEGER"),("instruction","TEXT"),("targets","TEXT"),("note_ids","TEXT"),("lease_id","TEXT"),("claimed_at","REAL")):
                 if key not in columns:c.execute(f"ALTER TABLE world_writer_jobs ADD COLUMN {key} {kind}")
             c.execute("""CREATE TABLE IF NOT EXISTS world_worker(id INTEGER PRIMARY KEY CHECK(id=1), seen REAL NOT NULL, writer INTEGER NOT NULL, renderer INTEGER NOT NULL)""")
+            c.execute("""CREATE TABLE IF NOT EXISTS world_writer_attempts(token TEXT NOT NULL, seq INTEGER NOT NULL,
+                       title TEXT NOT NULL,status TEXT NOT NULL,scores TEXT,reason TEXT NOT NULL,at TEXT NOT NULL,
+                       PRIMARY KEY(token,seq))""")
+            c.execute("""CREATE TABLE IF NOT EXISTS world_batch_days(day TEXT PRIMARY KEY,target INTEGER NOT NULL,approved INTEGER NOT NULL)""")
     def heartbeat(self,writer,renderer):
         with self.store.connect(True) as c:
             c.execute("INSERT INTO world_worker VALUES(1,?,?,?) ON CONFLICT(id) DO UPDATE SET seen=excluded.seen,writer=excluded.writer,renderer=excluded.renderer",(time.time(),int(writer is True),int(renderer is True)))
@@ -261,9 +299,60 @@ class Pipeline:
             p=(self.store.render_root/r["path"]).resolve()
             return p.is_relative_to(self.store.render_root) and p.is_file() and p.stat().st_size==r["bytes"]
         except (OSError,TypeError,KeyError,ValueError):return False
+    @staticmethod
+    def _london_day(stamp):
+        try:return datetime.fromisoformat(str(stamp).replace("Z","+00:00")).astimezone(ZoneInfo("Europe/London")).date().isoformat()
+        except (ValueError,TypeError,OverflowError):return None
+    def daily(self,episodes=None,now=None):
+        episodes=episodes if episodes is not None else [e for e in self.store.state()["episodes"] if plan_for(e)]
+        date=(now or datetime.now(timezone.utc)).astimezone(ZoneInfo("Europe/London")).date().isoformat()
+        target=self.style.read()["world_daily_target"]
+        scripted=filmed=approved=rejected=0;video_seconds=0.;render_seconds=0.;unknown_render_time=False
+        ids={e["id"] for e in episodes}
+        for e in episodes:
+            scripted+=self._london_day(e.get("created_at"))==date
+            r=e.get("render") or {};a=e.get("approval") or {}
+            if r and self._london_day(r.get("registered_at"))==date and self._render_present(r):
+                filmed+=1;video_seconds+=float((r.get("video_probe") or {}).get("duration_seconds") or 0)
+                elapsed=(r.get("metadata") or {}).get("renderer",{}).get("render_elapsed_seconds")
+                if type(elapsed) in (int,float) and math.isfinite(elapsed) and elapsed>=0:render_seconds+=elapsed
+                else:unknown_render_time=True
+            if a and self._london_day(a.get("at"))==date:
+                approved+=a.get("decision")=="approved" and bool(r) and (r.get("metadata") or {}).get("quality")=="full" and self._render_present(r)
+                rejected+=a.get("decision")=="rejected" and not str(a.get("notes","")).startswith("Replaced by episode")
+        return {"date":date,"scripted":scripted,"filmed":filmed,"approved":approved,"rejected":rejected,"target":target,"remaining":max(0,target-approved),"goal_met":approved>=target,"render_seconds":None if unknown_render_time else round(render_seconds),"video_seconds":round(video_seconds,1)}
+    def history(self):
+        with self.store.connect() as c:
+            rows=c.execute("SELECT title,status,scores,reason,at FROM world_writer_attempts ORDER BY at DESC,seq DESC LIMIT 25").fetchall()
+        return [{**dict(r),"scores":json.loads(r["scores"]) if r["scores"] else None} for r in rows]
+    def record_attempts(self,token,history):
+        if not isinstance(history,list) or len(history)>3:return
+        rows=[]
+        for idx,c in enumerate(history):
+            if not isinstance(c,dict) or c.get("status") not in ("accepted","rejected"):continue
+            try:
+                title=txt(c.get("title"),140);reason=txt(c.get("reason"),240)
+                scores=c.get("scores")
+                if scores is not None:
+                    if not isinstance(scores,dict):continue
+                    scores={k:number(scores.get(k),0,10) for k in ("coherence","visual_coverage","payoff")}
+                rows.append((token,idx,title,c["status"],json.dumps(scores) if scores is not None else None,reason,datetime.now(timezone.utc).isoformat()))
+            except WorkflowError:continue
+        with self.store.connect(True) as c:
+            c.executemany("INSERT OR IGNORE INTO world_writer_attempts VALUES(?,?,?,?,?,?,?)",rows)
+    def goal_receipt(self):
+        daily=self.daily()
+        if not daily["goal_met"]:return
+        with self.store.connect(True) as c:
+            before=c.execute("SELECT 1 FROM world_batch_days WHERE day=?",(daily["date"],)).fetchone()
+            if before:return
+            c.execute("INSERT INTO world_batch_days VALUES(?,?,?)",(daily["date"],daily["target"],daily["approved"]))
+            self.store._event(c,"scheduler","world_batch_goal","complete",f"World Story daily goal reached: {daily['approved']} finished videos approved. New drafts pause until the next UK day.",details=daily)
+
     def status(self):
         with self.store.connect() as c:
             w=c.execute("SELECT * FROM world_worker WHERE id=1").fetchone()
+            writer_claimed=bool(c.execute("SELECT 1 FROM world_writer_jobs WHERE state='claimed' AND issued>? LIMIT 1",(time.time()-1200,)).fetchone())
         online=bool(w and time.time()-w["seen"]<180); writer=bool(online and w["writer"]); renderer=bool(online and w["renderer"])
         e=[x for x in self.store.state()["episodes"] if plan_for(x)]
         jobs=self.store.render_job_state(); recent=[]; queued=waiting=running=done=0
@@ -281,22 +370,26 @@ class Pipeline:
         if not online:blockers.append("Start the updated PC worker; no worker is currently reporting.")
         elif not writer:blockers.append("Install or start a local Ollama writing model.")
         if online and not renderer:blockers.append("Set up the free browser renderer and voice dependencies on the PC.")
-        return {"enabled":enabled,"format":"world" if enabled else "clay","ready":bool(enabled and writer and renderer),"worker":{"online":online,"writer":writer,"renderer":renderer},"queued_scripts":queued,"awaiting_approval":waiting,"in_render":running,"completed":done,"blockers":blockers,"target":{"min":5,"max":10},"recent":list(reversed(recent))[:15]}
-    def request_revision(self,episode_id,instruction,*,moments=None,note_ids=None):
+        daily=self.daily(e)
+        return {"daily":daily,"writer_history":self.history(),"batch":{"running":bool((writer and writer_claimed) or running>0),"requested":daily["scripted"],"target":daily["target"],"remaining":daily["remaining"]},"enabled":enabled,"format":"world" if enabled else "clay","ready":bool(enabled and writer and renderer),"worker":{"online":online,"writer":writer,"renderer":renderer},"queued_scripts":queued,"awaiting_approval":waiting,"in_render":running,"completed":done,"blockers":blockers,"target":{"min":5,"max":10},"recent":list(reversed(recent))[:15]}
+    def request_revision(self,episode_id,instruction,*,moments=None,note_ids=None,shot_idx=None,visual_only=False):
         ep=self.store.get_episode(episode_id);plan=plan_for(ep)
         if not plan:fail("not a World Story episode")
         if (ep.get("approval") or {}).get("decision")=="approved":fail("approved versions are immutable")
         instruction=txt(instruction,1200)
         timings=((ep.get("render") or {}).get("metadata") or {}).get("renderer",{}).get("shot_timing",[])
         targets=[]
+        if shot_idx is not None:
+            li,si=locate_shot(plan,shot_idx)
+            targets.append({"line":li,"shot":shot_idx,"shot_index":si,"visual_only":visual_only is True})
         for moment in moments or []:
             number(moment,0,180)
             # The renderer receipt records line indices as one-based. A note can identify the exact shot.
             shot=next((x for x in timings if float(x["start"])<=moment<float(x["end"])),None)
             if not shot:fail("this frame has no verified shot timing; ask for a whole-script revision instead")
-            line=int(shot["line"])-1
-            if not 0<=line<len(plan["lines"]):fail("shot receipt does not match the script")
-            targets.append({"line":line,"shot":int(shot.get("idx",0)),"at":round(moment,3)})
+            line=int(shot["line"])-1;idx=int(shot.get("source",shot.get("idx",0)));li,si=locate_shot(plan,idx)
+            if line!=li:fail("shot receipt does not match the script")
+            targets.append({"line":line,"shot":idx,"shot_index":si,"at":round(moment,3),"visual_only":False})
         with self.store.connect(True) as c:
             if c.execute("SELECT 1 FROM world_writer_jobs WHERE source_id=? AND state IN ('requested','claimed')",(episode_id,)).fetchone():
                 fail("a revision is already queued for this version")
@@ -311,31 +404,44 @@ class Pipeline:
         now=time.time()
         with self.store.connect(True) as c:
             # A lost worker can reclaim the same revision rather than lose owner changes.
-            c.execute("UPDATE world_writer_jobs SET state='requested' WHERE state='claimed' AND source_id IS NOT NULL AND issued<?",(now-1200,))
-            active=c.execute("SELECT 1 FROM world_writer_jobs WHERE state='claimed' AND issued>=? LIMIT 1",(now-1200,)).fetchone()
+            c.execute("UPDATE world_writer_jobs SET state='requested',lease_id=NULL,claimed_at=NULL WHERE state='claimed' AND source_id IS NOT NULL AND (issued<? OR claimed_at<? OR lease_id IS NULL)",(now-1200,now-3600))
+            active=c.execute("SELECT 1 FROM world_writer_jobs WHERE state='claimed' AND issued>=? AND claimed_at>=? AND lease_id IS NOT NULL LIMIT 1",(now-1200,now-3600)).fetchone()
             revision=None if active else c.execute("SELECT * FROM world_writer_jobs WHERE state='requested' ORDER BY issued LIMIT 1").fetchone()
-            if revision:c.execute("UPDATE world_writer_jobs SET state='claimed',issued=? WHERE token=?",(now,revision["token"]))
+            if revision:
+                lease=secrets.token_hex(16);c.execute("UPDATE world_writer_jobs SET state='claimed',issued=?,claimed_at=?,lease_id=? WHERE token=?",(now,now,lease,revision["token"]))
         if active:return None
         if revision:
             source=self.store.get_episode(revision["source_id"])
-            return {"token":revision["token"],"revision":{"plan":plan_for(source),"instruction":revision["instruction"],"targets":json.loads(revision["targets"] or "[]")}}
+            return {"token":revision["token"],"lease_id":lease,"revision":{"plan":plan_for(source),"instruction":revision["instruction"],"targets":json.loads(revision["targets"] or "[]")}}
         if not self.style.read().get("world_story_enabled"):return None
+        if self.daily()["goal_met"]:return None
         episodes=self.store.state()["episodes"]; existing=[e for e in episodes if plan_for(e)]
-        if sum(not e.get("render") and not e.get("approval") for e in existing)>=10:return None
+        with self.store.connect() as c:
+            failed=dict(c.execute("SELECT episode_id,COUNT(*) FROM render_job_attempts WHERE status='failed' GROUP BY episode_id"))
+        # Terminal failures remain visible but cannot permanently consume the actionable backlog.
+        if sum(not e.get("render") and not e.get("approval") and bool(e.get("render_handoff")) and failed.get(e["id"],0)<2 for e in existing)>=10:return None
         if sum(bool(e.get("render")) and not e.get("approval") for e in existing)>=10:return None
         now=time.time()
         with self.store.connect(True) as c:
-            c.execute("UPDATE world_writer_jobs SET state='expired' WHERE state='claimed' AND issued<?",(now-1200,))
+            c.execute("UPDATE world_writer_jobs SET state='expired',lease_id=NULL WHERE state='claimed' AND (issued<? OR claimed_at<? OR lease_id IS NULL)",(now-1200,now-3600))
             if c.execute("SELECT 1 FROM world_writer_jobs WHERE state='claimed' OR (state='failed' AND issued>?) LIMIT 1",(now-90,)).fetchone():return None
-            token=secrets.token_hex(16);c.execute("INSERT INTO world_writer_jobs(token,issued,state) VALUES(?,?,'claimed')",(token,now))
-        return {"token":token,"recent":[{"title":e["title"],"premise":e["premise"]} for e in episodes][-20:]}
+            token=secrets.token_hex(16);lease=secrets.token_hex(16);c.execute("INSERT INTO world_writer_jobs(token,issued,state,lease_id,claimed_at) VALUES(?,?,'claimed',?,?)",(token,now,lease,now))
+        return {"token":token,"lease_id":lease,"recent":[{"title":e["title"],"premise":e["premise"]} for e in episodes][-20:]}
+    def renew(self,token,lease_id):
+        if not isinstance(token,str) or not isinstance(lease_id,str):return False
+        now=time.time()
+        with self.store.connect(True) as c:
+            result=c.execute("UPDATE world_writer_jobs SET issued=? WHERE token=? AND lease_id=? AND state='claimed' AND issued>=? AND claimed_at>=?",(now,token,lease_id,now-1200,now-3600))
+            return result.rowcount==1
     def submit(self,token,payload):
         if not isinstance(token,str) or not re.fullmatch(r"[a-f0-9]{32}",token):fail("invalid writer receipt")
         with self.store.connect() as c:job=c.execute("SELECT * FROM world_writer_jobs WHERE token=?",(token,)).fetchone()
         if not job:fail("unknown writer receipt")
+        if not job["lease_id"] or payload.get("lease_id")!=job["lease_id"]:fail("stale or missing writer lease")
         if job["state"]=="complete":return {"episode_id":job["episode_id"],"status":"complete"}
-        if job["state"]!="claimed" or time.time()-job["issued"]>1200:fail("writer lease expired")
+        if job["state"]!="claimed" or time.time()-job["issued"]>1200 or not job["claimed_at"] or time.time()-job["claimed_at"]>3600:fail("writer lease expired")
         if not job["source_id"] and not self.style.read().get("world_story_enabled"):fail("World Story generation is paused")
+        self.record_attempts(token,payload.get("history",[]))
         if payload.get("error"):
             error=str(payload["error"])[:250]
             with self.store.connect(True) as c:c.execute("UPDATE world_writer_jobs SET state='failed',error=? WHERE token=?",(error,token))
@@ -351,10 +457,7 @@ class Pipeline:
             source=self.store.get_episode(job["source_id"]) if job["source_id"] else None
             if source:
                 old=plan_for(source);targets=json.loads(job["targets"] or "[]")
-                if targets:
-                    touched={x["line"] for x in targets}
-                    if len(old["lines"])!=len(plan["lines"]) or any(a!=b for i,(a,b) in enumerate(zip(old["lines"],plan["lines"])) if i not in touched):
-                        fail("targeted revision changed unmarked lines")
+                ensure_edit_scope(old,plan,targets)
                 if digest(old)==digest(plan):fail("no real change returned")
             elif any(e["title"].casefold()==plan["title"].casefold() and e.get("idempotency_key")!="world-story-"+token for e in self.store.state()["episodes"]):
                 fail("duplicate story title")
@@ -374,6 +477,8 @@ class Pipeline:
         if json.loads(job["note_ids"] or "[]"):
             from studio import notes
             notes.finish(self.store,json.loads(job["note_ids"]),ep["id"])
+        if not payload.get("history"):
+            self.record_attempts(token,[{"title":plan["title"],"status":"accepted","scores":{k:review[k] for k in ("coherence","visual_coverage","payoff")},"reason":review["reason"]}])
         self.store.log("reviewer","world_story_review","complete","Local creative assessment: "+review["reason"],ep["id"],details=review)
         self.store.log("writer","world_story","complete","Local writer produced an original rule-story script and word-timed shot plan; waiting for owner.",ep["id"],details={"format":"world_story","shots":sum(len(l["shots"]) for l in plan["lines"])})
         return {"episode_id":ep["id"],"status":"complete"}

@@ -3,6 +3,7 @@ import {createPortal} from 'react-dom';
 import {Award,CalendarDays,Check,ChevronLeft,ChevronRight,Link2,Lock,Pencil,Play,Plus,RefreshCw,Search,X} from 'lucide-react';
 import {Episode,FilmIt,Kit,NewIdea,PostDay,Ring,STATIONS,Thumb,moves,poster,send,short,status,total} from './Factory.jsx';
 import Editor from './Editor.jsx';
+import WorldStoryboard from './WorldStoryboard.jsx';
 import Voice from './Voice.jsx';
 import {ROOMS,called} from './studioFloor.js';
 import {goal} from './goals.js';
@@ -71,13 +72,14 @@ export function Scripts({state,live,busy,onSave,initialId=null}){
   const set=(i,k,v)=>setDraft(d=>d.map((s,n)=>n===i?{...s,[k]:v}:s));
   const save=async()=>{setNote('');try{const r=await onSave(e.id,draft);setDraft(null);await load();setNote(r?.review?.passed===false?'Saved, but Quinn sent it back. Open the video to see why.':'Saved. Quinn has checked it and it is ready to film.')}catch(x){setNote(x.message)}};
   const lines=draft||e?.scenes||[],length=lines.reduce((n,s)=>n+(+s.seconds||0),0);
-  return <><Head title="Scripts" sub="Every line, and what you see while it is said."/><Voice/>
+  return <><Head title="Scripts" sub="Every line, and what you see while it is said."/>{e?.format==='world'?<p className="hint">World Story · Right, get this. · British narration · clean · approve before filming.</p>:<Voice/>}
     {!data?<Loading error={error}/>:!rows.length?<Empty title="No scripts yet">When Wren finishes a script it shows up here, line by line.</Empty>:!e?<><Empty title="Script not available yet">It may still be in the writing queue. Choose another script or wait for the studio to finish.</Empty><button className="btn outline" onClick={()=>setId(null)}>Show available scripts</button></>:<div className="two">
       <nav className="pick" aria-label="Choose a script">{rows.map(x=><button key={x.id} aria-pressed={x.id===e.id} onClick={()=>{setId(x.id);setDraft(null);setWorldRequest(null);setNote('')}}><b>{short(x.title)}</b><small>{x.format==='world'?'World Story · ':x.format==='clay'?'Clay · ':''}{status(x)}</small></button>)}</nav>
       <section className="panel script"><header><div><h2>{e.title}</h2><p>{e.format==='world'?'World Story · ':e.format==='clay'?'Clay · ':''}{lines.length} lines{length?', about '+Math.round(length)+' seconds':''}</p></div>{e.format==='world'&&!e.approval&&e.render_job?.status!=='running'&&worldRequest===null?<button className="btn outline" disabled={!live} onClick={()=>setWorldRequest('')}><Pencil size={16}/>Request a revision</button>:open&&!draft&&e.format!=='world'&&<button className="btn outline" disabled={!live} onClick={()=>setDraft(full.map(s=>({...s})))}><Pencil size={16}/>Change the words</button>}</header>
         {e.needs_ok&&!draft&&worldRequest===null&&<div className="row"><FilmIt id={e.id} onDone={load}/><p className="hint">Your PC only films it once you say so.</p></div>}
         {note&&<p className="say" role="status">{note}</p>}
         {worldRequest!==null&&<div className="sheet-pad form"><label>What should the writer change?<textarea rows="3" value={worldRequest} maxLength={1200} onChange={x=>setWorldRequest(x.target.value)}/></label><div className="row"><button className="btn primary" disabled={sendingRevision||!worldRequest.trim()} onClick={sendWorld}>{sendingRevision?'Sending…':'Send for revision'}</button><button className="btn outline" onClick={()=>setWorldRequest(null)}>Cancel</button></div><small>The original is preserved. You approve the revised script before filming.</small></div>}
+        {e.format==='world'&&<WorldStoryboard key={e.id} episode={e} live={live&&!error} locked={worldRequest!==null||sendingRevision} onRevision={load}/>}
         <ol className="lines">{lines.map((s,i)=><li key={i}>{draft?<><label>Said<textarea rows="2" value={s.narration||''} onChange={v=>set(i,'narration',v.target.value)}/></label><label>Seen<textarea rows="2" value={s.visual||''} onChange={v=>set(i,'visual',v.target.value)}/></label></>:<><p>{s.narration}</p><small>{[s.visual,s.seconds&&Math.round(s.seconds)+' seconds'].filter(Boolean).join(' ')}</small></>}</li>)}</ol>
         {draft?<div className="row"><button className="btn primary" disabled={busy||!live} onClick={save}>{busy?'Saving…':'Save and check'}</button><button className="btn outline" onClick={()=>setDraft(null)}>Cancel</button></div>:!open&&<p className="hint">{e.video?'This one is filmed. To change it, open the video and leave a note.':'This one is being worked on right now.'}</p>}</section></div>}</>;
 }

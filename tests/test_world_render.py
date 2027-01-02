@@ -35,6 +35,17 @@ class WorldRendererTests(unittest.TestCase):
             p.touch()
             with self.assertRaisesRegex(RuntimeError,"paused"):
                 W._run(["does-not-run"],{},p)
+    def test_checkpoint_retained_on_pause_and_deleted_after_success(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            with self.assertRaisesRegex(RuntimeError,"paused"):
+                with W.checkpoint_dir(root,PLAN,True) as work:
+                    (work/"retained.jpg").write_bytes(b"fixture")
+                    raise RuntimeError("paused")
+            with W.checkpoint_dir(root,PLAN,True) as resumed:
+                self.assertEqual((resumed/"retained.jpg").read_bytes(),b"fixture")
+                self.assertTrue((resumed/"elapsed.json").is_file())
+            self.assertFalse(resumed.exists())
     def test_qa_failure_stops_before_picture_and_preserves_previous(self):
         stages=[]
         def fake_run(cmd,env,pause,progress,stage,timeout):

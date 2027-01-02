@@ -3,6 +3,9 @@
 Finishing a target sets the next, larger one. Nothing here awards XP or
 invents progress; a blocked mission says what it is waiting for.
 """
+from datetime import datetime, timedelta, time, timezone
+from zoneinfo import ZoneInfo
+
 TARGETS = (1, 3, 5, 10, 20, 35, 50, 75, 100, 150, 250, 500)
 
 # One, then many.
@@ -25,11 +28,21 @@ def label(agent, n):
 DAILY_MIN, BONUS_AT, BONUS_XP = 5, 10, 50
 
 
-def approved_today(c):
-    """Videos the owner approved today (UTC, which is UK time in winter)."""
+def uk_day_bounds(now=None):
+    tz=ZoneInfo("Europe/London")
+    day=(now or datetime.now(timezone.utc)).astimezone(tz).date()
+    start=datetime.combine(day,time.min,tzinfo=tz).astimezone(timezone.utc)
+    end=datetime.combine(day+timedelta(days=1),time.min,tzinfo=tz).astimezone(timezone.utc)
+    iso=lambda t:t.isoformat(timespec="seconds").replace("+00:00","Z")
+    return iso(start),iso(end)
+
+
+def approved_today(c,now=None):
+    """Actual final owner approvals on the London calendar day (also during BST)."""
+    start,end=uk_day_bounds(now)
     return c.execute("SELECT COUNT(DISTINCT episode_id) FROM events WHERE agent='owner' AND action='approval' "
-                     "AND message LIKE '%approved%' AND date(created_at)=date('now') "
-                     "AND episode_id IN (SELECT id FROM episodes WHERE approval LIKE '%\"approved\"%')").fetchone()[0]
+                     "AND message LIKE '%approved%' AND created_at>=? AND created_at<? "
+                     "AND episode_id IN (SELECT id FROM episodes WHERE approval LIKE '%\"approved\"%')",(start,end)).fetchone()[0]
 
 
 def counts(store):

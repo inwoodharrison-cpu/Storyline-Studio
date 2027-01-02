@@ -210,10 +210,9 @@ const minutes=s=>s==null?'':s<90?', about a minute left':', about '+Math.round(s
 // What each agent is really doing at this moment, or nothing.
 // Everything still going, in the order it will be dealt with: what is being worked on first, then the line behind it.
 const inLine=l=>l.filter(e=>e.approval!=='rejected').sort((a,b)=>(b.render_job?.status==='running')-(a.render_job?.status==='running')||!!b.writing_now-!!a.writing_now||(a.writing&&b.writing?a.id-b.id:0));
-const doing=(d,key)=>{const agent=STATIONS.find(s=>s[0]===key)?.[2],desk=d.desk?.[agent];if(desk&&!(key==='script'&&d.episodes.some(e=>e.notes_working)))return desk.doing;const here=d.episodes.filter(e=>e.station===key&&e.approval!=='rejected'),notes=d.episodes.reduce((n,e)=>n+(e.notes_working||0),0),on=d.worker_last_seen_seconds!=null&&d.worker_last_seen_seconds<120;
-  if(key==='script'&&notes)return 'Answering your '+(notes===1?'note':notes+' notes');
+const doing=(d,key)=>{const agent=STATIONS.find(s=>s[0]===key)?.[2],desk=d.desk?.[agent],on=d.worker_last_seen_seconds!=null&&d.worker_last_seen_seconds<120;if(on&&desk?.doing&&desk.seconds<120)return desk.doing;const here=d.episodes.filter(e=>e.station===key&&e.approval!=='rejected');
   if(key==='script'&&on&&here.some(e=>e.writing_now))return 'Writing video '+here.find(e=>e.writing_now).id;
-  if(key==='render'){const e=d.episodes.find(x=>x.render_job?.status==='running');if(e)return 'Filming '+(e.version>1?'version '+e.version:'video '+e.id)+(e.render_job.frames_total?' '+Math.round((e.render_job.frames_rendered||0)/e.render_job.frames_total*100)+'%':'')}
+  if(key==='render'&&on){const e=d.episodes.find(x=>x.render_job?.status==='running');if(e)return 'Filming '+(e.version>1?'version '+e.version:'video '+e.id)+(e.render_job.frames_total?' '+Math.round((e.render_job.frames_rendered||0)/e.render_job.frames_total*100)+'%':'')}
   return ''};
 const nextPost=d=>{const e=d.episodes.filter(x=>x.post_day&&x.station==='publish').sort((a,b)=>a.post_day.localeCompare(b.post_day))[0];return e?'Next post: video '+e.id+', '+(e.post_day<=today()?'today':new Date(e.post_day+'T12:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'})):''};
 
@@ -289,14 +288,16 @@ const FLOW={
       gl_FragColor=vec4(vec3(.03,.045,.09)+vec3(.1,.55,.9)*line*.5+vec3(.9,.15,.55)*edge,1.);}`
 };
 
-function Scene({data,crew,focus,floor,wide,paused,selected,onPick,onReady,tower:want=null,reel,playing,loud,kit}){
+function Scene({data,crew,focus,floor,wide,paused,selected,onPick,onReady,onError,tower:want=null,reel,playing,loud,kit}){
   const host=useRef(null),live=useRef({});
-  live.current={data,crew,focus,floor,wide,paused,selected,onPick,onReady,tower:want,reel,playing,loud,kit};
+  live.current={data,crew,focus,floor,wide,paused,selected,onPick,onReady,onError,tower:want,reel,playing,loud,kit};
   useEffect(()=>{
     const el=host.current;let renderer;
-    try{renderer=new THREE.WebGLRenderer({antialias:false,stencil:false,powerPreference:'high-performance'})}catch{el.textContent='3D is not available in this browser.';return}
+    try{renderer=new THREE.WebGLRenderer({antialias:false,stencil:false,powerPreference:'high-performance'})}catch{live.current.onError?.('3D is not available in this browser.');return}
     const phoneSized=Math.min(screen.width,screen.height)<800;el.studio=()=>({scene,camera,renderer});
     // Light and shade are baked into the building, so there is no live shadow pass; smoothing happens in the composer, not twice.
+    const contextLost=()=>live.current.onError?.('The 3D graphics context was lost. Try again or use the production board.');
+    renderer.domElement.addEventListener('webglcontextlost',contextLost);
     renderer.shadowMap.enabled=false;renderer.info.autoReset=false;
     renderer.toneMapping=THREE.NeutralToneMapping;renderer.toneMappingExposure=1;
     el.appendChild(renderer.domElement);
@@ -333,11 +334,13 @@ function Scene({data,crew,focus,floor,wide,paused,selected,onPick,onReady,tower:
     const clothe=(root,level)=>root.traverse(o=>{if(!o.isMesh)return;const n=o.material.name;o.castShadow=o.receiveShadow=false;o.matrixAutoUpdate=false;o.updateMatrix();
       if(n==='w_floor'){const m=o.material=new THREE.MeshBasicMaterial({vertexColors:true,color:'#a9b6d2',transparent:true,opacity:.8});m.name='floor';floors[level]=m}else o.material=level===3&&n==='w_painted'?(paints.tower||(paints.tower=new THREE.MeshBasicMaterial({vertexColors:true,color:new THREE.Color(1.35,1.32,1.38)}))):paints[n]||o.material});
     const fresh=()=>{};let lift=null,studio=null,dead=false;
-    const main=fetchModel(new URL('./factory-world.glb',import.meta.url).href).then(gltf=>{if(dead)return;clothe(gltf.scene,0);ground.add(gltf.scene);fresh();el.classList.add('ready');live.current.onReady?.()});
+    const discardModel=root=>{const seen=new Set();root?.traverse(o=>{for(const v of [o.geometry,...[].concat(o.material||[])]){if(!v||seen.has(v))continue;seen.add(v);if(v.isMaterial)for(const t of Object.values(v))if(t?.isTexture&&!seen.has(t)){seen.add(t);t.dispose()}v.dispose?.()}})};
+    const main=fetchModel(new URL('./factory-world.glb',import.meta.url).href).then(gltf=>{if(dead){discardModel(gltf.scene);return}clothe(gltf.scene,0);ground.add(gltf.scene);fresh();el.classList.add('ready');live.current.onReady?.()});
+    main.catch(()=>{if(!dead)live.current.onError?.('The factory model could not be loaded. Check your connection and retry, or open the production board.')});
     // Upstairs, the lift and the outside arrive quietly once you can already see the factory.
-    main.then(async()=>{await new Promise(r=>setTimeout(r,250));const[l,u]=await Promise.all([fetchModel(new URL('./lift.glb',import.meta.url).href),fetchModel(new URL('./studio-floor.glb',import.meta.url).href)]);if(dead)return;
-      dress(l.scene);lift=createLift(scene,l.scene);pick.push(...lift.picks);clothe(u.scene,1);up.add(u.scene);studio=createStudio(up,{gap:GAP});pick.push(...studio.picks);document.fonts?.ready.then(()=>studio.redraw());up.visible=true;await renderer.compileAsync(scene,camera).catch(()=>{});fresh();
-      const o=await fetchModel(new URL('./outside.glb',import.meta.url).href);if(dead)return;clothe(o.scene,2);out.add(o.scene);if(!phoneSized)setTimeout(()=>{if(!dead)tower.open(g=>clothe(g,3)).then(()=>{tower.group.visible=true;return renderer.compileAsync(scene,camera)}).catch(()=>{}).finally(()=>{tower.group.visible=!!inside})},2500)}).catch(()=>{});
+    main.then(async()=>{await new Promise(r=>setTimeout(r,250));if(dead)return;const[l,u]=await Promise.all([fetchModel(new URL('./lift.glb',import.meta.url).href),fetchModel(new URL('./studio-floor.glb',import.meta.url).href)]);if(dead){discardModel(l.scene);discardModel(u.scene);return}
+      dress(l.scene);lift=createLift(scene,l.scene);pick.push(...lift.picks);clothe(u.scene,1);up.add(u.scene);studio=createStudio(up,{gap:GAP});pick.push(...studio.picks);document.fonts?.ready.then(()=>{if(!dead)studio?.redraw()});up.visible=true;await renderer.compileAsync(scene,camera).catch(()=>{});if(dead)return;fresh();
+      const o=await fetchModel(new URL('./outside.glb',import.meta.url).href);if(dead){discardModel(o.scene);return}clothe(o.scene,2);out.add(o.scene);if(!phoneSized)setTimeout(()=>{if(!dead)tower.open(g=>{if(!dead)clothe(g,3)}).then(()=>{if(dead)return;tower.group.visible=true;return renderer.compileAsync(scene,camera)}).catch(()=>{}).finally(()=>{if(!dead)tower.group.visible=!!inside})},2500)}).catch(()=>{});
 
     const beltMaterial=new THREE.ShaderMaterial({uniforms:THREE.UniformsUtils.clone(FLOW.uniforms),vertexShader:FLOW.vertexShader,fragmentShader:FLOW.fragmentShader});
     const belt=new THREE.Mesh(new THREE.PlaneGeometry(end+4.4,1.04),beltMaterial);belt.rotation.x=-Math.PI/2;belt.position.set(end/2,.975,.9);ground.add(belt);
@@ -376,7 +379,8 @@ function Scene({data,crew,focus,floor,wide,paused,selected,onPick,onReady,tower:
 
     // One phone per video, riding the belt.
     pick.push(...signs.picks);
-    const phones=new Map();let signature='',screenId=null;
+    const phones=new Map(),allPhones=new Set();let signature='',screenId=null,mediaPaused=false;
+    const releaseVideo=v=>{if(!v)return;v.onplaying=null;v.pause();v.removeAttribute('src');v.load()};
     // A soft light that comes up behind a card when you point at it or press it.
     const haloCanvas=document.createElement('canvas');haloCanvas.width=haloCanvas.height=128;{const g=haloCanvas.getContext('2d'),glow=g.createRadialGradient(64,64,18,64,64,64);glow.addColorStop(0,'#fff');glow.addColorStop(.45,'#ffffff90');glow.addColorStop(1,'#ffffff00');g.fillStyle=glow;g.fillRect(0,0,128,128)}
     const haloMap=new THREE.CanvasTexture(haloCanvas),haloShape=new THREE.PlaneGeometry(1.9,2.5);
@@ -388,9 +392,12 @@ function Scene({data,crew,focus,floor,wide,paused,selected,onPick,onReady,tower:
       const front=new THREE.Mesh(face,new THREE.MeshBasicMaterial({map:texture,transparent:true,toneMapped:false,color:'#e4e4e4'}));front.position.z=.052;front.userData={type:'episode',id};
       const halo=new THREE.Mesh(haloShape,new THREE.MeshBasicMaterial({map:haloMap,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,opacity:0,toneMapped:false}));halo.position.z=-.07;halo.visible=false;
       g.add(halo,shell,front);g.rotation.x=-.12;ground.add(g);pick.push(shell,front);
-      g.traverse(o=>o.layers.set(1));return{g,c,texture,shell,front,halo,id,glow:0,pop:0,x:null,drawn:'',src:'',photo:null};
+      g.traverse(o=>o.layers.set(1));const p={g,c,texture,shell,front,halo,id,glow:0,pop:0,x:null,drawn:'',src:'',photo:null};allPhones.add(p);return p;
     };
-    const drop=(id,p)=>{signs.marker(p,'');for(const m of[p.shell,p.front]){pick.splice(pick.indexOf(m),1);m.material.dispose()}p.halo.material.dispose();p.film?.pause();p.film?.removeAttribute('src');p.texture.dispose();ground.remove(p.g);if(phones.get(id)===p)phones.delete(id)};
+    const drop=(id,p)=>{if(!allPhones.delete(p))return;signs.marker(p,'');for(const m of[p.shell,p.front]){const i=pick.indexOf(m);if(i>=0)pick.splice(i,1);m.material.dispose()}p.halo.material.dispose();if(p.poster){p.poster.onload=null;p.poster.removeAttribute('src');p.poster=null}releaseVideo(p.film);p.film=null;p.photo=null;p.texture.dispose();p.g.removeFromParent();if(phones.get(id)===p)phones.delete(id)};
+    const pauseMedia=()=>{mediaPaused=true;video.pause();tower.video.pause();for(const p of allPhones)p.film?.pause()};
+    const visibility=()=>{if(document.hidden)pauseMedia()};
+    document.addEventListener('visibilitychange',visibility);
     let desks={},stops=new Map(),bankSize=null,tally={counts:STATIONS.map(()=>0),next:'',filming:false,busy:STATIONS.map(()=>false),films:[]};const order=STATIONS.map(s=>s[2]);
     // Real work changing hands: an idea banked, a video moving on, one agent finishing and the next one starting.
     const pass=(a,b)=>{crew.pass(a,b);robots.pass(a,b)};
@@ -399,7 +406,7 @@ function Scene({data,crew,focus,floor,wide,paused,selected,onPick,onReady,tower:
       const now=Object.entries(d.desk||{}).sort((a,b)=>a[1].seconds-b[1].seconds)[0]?.[0];if(now&&desks.now&&desks.now!==now)pass(order.indexOf(desks.now),order.indexOf(now));if(now)desks.now=now};
     const rebuild=()=>{
       const d=live.current.data;if(!d||d===signature)return;signature=d;watch(d);
-      const mine=STATIONS.map(s=>d.episodes.filter(e=>e.station===s[0]&&e.approval!=='rejected'));tally={counts:mine.map(l=>l.length),next:nextPost(d),filming:d.episodes.some(e=>e.render_job?.status==='running'),busy:STATIONS.map((s,i)=>!!d.desk?.[s[2]]||mine[i].some(e=>s[0]!=='render'||e.render_job?.status==='running')),films:films(d)};
+      const mine=STATIONS.map(s=>d.episodes.filter(e=>e.station===s[0]&&e.approval!=='rejected'));tally={counts:mine.map(l=>l.length),next:nextPost(d),filming:d.worker_last_seen_seconds!=null&&d.worker_last_seen_seconds<120&&d.episodes.some(e=>e.render_job?.status==='running'),busy:STATIONS.map(([k,,agent])=>{const desk=d.desk?.[agent],online=d.worker_last_seen_seconds!=null&&d.worker_last_seen_seconds<120;return k==='render'?online&&d.episodes.some(e=>e.render_job?.status==='running'):!!(online&&((desk?.doing&&desk.seconds<120)||(k==='script'&&d.episodes.some(e=>e.writing_now))))}),films:films(d)};
       const count={},seen=new Set(),need=new Map(moves(d).map(m=>[m.id,m.tag]).reverse());
       // An idea you bin is thrown away in front of the crew.
       d.episodes.forEach(e=>{if(e.approval!=='rejected'||binned.has(e.id))return;binned.add(e.id);const p=phones.get(e.id);
@@ -408,17 +415,17 @@ function Scene({data,crew,focus,floor,wide,paused,selected,onPick,onReady,tower:
       inLine(d.episodes).forEach(e=>{
         const i=STATIONS.findIndex(s=>s[0]===e.station);if(i<0)return;const n=count[i]=(count[i]||0)+1;if(n>8)return;
         seen.add(e.id);let p=phones.get(e.id);if(!p){p=makePhone(e.id);phones.set(e.id,p);p.x=i*GAP-GAP;p.halo.material.color.set(STATIONS[i][3])}p.halo.material.color.set(STATIONS[i][3]);
-        /* one at the station, the rest in line behind it on the belt */const line=Math.min(8,mine[i].length)-1,wait=n-1;p.size=wait?.74:1;p.lift=wait?-.18:0;p.lean=wait?.95:0;p.target=i*GAP+(line?.25:0)-(wait?.78+(wait-1)*Math.min(.42,1.75/line):0);p.busy=e.render_job?.status==='running';
+        /* one at the station, the rest in line behind it on the belt */const line=Math.min(8,mine[i].length)-1,wait=n-1;p.size=wait?.74:1;p.lift=wait?-.18:0;p.lean=wait?.95:0;p.target=i*GAP+(line?.25:0)-(wait?.78+(wait-1)*Math.min(.42,1.75/line):0);p.busy=tally.filming&&e.render_job?.status==='running';
         const state=[e.station,e.title,e.render_job?.status,e.render_job?.frames_rendered,!!e.video,e.approval,e.scenes.length].join('|');
         p.paint=()=>{drawPhone(p.c.getContext('2d'),e,i,p.photo);p.texture.needsUpdate=true};p.e=e;signs.marker(p,n===1?need.get(e.id):'');
         if(state!==p.drawn){p.drawn=state;p.paint()}
         if(e.video&&!p.film){const v=p.film=document.createElement('video');v.muted=true;v.loop=true;v.playsInline=true;v.preload='none';v.poster=poster(e);v.src='/api/episodes/'+e.id+'/clip.mp4';
-          const img=new Image();img.onload=()=>{if(!p.photo){p.photo=img;p.paint()}};img.src=poster(e)}
+          const img=p.poster=new Image();img.onload=()=>{if(!dead&&allPhones.has(p)&&!p.photo){p.photo=img;p.paint()}};img.src=poster(e)}
       });
       for(const[id,p] of phones)if(!seen.has(id))drop(id,p);
       STATIONS.forEach(([k],i)=>{signs.say(i,doing(d,k));signs.more(i,Math.max(0,(count[i]||0)-1))});
       const done=d.episodes.find(e=>e.video&&!e.approval)||d.episodes.find(e=>e.video);
-      if(done&&done.id!==screenId){screenId=done.id;video.src='/api/episodes/'+done.id+'/video';video.play().catch(()=>{});const id=done.id,put=m=>{if(screenId!==id)return;panel.material.map=m;panel.material.needsUpdate=true};video.onplaying=()=>put(videoTexture);new THREE.TextureLoader().load(poster(done),t=>{t.colorSpace=THREE.SRGBColorSpace;if(panel.material.map!==videoTexture||video.readyState<3)put(t)});panel.userData={type:'episode',id:done.id};if(!pick.includes(panel))pick.push(panel)}
+      if(done&&done.id!==screenId){screenId=done.id;video.src='/api/episodes/'+done.id+'/video';const id=done.id,put=m=>{if(dead||screenId!==id)return;if(panel.material.map!==m&&panel.material.map!==videoTexture)panel.material.map?.dispose();panel.material.map=m;panel.material.needsUpdate=true};video.onplaying=()=>put(videoTexture);if(!document.hidden&&!live.current.paused)video.play().catch(()=>{});new THREE.TextureLoader().load(poster(done),t=>{if(dead||screenId!==id){t.dispose();return}t.colorSpace=THREE.SRGBColorSpace;if(panel.material.map!==videoTexture||video.readyState<3)put(t);else t.dispose()});panel.userData={type:'episode',id:done.id};if(!pick.includes(panel))pick.push(panel)}
     };
 
     camera.layers.enable(1);{const skip=o=>o.traverse(x=>x.layers.set(1));skip(motes);ground.children.forEach(o=>{if(o.material===beam)skip(o)});signs.picks.forEach(o=>skip(o.parent))}
@@ -473,7 +480,8 @@ const held=()=>live.current.wide||live.current.tower!=null;
     // Moving along the line is a real travelling shot: the eye turns first, the camera follows, easing back to take in the floor and coming in again as it lands.
     const slide={v:0},pull2={v:0},gaze={v:0},ease2={v:0};let look=at.x,away=0,aim=at.x,settle=.5;
     const lastSeen={p:new THREE.Vector3(),q:new THREE.Quaternion()};let chatter=null;const frame=now=>{
-      raf=requestAnimationFrame(frame);if(live.current.paused){last=now;pacer.pause(now);return}
+      raf=requestAnimationFrame(frame);if(live.current.paused||document.hidden){if(!mediaPaused)pauseMedia();last=now;pacer.pause(now);return}
+      if(mediaPaused){mediaPaused=false;if(screenId!=null&&video.paused)video.play().catch(()=>{})}
       const dt=pacer.tick(now);if(!dt)return;pace(now-last);last=now;renderer.info.reset();if(!still)t+=dt;rebuild();
       const narrow=camera.aspect<1,x=live.current.focus*GAP;
       if(x!==aim){settle=still?.3:Math.min(.8,.46+.05*Math.abs(x-at.x)/GAP);aim=x}
@@ -543,7 +551,7 @@ const held=()=>live.current.wide||live.current.tower!=null;
       bloom.enabled=level<2;composer.render();el.dataset.calls=renderer.info.render.calls;
     };
     raf=requestAnimationFrame(frame);
-    return()=>{dead=true;cancelAnimationFrame(raf);removeEventListener('storyline-spin',nudge);crew.dispose();robots.dispose();tower.dispose();plateMap.dispose();veil.remove();studio?.dispose();haloMap.dispose();haloShape.dispose();observer.disconnect();video.pause();video.removeAttribute('src');composer.dispose();bin.dispose();fx.dispose();signs.dispose();mirror.dispose();pmrem.dispose();renderer.dispose();renderer.forceContextLoss();renderer.domElement.remove()};
+    return()=>{dead=true;cancelAnimationFrame(raf);removeEventListener('storyline-spin',nudge);document.removeEventListener('visibilitychange',visibility);renderer.domElement.removeEventListener('webglcontextlost',contextLost);pauseMedia();for(const p of [...allPhones])drop(p.id,p);body.dispose();face.dispose();releaseVideo(video);releaseVideo(tower.video);videoTexture.dispose();if(panel.material.map!==videoTexture)panel.material.map?.dispose();panel.material.dispose();crew.dispose();robots.dispose();tower.dispose();plateMap.dispose();veil.remove();studio?.dispose();haloMap.dispose();haloShape.dispose();observer.disconnect();composer.dispose();bin.dispose();fx.dispose();signs.dispose();mirror.dispose();pmrem.dispose();renderer.dispose();renderer.forceContextLoss();renderer.domElement.remove()};
   },[]);
   return <div className="factory-canvas" ref={host}/>;
 }
@@ -605,7 +613,7 @@ export default function Factory({onDecide,crew,visit:asked,onGo}){
   const loadKit=()=>fetch('/api/kit',{credentials:'same-origin'}).then(r=>r.json()).then(j=>setKit(j.items)).catch(()=>{});
   useEffect(()=>{if(tower!==2)return;loadKit();const t=setInterval(loadKit,8000);return()=>clearInterval(t)},[tower]);
   const enter=n=>{setOpen(null);setList(false);setMore(false);setMode('floor');setTower(Math.max(0,Math.min(3,n)))};
-  const [data,setData]=useState(null),[error,setError]=useState(''),[focus,setFocus]=useState(0),[open,setOpen]=useState(null),[editor,setEditor]=useState(null),[mode,setMode]=useState('floor'),[wide,setWide]=useState(false),[list,setList]=useState(false),[more,setMore]=useState(false),[floor,setFloor]=useState(asked?.floor||0),[full,setFull]=useState(false),[ready,setReady]=useState(false);
+  const [data,setData]=useState(null),[error,setError]=useState(''),[focus,setFocus]=useState(0),[open,setOpen]=useState(null),[editor,setEditor]=useState(null),[mode,setMode]=useState('floor'),[wide,setWide]=useState(false),[list,setList]=useState(false),[more,setMore]=useState(false),[floor,setFloor]=useState(asked?.floor||0),[full,setFull]=useState(false),[ready,setReady]=useState(false),[sceneError,setSceneError]=useState('');
   useEffect(()=>{if(!asked)return;setTower(null);setFloor(asked.floor);if(asked.room>=0){setFocus(asked.room);setOpen(asked.floor?{type:'room',index:asked.room}:null)}},[asked?.n]);
   // Full screen: the real thing where the browser has it, and the whole window everywhere else (iPhones).
   const fill=on=>{setFull(on);try{if(on)document.documentElement.requestFullscreen?.()?.catch?.(()=>{});else if(document.fullscreenElement)document.exitFullscreen()}catch{}};
@@ -646,8 +654,8 @@ export default function Factory({onDecide,crew,visit:asked,onGo}){
   return <div className={'factory3d'+(full?' full':'')+(walking?' walking':'')}>
     {walking&&<Walk data={data} stations={STATIONS} words={words} next={nextUp} blocked={!!open||!!editor} onLeave={()=>{history.replaceState(null,'',location.pathname);setOpen(null);setWalking(false)}}
       onStation={i=>{setFocus(i);setOpen({type:'station',index:i})}} onEpisode={id=>{const e=data?.episodes.find(x=>x.id===id);if(e)visit(e)}} onNext={()=>job&&next(job)}/>}
-    {!walking&&<Scene data={data} crew={crew} focus={focus} floor={floor} wide={wide} paused={!!editor||mode==='board'||walking} selected={episode?.id} tower={tower} reel={reel} playing={playing} loud={loud} kit={kit} onPick={pick} onReady={()=>setReady(true)}/>}
-    {!ready&&!walking&&<div className="factory-wait" aria-live="polite"><i/>Opening the factory</div>}
+    {!walking&&!sceneError&&<Scene data={data} crew={crew} focus={focus} floor={floor} wide={wide} paused={!!editor||mode==='board'||walking} selected={episode?.id} tower={tower} reel={reel} playing={playing} loud={loud} kit={kit} onPick={pick} onReady={()=>setReady(true)} onError={message=>{setReady(false);setSceneError(message)}}/>}
+    {!ready&&!walking&&mode!=='board'&&<div className="factory-wait" aria-live="polite">{sceneError?<><p role="alert">{sceneError}</p><button className="btn primary" onClick={()=>{setSceneError('');setReady(false);setMode('floor')}}>Retry 3D</button><button className="btn outline" onClick={()=>setMode('board')}>Open production board</button></>:<><i/>Opening the factory</>}</div>}
     {tower!=null?<div className="factory-lift" role="group" aria-label="Rooms in the tower">{TOWER.map((r,i)=>[r,i]).reverse().map(([r,i])=><button key={r.key} aria-pressed={tower===i&&mode==='floor'} onClick={()=>enter(i)} aria-label={r.title}><b>{i+1}</b><span>{['Hall','Films','Cast','Deck'][i]}</span></button>)}<button className="factory-fill" onClick={()=>setTower(null)} aria-label="Leave the tower"><LogOut size={20}/></button></div>:<div className="factory-lift" role="group" aria-label="Floors"><button onClick={()=>enter(0)}><b>T</b><span>Tower</span></button><button aria-pressed={floor===1&&mode==='floor'} onClick={()=>ride(1)}><b>1</b><span>Studio</span></button><button aria-pressed={floor===0&&mode==='floor'} onClick={()=>ride(0)}><b>G</b><span>Factory</span></button><button className="factory-fill" aria-pressed={full} onClick={()=>fill(!full)} aria-label={full?'Leave full screen':'Full screen'}>{full?<Minimize2 size={20}/>:<Maximize2 size={20}/>}</button></div>}
     {mode==='board'&&data&&<Board data={data} onOpen={e=>e.video&&!e.approval?setEditor(e.id):setOpen({type:'episode',id:e.id})}/>}
     {tower!=null&&mode==='floor'?<div className="hud-deck" style={{'--c':TOWER[tower].color}}><div className="factory-top"><button onClick={()=>enter(tower-1)} disabled={!tower} aria-label="Room below"><ChevronLeft size={24}/></button><div className="factory-title"><b key={tower} className="arrive">{TOWER[tower].title}</b><small>{!data?'Loading…':tower===0?(crew?.progression?.achievements||[]).filter(a=>a.unlocked).length+' trophies won so far':tower===1?(films(data).length?films(data).length+' films to watch':'No films yet'):tower===2?(kit?kit.filter(i=>i.status!=='approved'&&i.status!=='rejected').length+' waiting for your yes':'Loading…'):'The whole studio at a glance'}</small></div><button onClick={()=>enter(tower+1)} disabled={tower===3} aria-label="Room above"><ChevronRight size={24}/></button></div>
