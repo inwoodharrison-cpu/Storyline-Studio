@@ -27,7 +27,7 @@ export function rimLight(root,color='#bfd8ff',strength=.5){
     o.material=m});
 }
 
-const canvasMap=(w,h,draw)=>{const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t};
+const canvasMap=(w,h,draw)=>{let c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);if(matchMedia('(pointer:coarse)').matches&&w>256){const s=document.createElement('canvas');s.width=w/2;s.height=h/2;s.getContext('2d').drawImage(c,0,0,s.width,s.height);c.width=c.height=0;c=s}const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t};
 const seeded=()=>{let s=7;return()=>(s=(s*16807)%2147483647)/2147483647};
 
 // Floorboards, each a slightly different shade with grain, so the floor is not one flat colour.

@@ -122,3 +122,8 @@ body.pad :is(button,input,select,a,summary):focus{outline:3px solid #46b4ff;outl
 
 /* Short and narrow screens: the buttons sit two abreast so they never run into the controls below. */
 @media (max-height:640px),(max-width:640px){.walk .walk-side{grid-template-columns:repeat(2,42px);justify-content:end;gap:8px}.walk .walk-side button{width:42px;height:40px}.walk .walk-side button.walk-arena{grid-column:1/3;width:100%;min-width:0}}
+
+/* Phones: only the Arena, full screen and the menu button are on screen. The rest open from the menu. */
+.walk .walk-side button.walk-more{display:none;font-size:20px;line-height:1}.walk .walk-side button.walk-full{font-size:20px;line-height:1}
+@media (pointer:coarse){.walk .walk-side button.walk-more{display:grid}.walk .walk-side{grid-template-columns:repeat(2,44px);justify-content:end;gap:8px}.walk .walk-side button{width:44px;height:42px}.walk .walk-side button.walk-arena{grid-column:1/3;width:100%;min-width:0}.walk .walk-side:not(.open) button:not(.walk-arena):not(.walk-more):not(.walk-full){display:none}}
+@media (pointer:coarse){.walk .g-tip{display:none}}

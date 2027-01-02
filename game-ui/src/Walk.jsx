@@ -1,4 +1,5 @@
 // Walk the factory as the Director. Third person, real stations, real work on the belt.
+import {compact} from './walkSlim.js';
 import React,{useEffect,useRef,useState} from 'react';
 import * as THREE from 'three';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
@@ -47,6 +48,10 @@ const join=(a,b)=>{if(!b)return a;const levels={};for(const k of new Set([...Obj
 import LoadScreen from './LoadScreen.jsx';
 export default function Walk({data,stations,next,words,blocked,onStation,onEpisode,onNext,onLeave}){
   const box=useRef(),map=useRef(),arrow=useRef(),stick=useRef(),knob=useRef();
+  const [tray,setTray]=useState(false);const full=()=>{const d=document.documentElement,go=d.requestFullscreen||d.webkitRequestFullscreen;
+    if(!go){setToast('For full screen on iPhone: tap Share, then Add to Home Screen, and open it from there');return}
+    if(document.fullscreenElement||document.webkitFullscreenElement)(document.exitFullscreen||document.webkitExitFullscreen).call(document);
+    else Promise.resolve(go.call(d,{navigationUI:'hide'})).then(()=>screen.orientation?.lock?.('landscape')).catch(()=>{})};
   const [opts,setOpts]=useState(()=>({...DEFAULTS,...load('opts',{})})),[menu,setMenu]=useState(false),[prompt,setPrompt]=useState(null),[reels,setReels]=useState(()=>load(REELS,[])),[toast,setToast]=useState(''),[ready,setReady]=useState(false),[run,setRun]=useState(false),[locked,setLocked]=useState(false),[touch]=useState(()=>matchMedia('(pointer:coarse)').matches),[failed,setFailed]=useState(''),[phase,setPhase]=useState('pick'),[who,setWho]=useState(()=>{const w=load('who',0);return w>=0&&w<6?w:0});
   const tag=useRef(),clockEl=useRef(),powersEl=useRef(),boostEl=useRef(),nitroEl=useRef();
   const [trick,setTrick]=useState(null);
@@ -101,7 +106,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
     const camera=new THREE.PerspectiveCamera(60,1,.08,900);camera.layers.enable(1);
     const scenery=()=>scene.add(indoors);const look_=createLook(renderer,scene,camera,HALL),indoors=new THREE.Group(),world=createWorld(indoors,stations,scene),sound=noises(()=>live.current.opts.sound,()=>live.current.opts.music);
     // A phone has far less memory than a computer: it only loads what is on screen, and the rest when you get there.
-    const lite=matchMedia('(pointer:coarse)').matches;let dressed=false;const dress=()=>{if(dressed)return;dressed=true;world.dress().catch(e=>console.error('dress',e))};if(!lite)dress();
+    const lite=matchMedia('(pointer:coarse)').matches;let dressed=false;const dress=()=>{if(dressed)return;dressed=true;world.dress().catch(e=>console.error('dress',e))};if(!lite)dress();else renderer.capabilities.maxTextureSize=512;
     scene.add(camera);const fx=createFx(scene),hands=createHands(camera),board_=createBoard(),boardMesh=board_.g,ride_=createRide();let climb=0,nitro=1,onRail=false,dry=false;const ahead={p:new THREE.Vector3(),t:new THREE.Vector3(),up:new THREE.Vector3(),side:new THREE.Vector3()},tilt=new THREE.Quaternion(),yawQ=new THREE.Quaternion(),Y=new THREE.Vector3(0,1,0);boardMesh.visible=false;board_.light.intensity=0;scene.add(board_.light,boardMesh,board_.ribbon);
         const player={x:0,z:2.5,y:0,vy:0,vx:0,vz:0,face:Math.PI,phase:0,stride:0,coyote:0,buffer:0,air:0,squash:0,held:false,grounded:true,on:null,board:false,boing:false};scenery();
     const cam={yaw:0,pitch:.3,dist:6.2,arm:6.2};
@@ -167,7 +172,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
       heading:()=>Math.hypot(player.vx,player.vz)>1?Math.atan2(player.vx,player.vz):live.current.opts.first?cam.yaw+Math.PI:player.face,aimYaw:()=>cam.yaw+Math.PI,shake:k=>{trauma=Math.min(1,trauma+k)},kick:k=>{kick=k},hitch:k=>{hit=Math.max(hit,k)},damp,say:setToast,
       blast:(...v)=>game.blast(...v),stun:(...v)=>game.stun(...v),drag:(...v)=>game.drag(...v),floorAt:(x,y,z)=>game.under(x,y,z).top,foeNear:(...v)=>game.foeNear(...v),used:(w,i)=>{dance='';setHud(h=>h.used?h:{...h,used:true})}};
     const powers=game.powers=createPowers(g);
-    game.changed=p=>{const home=p.key==='factory';if(home&&mode!=='pick')dress();if(mode==='spawn'){mode='play';stage.fade(0);camera.clearViewOffset()}if(!home)game.places.made.backlot?.quiet?.();
+    game.changed=p=>{const home=p.key==='factory';if(home&&mode!=='pick')dress();if(lite&&!home){indoors.traverse(o=>o.geometry?.dispose());compact(p.group)}if(mode==='spawn'){mode='play';stage.fade(0);camera.clearViewOffset()}if(!home)game.places.made.backlot?.quiet?.();
       // Out in town the cast are in its buildings; back home they return to the floor.
       cast.forEach((c,i)=>{const r=p.residents?.[i];c.g.visible=home||!!r;c.shade.visible=c.g.visible;c.call=c.due=c.wave=0;c.smooth=0;if(r){c.g.position.set(r.x,0,r.z);c.g.rotation.y=r.ry;c.shade.position.y=.09}else if(home){const at=ROAM[(i*2+1)%ROAM.length];c.g.position.set(at[0],0,at[1])}});look_.mood(home?null:p.look);saddle(p);setReelsShown(home);nearKey='';setPrompt(null)};
     const setReelsShown=()=>{};
@@ -524,7 +529,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
   if(failed)return <div className="walk"><p className="walk-fail">{failed}</p><button className="walk-leave" onClick={onLeave}><DoorOpen size={18}/>Leave</button></div>;
   return <div className="walk">
     <div className="walk-view" ref={box}/>
-    {ready&&phase==='pick'&&!blocked&&<CharacterSelect outfits={OUTFITS} worn={outfits} onOutfit={(i,n)=>api.current.outfit(i,n)} who={who} onPick={pickOne} onHover={i=>api.current.hover?.(i)} onSpawn={()=>api.current.spawn()} onLeave={onLeave}/>}
+    {ready&&phase==='pick'&&!blocked&&<CharacterSelect outfits={OUTFITS} worn={outfits} onOutfit={(i,n)=>api.current.outfit(i,n)} who={who} onPick={pickOne} onHover={i=>api.current.hover?.(i)} onSpawn={()=>{const d=document.documentElement;if(matchMedia('(pointer:coarse)').matches&&(d.requestFullscreen||d.webkitRequestFullscreen)&&!document.fullscreenElement)full();api.current.spawn()}} onLeave={onLeave}/>}
     <div className="select-tag" ref={tag} aria-hidden="true" hidden={phase!=='pick'}/>
     <LoadScreen done={ready}/>
     <div className="walk-hud" hidden={phase!=='play'}>
@@ -539,8 +544,10 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
     </>:<WorldBar hud={hud} won={won} clockRef={clockEl}/>}
     <div className="walk-arrow" ref={arrow} aria-hidden="true"><ArrowUp size={34} strokeWidth={3}/></div>
     {gain&&<div className="walk-gain" key={gain.n} role="status" style={{'--c':gain.color}}><b>+{gain.xp} XP</b><span>{gain.say}</span></div>}
-    <div className="walk-side">
+    <div className={'walk-side'+(tray?' open':'')}>
       <button className="walk-arena" onClick={()=>api.current.travel('arena')} aria-label="Play the Arena (B)">Arena<kbd>B</kbd></button>
+      <button className="walk-more" onClick={()=>setTray(v=>!v)} aria-expanded={tray} aria-label="More buttons">{tray?'✕':'☰'}</button>
+      <button className="walk-full" onClick={full} aria-label="Full screen">⛶</button>
       <button onClick={onLeave} aria-label="Leave the game"><DoorOpen size={20}/></button>
       <button onClick={()=>setMenu(m=>!m)} aria-expanded={menu} aria-label="Game settings"><Settings size={20}/></button>
       <button onClick={()=>set('sound',!opts.sound)} aria-label={opts.sound?'Mute':'Sound on'}>{opts.sound?<Volume2 size={20}/>:<VolumeX size={20}/>}</button>
