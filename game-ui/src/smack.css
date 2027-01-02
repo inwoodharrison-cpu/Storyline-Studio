@@ -164,3 +164,6 @@ body.smackops .arena .ar-menu .ar-go:not(.so-go .ar-go){color:#fff;background:li
  body.smackops .arena .ar-menu.smack.page-maps .so-go{margin:0;position:static}
 }
 body.smackops .arena .ar-menu.smack .maps .opt.sel,body.smackops .arena .ar-menu.smack .maps .opt.sel *{color:#fff!important;text-shadow:0 2px 6px rgba(0,0,0,.9)}
+
+/* no stray scrollbar round the menu on tall windows */
+body.smackops .arena .ar-menu.smack .so-side{overflow:visible;min-width:0}
