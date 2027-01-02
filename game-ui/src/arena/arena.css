@@ -263,3 +263,6 @@
 @media (pointer:coarse){.arena .ar-drop{right:286px;bottom:12px;width:46px;height:46px}.arena .ar-flashbtn{right:232px;bottom:74px}}
 @media (pointer:coarse) and (max-height:520px){.arena .ar-ammo{top:auto;bottom:6px;left:calc(50% - 44px);right:auto;translate:-50% 0;zoom:.8}}
 @media (max-height:520px){.ar-menu.lobby header p,.ar-menu.lobby .who{display:none}.ar-menu.lobby .cols{flex:none}.arena .ar-menu.lobby .ar-go{position:sticky;bottom:0;z-index:5;flex-shrink:0}.arena .ar-menu.lobby .ar-alt.range{flex-shrink:0}}
+/* Upright phone: the map shrinks clear of the score, health moves off the buttons, Start match stays in reach. */
+@media (pointer:coarse) and (orientation:portrait){.arena .ar-mini{width:96px;height:96px}.arena .ar-vitals{bottom:auto;top:198px;left:12px;right:auto;translate:none}}
+@media (max-width:620px){.arena .ar-menu.lobby .ar-go{position:sticky;bottom:0;z-index:5;flex-shrink:0}}

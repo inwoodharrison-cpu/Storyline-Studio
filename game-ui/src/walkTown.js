@@ -34,6 +34,7 @@ export function site(p,o,build){
     uses:{push:u=>{const[x,z]=out(u.x,u.z);p.uses.push({...u,x,z})}},
     ticks:{push:fn=>p.ticks.push((t,dt)=>{const world=shared.feet.value,dx=world.x-tx,dz=world.z-tz;shared.feet.value=feet.set(fx+dx*c-dz*n,world.y,fz+dx*n+dz*c);fn(t,dt);shared.feet.value=world})}};
   build(local);k.finish(group);
+  for(const r of local.rooms||[]){const[ax,az]=out(r.x0,r.z0),[bx,bz]=out(r.x1,r.z1);(p.rooms||=[]).push({x0:Math.min(ax,bx),x1:Math.max(ax,bx),z0:Math.min(az,bz),z1:Math.max(az,bz),h:r.h})}
   if(local.screens)p.screens=local.screens;if(local.quiet)p.quiet=local.quiet;
 }
 
