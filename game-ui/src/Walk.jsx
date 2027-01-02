@@ -49,12 +49,14 @@ import LoadScreen from './LoadScreen.jsx';
 import {cover} from './loadCover.js';
 import {LEVELS as WORLDS} from './walkPlaces.js';
 // What the curtain says while a place gets ready, so waiting never looks like a freeze.
-const PLACE_NAMES={factory:['The factory','Opening the studio doors'],backlot:['The city','Rolling out the streets'],map:['World map','Drawing the map. Only slow the first time.'],arena:['Storyline Arena','Clearing the town out to make room']};
+const PLACE_NAMES={factory:['The factory','Opening the studio doors'],backlot:['The city','Rolling out the streets'],map:['World map','Drawing the map. Only slow the first time.'],arena:['Smack Ops 2','Loading its own game']};
 const waiting=key=>{const w=WORLDS.find(l=>l.key===key);return cover(...(w?[w.title,w.say]:PLACE_NAMES[key]||['Loading','Nearly there']))};
 export default function Walk({data,stations,next,words,blocked,onStation,onEpisode,onNext,onLeave}){
   const box=useRef(),map=useRef(),arrow=useRef(),stick=useRef(),knob=useRef();
   // On a phone the Arena runs on a page of its own, with none of the town in memory behind it.
-  const [solo]=useState(()=>matchMedia('(pointer:coarse)').matches&&location.hash==='#arena');useEffect(()=>{if(solo)history.replaceState(null,'','#walk')},[solo]);
+  // Smack Ops 2 has its own address. There the town is never built, on any device.
+  const [smack]=useState(()=>/\/smackops\/?$/.test(location.pathname)),[solo]=useState(()=>smack||matchMedia('(pointer:coarse)').matches&&location.hash==='#arena');
+  useEffect(()=>{if(smack)document.title='Smack Ops 2';else if(solo)history.replaceState(null,'','#walk')},[solo]);
   const [tray,setTray]=useState(false);const full=()=>{const d=document.documentElement,go=d.requestFullscreen||d.webkitRequestFullscreen;
     if(!go){setToast('For full screen on iPhone: tap Share, then Add to Home Screen, and open it from there');return}
     if(document.fullscreenElement||document.webkitFullscreenElement)(document.exitFullscreen||document.webkitExitFullscreen).call(document);
@@ -118,7 +120,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
     const mark=at=>{if(!lite)return;try{at?localStorage.setItem('storyline-walk-at',at):localStorage.removeItem('storyline-walk-at')}catch{}};
     try{const at=lite&&localStorage.getItem('storyline-walk-at');if(at)fetch('/walk-stopped?at='+encodeURIComponent(at)).catch(()=>{})}catch{}
     mark('loading');addEventListener('pagehide',()=>mark(''));
-    let dressed=false;const dress=()=>{if(dressed)return;dressed=true;world.dress().catch(e=>console.error('dress',e))};if(!lite)dress();else renderer.capabilities.maxTextureSize=512;
+    let dressed=false;const dress=()=>{if(dressed)return;dressed=true;world.dress().catch(e=>console.error('dress',e))};if(!lite&&!solo)dress();else if(lite) renderer.capabilities.maxTextureSize=512;
     scene.add(camera);const fx=createFx(scene),hands=createHands(camera),board_=createBoard(),boardMesh=board_.g,ride_=createRide();let climb=0,nitro=1,onRail=false,dry=false;const ahead={p:new THREE.Vector3(),t:new THREE.Vector3(),up:new THREE.Vector3(),side:new THREE.Vector3()},tilt=new THREE.Quaternion(),yawQ=new THREE.Quaternion(),Y=new THREE.Vector3(0,1,0);boardMesh.visible=false;board_.light.intensity=0;scene.add(board_.light,boardMesh,board_.ribbon);
         const player={x:0,z:2.5,y:0,vy:0,vx:0,vz:0,face:Math.PI,phase:0,stride:0,coyote:0,buffer:0,air:0,squash:0,held:false,grounded:true,on:null,board:false,boing:false};scenery();
     const cam={yaw:0,pitch:.3,dist:6.2,arm:6.2};
@@ -159,7 +161,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
       deck.frame(dt,t,{who:w,speed:sp,stance:st_,air:!player.grounded,vy:player.vy,phase:player.phase,turn,tac:m.tacLeft/TAC,hearts:game.hearts,full:game.full,coins:game.wallet,pad:pad.state.on,look:OUTFITS[w][worn[w]||0],env:scene.environment,
         powers:[0,1].map(i=>({name:POWERS[w][i].name,ready:powers.ready[i],cool:POWERS[w][i].cool}))});deck.render()};
     let deckYaw=0,mapWait=0;
-    let arena=null;const theArena=()=>arena||(arena=createArena(renderer,arenaEl.current,{toys:models,pad,who:()=>live.current.who,whoName:i=>NAMES[i],level:()=>'low',onExit:()=>{if(solo){history.replaceState(null,'','#walk');location.reload();return}setClosing(game.place.key);setScreen('');setTimeout(()=>setClosing(false),700)}}));
+    let arena=null;const theArena=()=>arena||(arena=createArena(renderer,arenaEl.current,{toys:models,pad,who:()=>live.current.who,whoName:i=>NAMES[i],level:()=>'low',smack,onExit:()=>{if(smack){location.assign('/game#walk');return}if(solo){history.replaceState(null,'','#walk');location.reload();return}setClosing(game.place.key);setScreen('');setTimeout(()=>setClosing(false),700)}}));
     const moves=createMoves(),pad=createPad();let padSprint=false,navWait=0,proneK=0,wasSprint=false,tacPose=0;
     // The same sliding along things for you, in whichever world you are in. If something has moved into you, you can always walk out.
     const glide=(dx,dz)=>{const r=RADIUS,h=player.tall*moves.m.body,hit=(x,z)=>!game.inside(x,z,r)||game.blocked(x,z,r,player.y,h),stuck=game.blocked(player.x,player.z,r,player.y,h),ok=(x,z)=>game.inside(x,z,r)&&(stuck||!game.blocked(x,z,r,player.y,h));if(ok(player.x+dx,player.z))player.x+=dx;if(ok(player.x,player.z+dz))player.z+=dz};
@@ -226,10 +228,12 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
     // Only what is on screen, plus the board, has its shaders built. Drawing everything at once ran graphics memory out.
     const warmUp=()=>{const rt=new THREE.WebGLRenderTarget(4,4,{type:THREE.HalfFloatType}),was=renderer.getRenderTarget(),shown=[boardMesh,board_.ribbon].map(o=>[o,o.visible]);
       for(const[o]of shown)o.visible=true;camera.updateMatrixWorld();renderer.setRenderTarget(rt);renderer.compile(scene,camera);renderer.setRenderTarget(was);rt.dispose();for(const[o,v]of shown)o.visible=v};
-    game.warm=()=>{try{warmUp()}catch(e){console.warn('warm-up',e)}};game.onArena=()=>{release();setClosing('arena');if(lite&&!solo){setTimeout(()=>{history.replaceState(null,'','#arena');location.reload()},200);return}setTimeout(()=>{setScreen('arena');setTimeout(()=>setClosing(false),600)},150)};
+    game.warm=()=>{try{warmUp()}catch(e){console.warn('warm-up',e)}};game.onArena=()=>{release();setClosing('arena');setTimeout(()=>location.assign('/smackops'),200)};
+    // Coming back with the browser's Back button finds the curtain still shut.
+    addEventListener('pageshow',e=>{if(e.persisted)setClosing(false)});
     // The factory and the city are built and warmed before the game is shown, so neither stops the game later.
     let warming=true;
-    (lite?Promise.reject(null):Promise.all([world.dress(),game.places.load('backlot')])).catch(e=>e&&console.warn('load',e)).then(async()=>{const frame_=()=>new Promise(r=>setTimeout(r,30));
+    (lite||solo?Promise.reject(null):Promise.all([world.dress(),game.places.load('backlot')])).catch(e=>e&&console.warn('load',e)).then(async()=>{const frame_=()=>new Promise(r=>setTimeout(r,30));
       try{if(solo){setScreen('arena')}else if(lite){await frame_();game.warm()}else{game.places.get('backlot');await frame_();game.warm();const m=theMap();m.show({place:'factory',x:0,z:2.5});m.settle();m.frame(.016,0);m.render(.016);m.hide();look_.mood(null);}}catch(e){console.warn('warm-up',e)}
       warming=false;mark(solo?'arena':'loaded')});
     window.__walk={portrait:o=>portrait(renderer,null,{...o,build:buildDirector}),map:()=>theMap(),arena:()=>theArena(),openArena:()=>setScreen('arena'),openMap:()=>setScreen('map'),outfit:(i,n)=>api.current.outfit(i,n),studio:()=>studio,renderer,scene,camera,load:()=>Promise.all([game.places.loadAll(),world.dress()]),info:()=>{renderer.info.autoReset=false;renderer.info.reset();look_.render(.016);const r={...renderer.info.render};renderer.info.autoReset=true;return r},player,cam,world,all,spawn,stage,game,powers,keys,act,near:()=>near,teleport:(x,z,yaw,y=0)=>{Object.assign(player,{x,z,y,vx:0,vz:0,vy:0,on:null});focus.set(x,y+1,z);if(yaw!=null)cam.yaw=yaw},
@@ -544,7 +548,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
     <div className="walk-view" ref={box}/>
     {ready&&phase==='pick'&&!blocked&&!solo&&<CharacterSelect outfits={OUTFITS} worn={outfits} onOutfit={(i,n)=>api.current.outfit(i,n)} who={who} onPick={pickOne} onHover={i=>api.current.hover?.(i)} onSpawn={()=>{const d=document.documentElement;if(matchMedia('(pointer:coarse)').matches&&(d.requestFullscreen||d.webkitRequestFullscreen)&&!document.fullscreenElement)full();api.current.spawn()}} onLeave={onLeave}/>}
     <div className="select-tag" ref={tag} aria-hidden="true" hidden={phase!=='pick'}/>
-    <LoadScreen done={ready}/>
+    <LoadScreen done={ready} title={smack?'Smack Ops 2':'Storyline'}/>
     <div className="walk-hud" hidden={phase!=='play'}>
     {hud.place==='factory'?<>
     <div className="walk-top">

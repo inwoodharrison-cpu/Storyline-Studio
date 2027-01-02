@@ -140,6 +140,10 @@ def studio_game():
         return HTMLResponse("Studio game is not built yet. Open the existing studio at <a href='/'>/</a>.",status_code=503,headers={"Content-Security-Policy":FLOOR_CSP})
     return FileResponse(index,media_type="text/html",headers={"Content-Security-Policy":FLOOR_CSP})
 
+# Smack Ops 2 is its own game with its own address, built from the same files.
+@app.get("/smackops")
+def smack_ops():return studio_game()
+
 @app.get("/game-assets/{asset_path:path}")
 def game_asset(asset_path:str,request:Request):
     if not re.fullmatch(r"assets/[A-Za-z0-9_.-]+",asset_path):raise HTTPException(404,"Asset unavailable.")

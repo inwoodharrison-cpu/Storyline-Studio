@@ -601,7 +601,7 @@ function KitItem({id,items,onChange}){
     <div className="ep-act">{i.status!=='approved'&&<button className="btn primary" disabled={busy} onClick={()=>decide('approved')}>Approve</button>}<button className="btn outline" disabled={busy} onClick={()=>decide('rejected')}>Remove</button></div></section>;
 }
 export default function Factory({onDecide,crew,visit:asked,onGo}){
-  const [walking,setWalking]=useState(()=>/walk|arena/.test(location.hash)),[tower,setTower]=useState(null),[reel,setReel]=useState(0),[playing,setPlaying]=useState(true),[loud,setLoud]=useState(false),[kit,setKit]=useState(null);
+  const [walking,setWalking]=useState(()=>/walk|arena/.test(location.hash)||/\/smackops\/?$/.test(location.pathname)),[tower,setTower]=useState(null),[reel,setReel]=useState(0),[playing,setPlaying]=useState(true),[loud,setLoud]=useState(false),[kit,setKit]=useState(null);
   const loadKit=()=>fetch('/api/kit',{credentials:'same-origin'}).then(r=>r.json()).then(j=>setKit(j.items)).catch(()=>{});
   useEffect(()=>{if(tower!==2)return;loadKit();const t=setInterval(loadKit,8000);return()=>clearInterval(t)},[tower]);
   const enter=n=>{setOpen(null);setList(false);setMore(false);setMode('floor');setTower(Math.max(0,Math.min(3,n)))};

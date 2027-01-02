@@ -296,3 +296,14 @@
 .arena .ml-bar{display:block;height:6px;border-radius:4px;width:min(360px,70vw);background:linear-gradient(90deg,#1e7bff,#46b4ff) no-repeat rgba(243,241,236,.18);background-size:0 100%;animation:mlbar 2.6s ease-in-out forwards}
 @keyframes mlbar{40%{background-size:55% 100%}100%{background-size:100% 100%}}
 @keyframes mlzoom{from{transform:scale(1.12)}to{transform:scale(1)}}
+
+/* Smack Ops 2: gunmetal and burnt orange, choices down the left, the map turning behind. */
+.arena .ar-menu.smack.on{display:flex;flex-direction:row;gap:16px;background:linear-gradient(90deg,rgba(9,10,12,.94) 0,rgba(9,10,12,.75) 34%,rgba(9,10,12,.15) 100%)}
+.arena .so-side{flex:0 0 min(270px,34%);display:flex;flex-direction:column;gap:4px;overflow:auto}
+.arena .so-side h1{margin:0 0 6px;font:900 clamp(22px,3.4vw,38px)/1 'Mona Sans Variable',system-ui,sans-serif;font-stretch:75%;color:#e8e4da;text-shadow:0 2px 0 #000}.arena .so-side h1 em{font-style:normal;color:#ff7a1a}
+.arena .so-item{flex:none;text-align:left;border:0;border-left:4px solid transparent;background:transparent;color:#cfcabd;font:700 clamp(15px,2vw,21px)/1.2 'Mona Sans Variable',system-ui,sans-serif;padding:9px 12px;cursor:pointer}
+.arena .so-item.sel,.arena .so-item:hover,.arena .so-item:focus-visible{border-left-color:#ff7a1a;background:linear-gradient(90deg,rgba(255,122,26,.28),transparent);color:#fff}
+.arena .so-body{flex:1;max-width:470px;display:flex;flex-direction:column;gap:10px;overflow:auto;touch-action:pan-y}
+.arena .so-go{display:flex;gap:10px;align-items:center;position:sticky;bottom:0;margin-top:auto}
+@media (max-height:520px){.arena .so-item{padding:6px 10px;font-size:14px}.arena .so-side .rank{display:none}.arena .so-body{gap:6px}}
+@media (max-width:620px){.arena .ar-menu.smack.on{flex-direction:column}.arena .so-side{flex:none;flex-direction:row;flex-wrap:wrap}.arena .so-side h1{width:100%}.arena .so-body{max-width:none;flex:1;min-height:0}}

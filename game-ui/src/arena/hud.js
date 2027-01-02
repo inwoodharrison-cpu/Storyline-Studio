@@ -55,7 +55,7 @@ export function createHud(host,act){
     el('span','sub',stage).textContent=spin+' trick shot';
     for(let i=0;i<34;i++){const s=el('u',null,stage),a=i/34*Math.PI*2,d=240+(i*53%200);s.style.setProperty('--dx',Math.cos(a)*d+'px');s.style.setProperty('--dy',Math.sin(a)*d*.6+'px');s.style.setProperty('--c',['#ffd23f','#ff7a1a','#46b4ff','#f3f1ec'][i%4])}};
   // ----- loadout -----
-  const lobby=(S,on)=>{menu.innerHTML='';menu.className='ar-menu on lobby';
+  const lobby=(S,on,page='main')=>{if(on.smack)return smackMenu(S,on,page);menu.innerHTML='';menu.className='ar-menu on lobby';
     const head=el('header',null,menu);el('h2',null,head).textContent='Storyline Arena';el('p',null,head).textContent='Team deathmatch, 5 against 5. First to 50.';btn(head,'ar-x','Leave',on.leave);
     const col=el('div','cols',menu),left=el('div','col',col),right=el('div','col right',col);
     const group=(to,title,items,now,pick)=>{const g=el('div','grp',to);el('h5',null,g).textContent=title;const r=el('div','opts',g);for(const[key,label,sub,locked,color]of items){const b=btn(r,'opt'+(key===now?' sel':'')+(locked?' locked':''),label,()=>{if(!locked)pick(key)});if(color)b.style.setProperty('--c',color);if(sub)el('small',null,b).textContent=sub;b.setAttribute('aria-pressed',key===now)}};
@@ -71,6 +71,27 @@ export function createHud(host,act){
     if(mine){const art=el('img','knife-art',kg);art.src=mine.art;art.alt=mine.name}el('p','cur',kg).textContent=mine?mine.name+', '+mine.kind.toLowerCase():'Standard tactical knife';
     btn(kg,'ar-alt','Knife Store',()=>store(S,on));
     const go=btn(menu,'ar-go','Start match',on.start);btn(menu,'ar-alt range','Practice Range',on.practice);go.focus({preventScroll:true})};
+  // Smack Ops 2's own menu: a column of choices down the left, and one page beside it for whichever is picked.
+  const MODES=[['tdm','Team Deathmatch','5 against 5, first to 50'],['last','Trickshot Lobby','One kill left, and only a trick shot counts. Bots hold fire.']];
+  const smackMenu=(S,on,page)=>{menu.innerHTML='';menu.className='ar-menu on lobby smack';
+    const side=el('nav','so-side',menu),body=el('section','so-body',menu);
+    el('h1','',side,'SMACK OPS <em>2</em>');rank(side,S.xp);
+    const go=k=>smackMenu(S,on,k),item=(k,label,fn)=>{const b=btn(side,'so-item'+(k===page?' sel':''),label,fn||(()=>go(k)));return b};
+    item('main','Play');item('class','Create a Class',on.loadout);item('barracks','Barracks');item('settings','Settings');item('quit','Back to Storyline',on.leave);
+    const group=(title,items,now,pick)=>{const g=el('div','grp',body);el('h5',null,g).textContent=title;const r=el('div','opts',g);for(const[key,label,sub]of items){const b=btn(r,'opt'+(key===now?' sel':''),label,()=>pick(key));if(sub)el('small',null,b).textContent=sub;b.setAttribute('aria-pressed',key===now)}};
+    const set=(k,v)=>{on.set(k,v);smackMenu(S,on,page)};
+    let first;
+    if(page==='main'){
+      group('Game mode',MODES,S.mode||'tdm',k=>set('mode',k));
+      group('Map',Object.entries(MAPS).map(([k,m])=>[k,m.name,m.say]),S.map,k=>on.set('map',k));
+      group('Bots',[['recruit','Recruit'],['regular','Regular'],['veteran','Veteran']],S.skill,k=>set('skill',k));
+      const cur=S.classes[S.slot];el('p','cur',body).textContent='Class: '+cur.name+', '+GUNS[cur.gun].name;
+      const row=el('div','so-go',body);first=btn(row,'ar-go','Start match',on.start);btn(row,'ar-alt range','Practice Range',on.practice);
+    }else if(page==='barracks'){
+      el('p','who',body).textContent='Playing as '+on.who();const pg=el('div','grp',body);el('h5',null,pg).textContent='Your player card';pg.appendChild(playerCard(on.card()));btn(pg,'ar-alt','Edit player card',()=>editCard(S,on));
+      const kg=el('div','grp',body);el('h5',null,kg).textContent='Your special melee';el('p','cur',kg).textContent=KNIVES[S.knife]?KNIVES[S.knife].name:'Standard tactical knife';btn(kg,'ar-alt','Knife Store',()=>store(S,on));
+    }else group('Look speed',[['0.7','Slow'],['1','Normal'],['1.3','Fast'],['1.6','Very fast']],String(S.sens||1),k=>set('sens',+k));
+    (first||side.querySelector('.so-item.sel'))?.focus({preventScroll:true})};
   // Player card editor: name, emblem and the art behind them. Locked ones show the level that opens them.
   const editCard=(S,on)=>{menu.innerHTML='';menu.className='ar-menu on cards';const level=levelOf(S.xp).level;
     const head=el('header',null,menu);el('h2',null,head).textContent='Player card';btn(head,'ar-x','Done',()=>lobby(S,on));
