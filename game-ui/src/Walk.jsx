@@ -142,7 +142,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
   useEffect(()=>{
     if(!models)return;
     const host=box.current;let renderer;
-    try{renderer=new THREE.WebGLRenderer({antialias:false,stencil:false,powerPreference:'high-performance'})}catch{setFailed('This device could not open the 3D factory.');return}
+    try{renderer=new THREE.WebGLRenderer({antialias:false,stencil:false,powerPreference:'high-performance'})}catch{setFailed(document.body.classList.contains('smackops')?'This device could not run the 3D graphics Smack Ops needs. Try Chrome or Safari on a newer phone or computer.':'This device could not open the 3D factory.');return}
     renderer.domElement.addEventListener('webglcontextlost',()=>setFailed('The graphics card ran out of memory. Refresh the page, and set graphics to Low if it happens again.'));
     let auto=autoLevel(),ratio=0;host.appendChild(renderer.domElement);
     const scene=new THREE.Scene();scene.background=new THREE.Color('#2a1d55');scene.fog=new THREE.Fog('#3a2a6b',38,90);
