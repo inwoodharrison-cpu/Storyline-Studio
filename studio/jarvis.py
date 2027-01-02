@@ -68,6 +68,8 @@ def quick_edit(title, scenes, request):
 def apply_edit(store, source_id, title, scenes, request):
     """Create the new version, run the agent stages, and retire the old one."""
     old = store.get_episode(source_id)
+    from studio.world_story import plan_for
+    if plan_for(old):raise WorkflowError("World Story edits must preserve the word-timed shot plan.")
     new = store.create_episode({"title": title, "premise": old["premise"], "source_ids": old["source_ids"],
                                 "custom_storyboard": {"scenes": scenes},
                                 "idempotency_key": f"auto-edit-{source_id}-{secrets.token_hex(4)}"})
@@ -248,7 +250,7 @@ CHANGE = re.compile(r"\b(change|make|remove|delete|cut|drop|rename|set|add|swap|
 ASKING = re.compile(r"^(?:so |and |ok |okay |right |hey )?(?:what|whats|what's|who|whos|who's|why|when|where|how|which|is|are|am|do|does|did|has|have|any|explain|tell me|catch me|update me|fill me)\b")
 
 
-def handle(store, edits, text, selected, worker_online, facts=None, only_answer=False):
+def handle(store, edits, text, selected, worker_online, facts=None, only_answer=False, world_edit=None):
     """Answer one spoken or typed request. Returns {say, episode_id?, asked?}."""
     from studio import knowledge
     request = " ".join(str(text or "").split())[:600]
@@ -272,6 +274,12 @@ def handle(store, edits, text, selected, worker_online, facts=None, only_answer=
     episode = store.get_episode(ident)
     if not episode.get("storyboard"):
         return {"say": "That one isn't storyboarded yet. Give it a moment."}
+    from studio.world_story import plan_for
+    if plan_for(episode):
+        if world_edit:
+            world_edit(ident,request)
+            return {"say":"Queued the World Story revision for the local writer. The original is safe; the new script will need your approval.","episode_id":ident}
+        return {"say":"Open the World Story editor and request the change there; the old version is safe."}
     result = quick_edit(episode["title"], as_filmed(episode), request)
     if result:
         new = apply_edit(store, ident, result[0], result[1], request)

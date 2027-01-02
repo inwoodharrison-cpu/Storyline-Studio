@@ -24,7 +24,7 @@ class Style:
         # Until the owner picks, the agents' best one is used. An empty choice means no opening line at all.
         using = chosen if chosen is not None else (options[0]["text"] if options else "")
         return {"language": level, "opener": using, "picked": chosen is not None, "options": options, "wanted": bool(kept.get("wanted")) or not options,
-                "ask": kept.get("ask") is not False, "effort": kept.get("effort") if kept.get("effort") in EFFORT else "away"}
+                "ask": kept.get("ask") is not False, "world_story_enabled": kept.get("world_story_enabled") is True, "world_daily_target": kept.get("world_daily_target") if type(kept.get("world_daily_target")) is int and 5<=kept["world_daily_target"]<=10 else 5, "effort": kept.get("effort") if kept.get("effort") in EFFORT else "away"}
 
     def _save(self, **change):
         try:
@@ -40,6 +40,12 @@ class Style:
     def choose(self, payload):
         """The owner's decision: language, one of the lines, their own line, none, or ask for more."""
         change = {}
+        if "world_daily_target" in payload:
+            if type(payload["world_daily_target"]) is not int or not 5<=payload["world_daily_target"]<=10:raise WorkflowError("Daily target must be 5–10.")
+            change["world_daily_target"]=payload["world_daily_target"]
+        if "world_story_enabled" in payload:
+            if type(payload["world_story_enabled"]) is not bool:raise WorkflowError("Choose World Story on or off.")
+            change["world_story_enabled"]=payload["world_story_enabled"]
         if "language" in payload:
             if payload["language"] not in ideas.LEVELS:
                 raise WorkflowError("Pick clean, cheeky or sweary.")
@@ -71,12 +77,26 @@ class Style:
             rows = None
         return rows if isinstance(rows, list) else []
 
-    def green(self, episode_id):
+    def green(self, episode_id, episode=None):
         """The owner has read this script and wants it filmed."""
-        self._save(greenlit=[*[i for i in self._greenlit() if i != episode_id], episode_id][-300:])
+        from studio.world_story import plan_for,digest
+        p=plan_for(episode or {})
+        if p:
+            try: kept=json.loads(self.path.read_text(encoding="utf8")).get("world_greenlit",{})
+            except (OSError,ValueError):kept={}
+            if not isinstance(kept,dict):kept={}
+            kept[str(episode_id)]=digest(p)
+            self._save(world_greenlit=dict(list(kept.items())[-300:]))
+        else:self._save(greenlit=[*[i for i in self._greenlit() if i != episode_id], episode_id][-300:])
 
     def needs_ok(self, episode):
         """A finished script nobody has said yes to yet. Changes the owner asked for are already a yes."""
+        from studio.world_story import plan_for,digest
+        p=plan_for(episode)
+        if p:
+            try: kept=json.loads(self.path.read_text(encoding="utf8")).get("world_greenlit",{})
+            except (OSError,ValueError):kept={}
+            return not (isinstance(kept,dict) and kept.get(str(episode["id"]))==digest(p))
         return (self.read()["ask"] and not episode.get("render") and not episode.get("approval") and episode["id"] not in self._greenlit()
                 and not str(episode.get("idempotency_key") or "").startswith("auto-edit-"))
 

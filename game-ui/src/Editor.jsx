@@ -18,10 +18,10 @@ const Heard=typeof window!=='undefined'&&(window.SpeechRecognition||window.webki
 function paint(c,marks){if(!c)return;const r=c.getBoundingClientRect(),k=devicePixelRatio||1;c.width=r.width*k;c.height=r.height*k;const g=c.getContext('2d');g.lineWidth=5*k;g.lineCap=g.lineJoin='round';g.strokeStyle='#ffd21f';g.shadowColor='#000';g.shadowBlur=4*k;
   for(const s of marks){g.beginPath();s.forEach(([x,y],i)=>g[i?'lineTo':'moveTo'](x*c.width,y*c.height));g.stroke()}}
 
-function Timeline({d,id,t,pins,range,onSeek}){
+function Timeline({d,id,t,pins,range,onSeek,getTime}){
   const box=useRef(null),drag=useRef(false),total=d.duration||1,pct=v=>Math.min(100,Math.max(0,v/total*100))+'%';
   const at=e=>{const r=box.current.getBoundingClientRect();onSeek(Math.min(total,Math.max(0,(e.clientX-r.left)/r.width*total)))};
-  const key=e=>{const by={ArrowLeft:-1/d.fps,ArrowRight:1/d.fps,PageUp:-1,PageDown:1,Home:-1e9,End:1e9}[e.key];if(by){e.preventDefault();e.stopPropagation();onSeek(Math.min(total,Math.max(0,t+by)))}};
+  const key=e=>{const by={ArrowLeft:-1/d.fps,ArrowRight:1/d.fps,PageUp:-1,PageDown:1,Home:-1e9,End:1e9}[e.key];if(by){e.preventDefault();e.stopPropagation();onSeek(Math.min(total,Math.max(0,(getTime?.()??t)+by)))}};
   return <div className="ed-time">
     <div className="ed-pins">{pins.map((n,i)=><button key={n.id} style={{left:pct(n.show)}} className={n.status} onClick={()=>onSeek(n.show,n)} aria-label={'Note '+(i+1)+' at '+clock(n.show)}>{i+1}</button>)}</div>
     <div className="ed-track" ref={box} role="slider" tabIndex="0" aria-label="Position in the video" aria-valuemin="0" aria-valuemax={Math.round(total*10)/10} aria-valuenow={Math.round(t*10)/10} aria-valuetext={clock(t)} onKeyDown={key}
@@ -53,16 +53,34 @@ export default function Editor({id:first,floor,onClose,onDecide,onChanged}){
   const [tab,setTab]=useState('notes'),[filter,setFilter]=useState('open'),[text,setText]=useState(''),[change,setChange]=useState({}),[line,setLine]=useState(null),[range,setRange]=useState(null),[drawing,setDrawing]=useState(false),[marks,setMarks]=useState([]),[shown,setShown]=useState([]),[watch,setWatch]=useState(null),[more,setMore]=useState(false),[target,setTarget]=useState(null),[hearing,setHearing]=useState(false);
   const ear=useRef(null);
   const video=useRef(null),canvas=useRef(null),stroke=useRef(null),root=useRef(null);
-  const load=useCallback(async()=>{try{const r=await fetch('/api/episodes/'+id+'/edit',{credentials:'same-origin',cache:'no-store'});const j=await r.json();if(!r.ok)throw new Error(j.error||j.detail);setD(j)}catch(x){setNote(x.message||'Could not open the video.')}},[id]);
+  const request=useRef(null),generation=useRef(0),active=useRef(false),currentId=useRef(id);
+  currentId.current=id;
+  useEffect(()=>{active.current=true;return()=>{active.current=false;generation.current++;request.current?.abort()}},[]);
+  const load=useCallback(async()=>{
+    if(!active.current||currentId.current!==id)return;
+    request.current?.abort();
+    const controller=new AbortController(),seq=++generation.current;request.current=controller;
+    const current=()=>active.current&&!controller.signal.aborted&&generation.current===seq&&currentId.current===id;
+    try{
+      const r=await fetch('/api/episodes/'+id+'/edit',{credentials:'same-origin',cache:'no-store',signal:controller.signal});
+      const j=await r.json();
+      if(!r.ok)throw new Error(j.error||j.detail||'Could not open the video.');
+      if(String(j.id)!==String(id))throw new Error('The studio returned a different video.');
+      if(current())setD(j);
+    }catch(x){if(current()&&x.name!=='AbortError')setNote(x.message||'Could not open the video.')}
+  },[id]);
   // The floor refreshes every few seconds; reload when this video's notes or versions move on.
   const e=floor?.episodes.find(x=>x.id===id),pulse=(floor?.episodes||[]).filter(x=>d?.versions.some(v=>v.id===x.id)||x.id===id).map(x=>[x.id,x.video,x.approval,x.notes_open,x.notes_working,x.notes_check].join()).join('|')+(floor?.episodes[0]?.id||'');
-  useEffect(()=>{load()},[load,pulse]);
+  useEffect(()=>{load();return()=>{generation.current++;request.current?.abort()}},[load,pulse]);
   useEffect(()=>{if(d&&d.id===id&&d.notes.some(n=>n.status==='check'&&n.fixed_in===id))setTab('since')},[d?.id]);
   useEffect(()=>{setT(0);setPlaying(false);setWatch(null);setRange(null);setMarks([]);setShown([]);setLine(null);setTarget(null);setText('');setNote(x=>/^Sent/.test(x)?'':x)},[id]);
-  useEffect(()=>{let raf;const go=()=>{raf=requestAnimationFrame(go);const v=video.current;if(v&&!v.paused)setT(v.currentTime)};go();return()=>cancelAnimationFrame(raf)},[]);
+  // Only refresh the displayed clock at 12.5 Hz during playback. Notes,
+  // stepping and ranges use the actual media clock, never this UI sample.
+  useEffect(()=>{if(!playing||watch)return;const tick=()=>{const v=video.current;if(v&&!v.paused&&!document.hidden&&Number.isFinite(v.currentTime))setT(v.currentTime)};tick();const timer=setInterval(tick,80);return()=>clearInterval(timer)},[playing,id,watch]);
   useEffect(()=>{if(video.current)video.current.playbackRate=SPEEDS[speed]},[speed,id,watch]);
   useEffect(()=>{const c=()=>paint(canvas.current,[...shown,...marks]);c();addEventListener('resize',c);return()=>removeEventListener('resize',c)},[shown,marks,d,watch]);
   useEffect(()=>{root.current?.focus()},[]);
+  const exactTime=()=>Number.isFinite(video.current?.currentTime)?video.current.currentTime:t;
   const seek=(v,n)=>{const x=video.current;x?.pause();if(x)x.currentTime=v;setT(v);setShown(n?.marks||[]);if(n){setTab('notes');setFilter('all')}};
   // Tap while it plays and it stops on that exact frame with the thing you tapped picked out.
   const tap=ev=>{const v=video.current;if(!v)return;if(v.paused&&!v.currentTime&&!target)return toggle();v.pause();const now=v.currentTime,n=Math.max(0,d.scenes.findIndex(s=>now<s.start+s.seconds)),r=ev.currentTarget.getBoundingClientRect(),rows=seen(d,n,now);
@@ -71,7 +89,7 @@ export default function Editor({id:first,floor,onClose,onDecide,onChanged}){
     r.onresult=x=>setText([...x.results].map(a=>a[0].transcript).join(' ').trim());r.onerror=x=>setNote(/not-allowed|service/.test(x.error)?'Allow the microphone for this site, or type it instead.':x.error==='no-speech'?'I did not hear anything. Try again.':'The microphone did not work. Type it instead.');r.onend=()=>{ear.current=null;setHearing(false)};
     try{r.start();setHearing(true);setNote('')}catch{ear.current=null}};
   useEffect(()=>()=>ear.current?.abort(),[]);
-  const step=by=>{const f=d.fps;seek(Math.min(d.duration-.01,Math.max(0,(Math.floor(t*f+.01)+by+.5)/f)))};
+  const step=by=>{const f=d.fps;seek(Math.min(d.duration-.01,Math.max(0,(Math.floor(exactTime()*f+.01)+by+.5)/f)))};
   const toggle=()=>{const v=video.current;if(!v)return;setShown([]);if(v.paused)v.play().catch(()=>setNote('Tap play again to start the video.'));else v.pause()};
   if(!d||d.id!==id)return <div className="editor" ref={root} tabIndex="-1"><div className="ed-bar"><button onClick={onClose} aria-label="Close the editor">✕</button><b>{note||'Opening the editor…'}</b></div></div>;
   const mine=d.versions.find(v=>v.id===id),newest=d.versions[d.versions.length-1],live=!d.approval,scene=d.scenes.findIndex(s=>t<s.start+s.seconds),at=scene<0?d.scenes.length-1:scene;
@@ -82,8 +100,8 @@ export default function Editor({id:first,floor,onClose,onDecide,onChanged}){
   const act=async(f,after)=>{setBusy(true);setNote('');try{const j=await f();after?.(j);await load()}catch(x){setNote(x.message)}finally{setBusy(false)}};
   const extras=Object.keys(change).length||line!=null||range||marks.length;
   // Words alone go straight to Jarvis; picked options, drawings and ranges are saved as a note first.
-  const tell=now=>{ear.current?.stop();video.current?.pause();if(extras)return act(async()=>{await send('/api/episodes/'+id+'/notes',{at:range?Math.min(...range):t,until:range?Math.max(...range):undefined,text,marks,change:{...change,...(line!=null?{line}:{})}});return now?send('/api/episodes/'+id+'/send-back'):{}},j=>{clear();onChanged();if(j.episode_id)setId(j.episode_id);setNote(now?j.episode_id?'Done. Your PC films just the lines you changed.':'On it. The new version will appear here.':'Added to your list.')});
-    act(()=>send('/api/episodes/'+id+'/tell',{at:t,target,text,now}),j=>{setNote(j.say);if(!/already like that/.test(j.say))clear();onChanged();if(j.episode_id)setId(j.episode_id)})};
+  const tell=now=>{const at=exactTime();ear.current?.stop();video.current?.pause();setT(at);if(extras)return act(async()=>{await send('/api/episodes/'+id+'/notes',{at:range?Math.min(...range):at,until:range?Math.max(...range):undefined,text,marks,change:{...change,...(line!=null?{line}:{})}});return now?send('/api/episodes/'+id+'/send-back'):{}},j=>{clear();onChanged();if(j.episode_id)setId(j.episode_id);setNote(now?j.episode_id?'Done. Your PC films just the lines you changed.':'On it. The new version will appear here.':'Added to your list.')});
+    act(()=>send('/api/episodes/'+id+'/tell',{at,target,text,now}),j=>{setNote(j.say);if(!/already like that/.test(j.say))clear();onChanged();if(j.episode_id)setId(j.episode_id)})};
   const clear=()=>{setText('');setChange({});setLine(null);setRange(null);setMarks([]);setDrawing(false);setMore(false);setFilter('open')};
   const now=d.scenes[at],rows=seen(d,at,t),named={host:'Main character',...(now.who||rows?.some(r=>r[0]==='guest')?{guest:'Other person'}:{}),...(now.thing?{thing:label('thing',now.thing)}:{}),words:'The words',place:'Background'},frame=!playing&&target&&rows?.find(r=>r[0]===target);
   const hint={host:'Bring the camera closer',guest:'Make her an old man',thing:now.screen?'Make it say I’m in your house':'Make it a toaster',words:'Make this line funnier',place:'Move it to the kitchen'}[target]||'Say what to change, in your own words';
@@ -103,13 +121,13 @@ export default function Editor({id:first,floor,onClose,onDecide,onChanged}){
     {newer&&<p className="ed-news">{newer.video?'Version '+newer.n+' is ready. ':'Version '+newer.n+(newerJob?.status==='running'?' is filming'+(newerJob.frames_total?' '+Math.round(newerJob.frames_rendered/newerJob.frames_total*100)+'%':'')+mins(newerJob.seconds_left)+'. ':' is waiting to be filmed. ')}<button onClick={()=>setId(newer.id)}>Open v{newer.n}</button></p>}
     <div className="ed-body"><div className="ed-left">
       {watch?<Compare key={watch.id} note={watch} d={d} onClose={()=>setWatch(null)}/>:source?<>
-        <div className="ed-stage"><div className="ed-frame"><video key={id} ref={video} src={film(source)} poster={'/api/episodes/'+id+'/poster.jpg'} playsInline preload="auto" muted={!loud} onPlay={()=>setPlaying(true)} onPause={x=>{setPlaying(false);setT(x.currentTarget.currentTime)}} onClick={live?tap:toggle}/>
+        <div className="ed-stage"><div className="ed-frame"><video key={id} ref={video} src={film(source)} poster={'/api/episodes/'+id+'/poster.jpg'} playsInline preload="auto" muted={!loud} onPlay={()=>setPlaying(true)} onPause={x=>{setPlaying(false);setT(x.currentTarget.currentTime)}} onEnded={x=>{setPlaying(false);setT(x.currentTarget.currentTime)}} onSeeked={x=>setT(x.currentTarget.currentTime)} onClick={live?tap:toggle}/>
           {frame&&<i className="ed-box" style={{left:frame[1]+'%',top:frame[2]+'%',width:frame[3]-frame[1]+'%',height:frame[4]-frame[2]+'%'}}/>}
           <canvas ref={canvas} className={drawing?'on':''} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}/></div></div>
         <div className="ed-row ed-transport"><button onClick={()=>step(-1)} aria-label="Back one frame">◂|</button><button className="ed-play" onClick={toggle}>{playing?'Pause':'Play'}</button><button onClick={()=>step(1)} aria-label="Forward one frame">|▸</button>
           <span>{clock(t)} / {clock(d.duration)}</span><button onClick={()=>setSpeed(s=>(s+1)%SPEEDS.length)} aria-label="Speed">{SPEEDS[speed]}x</button><button onClick={()=>setLoud(l=>!l)}>{loud?'Mute':'Sound'}</button>
           <button aria-label="Full screen" onClick={()=>{const v=video.current;(v.requestFullscreen?.()||Promise.resolve(v.webkitEnterFullscreen?.())).catch?.(()=>{})}}>⛶</button></div>
-        <Timeline d={d} id={id} t={t} pins={pins} range={range} onSeek={seek}/></>
+        <Timeline d={d} id={id} t={t} pins={pins} range={range} onSeek={seek} getTime={exactTime}/></>
       :<div className="ed-wait"><b>Version {mine.n} {running?'is being filmed':'is waiting for your PC to film it'}</b>{running&&job.frames_total?<><progress value={job.frames_rendered||0} max={job.frames_total}/><span>{Math.round(job.frames_rendered/job.frames_total*100)}%{mins(job.seconds_left)}</span></>:null}<span>Lines you did not change are reused, so this is quicker than a new video.</span>{d.since&&<ul>{d.since.changes.map((c,i)=><li key={i}>Line {c.scene+1}: {c.what}</li>)}</ul>}</div>}
     </div><div className="ed-side">
       <div className="ed-tabs" role="tablist">{[['notes','Notes'+(open.length?' '+open.length:'')],...(d.since?[['since','Since v'+d.since.n+(checks.length?' '+checks.length:'')]]:[]),['versions','Versions '+d.versions.length]].map(([k,l])=><button key={k} role="tab" aria-selected={tab===k} onClick={()=>setTab(k)}>{l}</button>)}</div>
@@ -124,10 +142,10 @@ export default function Editor({id:first,floor,onClose,onDecide,onChanged}){
           <div className="ed-row ed-go"><button className="ed-main" disabled={busy||working.length>0||!(text.trim()||extras)} onClick={()=>tell(true)}>{busy?'One moment…':'Change it'}</button><button disabled={busy||!(text.trim()||extras)} onClick={()=>tell(false)}>Add to a list</button></div>
           <div className="ed-quick"><button className={more?'on':''} aria-expanded={more} onClick={()=>setMore(m=>!m)}>Options{Object.keys(change).length+(line!=null?1:0)?' '+(Object.keys(change).length+(line!=null?1:0)):''}</button>
             <button className={drawing?'on':''} onClick={()=>{video.current?.pause();setDrawing(x=>!x);setShown([])}}>{drawing?'Done drawing':'Draw'}</button>
-            <button className={range?'on':''} aria-pressed={!!range} onClick={()=>setRange(r=>r?null:[t,t])}>{range?'One moment':'Range'}</button>{marks.length>0&&<button onClick={()=>setMarks([])}>Rub out</button>}</div>
+            <button className={range?'on':''} aria-pressed={!!range} onClick={()=>{const at=exactTime();video.current?.pause();setT(at);setRange(r=>r?null:[at,at])}}>{range?'One moment':'Range'}</button>{marks.length>0&&<button onClick={()=>setMarks([])}>Rub out</button>}</div>
           {more&&<div className="ed-picks">{KINDS.map(([k,l])=><select key={k} value={change[k]||''} onChange={x=>setChange(c=>{const n={...c};if(x.target.value)n[k]=x.target.value;else delete n[k];return n})} aria-label={l} className={change[k]?'on':''}><option value="">{l}</option>{Object.entries(d.choices[k]).map(([v,w])=><option key={v} value={v}>{w}{d.scenes[at][k]===v?' (now)':''}</option>)}</select>)}
-            <button className={line!=null?'on':''} disabled={!!range} onClick={()=>setLine(l=>l==null?d.scenes[at].line:null)}>{line!=null?'Keep the words':'Change the words'}</button></div>}
-          {range&&<div className="ed-row"><button onClick={()=>setRange(r=>[t,r[1]])}>Start here</button><button onClick={()=>setRange(r=>[r[0],t])}>End here</button></div>}
+            <button className={line!=null?'on':''} disabled={!!range} onClick={()=>{const time=exactTime(),i=d.scenes.findIndex(s=>time<s.start+s.seconds);video.current?.pause();setT(time);setLine(l=>l==null?d.scenes[i<0?d.scenes.length-1:i].line:null)}}>{line!=null?'Keep the words':'Change the words'}</button></div>}
+          {range&&<div className="ed-row"><button onClick={()=>{const at=exactTime();video.current?.pause();setT(at);setRange(r=>[at,r[1]])}}>Start here</button><button onClick={()=>{const at=exactTime();video.current?.pause();setT(at);setRange(r=>[r[0],at])}}>End here</button></div>}
           {line!=null&&<textarea rows="2" value={line} onChange={x=>setLine(x.target.value)} aria-label={'New words for line '+(at+1)}/>}</div>}
         {notes.length>0&&<div className="ed-filter">{[['open','Open'],['done','Done'],['all','All']].map(([k,l])=><button key={k} aria-pressed={filter===k} onClick={()=>setFilter(k)}>{l}</button>)}</div>}
         {list.length?list.map(n=><article key={n.id} className={'ed-card '+n.status}><button className="ed-when" onClick={()=>seek(n.at,n)}>{pins.findIndex(p=>p.id===n.id)+1} at {clock(n.at)}{n.until!=null?' to '+clock(n.until):''}</button>

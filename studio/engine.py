@@ -351,10 +351,13 @@ class Store:
     def start_render_job(self, episode_id, quality, voice_provider):
         """Claim a local single-render slot durably, across Store instances."""
         episode_id = positive_id(episode_id)
-        if quality not in ("preview", "full") or voice_provider not in ("local", "pocket", "kokoro", "elevenlabs"):
+        if quality not in ("preview", "full") or voice_provider not in ("local", "pocket", "kokoro", "elevenlabs", "world_edge"):
             raise WorkflowError("Unrecognised render job configuration.")
         with self.connect(True) as c:
-            self._episode(c, episode_id)
+            episode=self._episode(c, episode_id)
+            from studio.world_story import plan_for
+            if bool(plan_for(episode))!=(voice_provider=="world_edge"):
+                raise WorkflowError("World Stories and clay renders must use their own renderer.")
             if c.execute("SELECT 1 FROM render_job_attempts WHERE status='running' LIMIT 1").fetchone():
                 raise WorkflowError("A rendering job is already running.")
             timestamp = utc_now()
@@ -544,6 +547,19 @@ class Store:
         if board_changed and board is not None:
             scenes=self._validate_scenes(board.get("scenes") if isinstance(board,dict) else board)
             board={"scenes":scenes,"duration_seconds":sum(s["seconds"] for s in scenes),"format":"9:16","generation_mode":"creator_supplied"}
+            if isinstance(payload.get("storyboard"),dict) and "world_plan" in payload["storyboard"]:
+                from studio import world_story
+                plan=world_story.validate(payload["storyboard"]["world_plan"])
+                expected=world_story.scenes(plan)
+                if " ".join(x["narration"] for x in expected)!=" ".join(x["narration"] for x in scenes):
+                    raise WorkflowError("World Story shot plan must match the approved narration.")
+                board["world_plan"]=plan
+                board["generation_mode"]="world_story"
+            elif (existing.get("creator_storyboard") or {}).get("world_plan"):
+                prior=existing["creator_storyboard"]; prior_scenes=prior["scenes"]
+                if scenes!=prior_scenes:
+                    raise WorkflowError("World Story revisions require an updated word-timed shot plan. Original saved.")
+                board=prior
         if value and board and " ".join(value["narration"].split())!=" ".join(" ".join(s["narration"] for s in board["scenes"]).split()):
             raise WorkflowError("Creator storyboard narration must match the creator script.")
         return value,board
@@ -879,6 +895,9 @@ class Store:
                 raise WorkflowError("Approval decision already recorded; use a revised episode.")
             if not (e["review"] and e["review"]["passed"]):raise WorkflowError("A passing review is required.")
             if decision=="approved" and not e["render"]:raise WorkflowError("Review the actual registered render before approving.")
+            from studio.world_story import plan_for
+            if decision=="approved" and plan_for(e) and (e["render"].get("metadata") or {}).get("quality")!="full":
+                raise WorkflowError("Review the full World Story film before final approval; previews do not count.")
             e=self._update(c,e,"approval",{"decision":decision,"notes":notes,"at":utc_now(),"actor":"owner"},decision)
             self._event(c,"owner","approval","complete",f"Owner decision: {decision}.",e["id"],xp=10 if e["render"] else 0)
             if decision=="approved":
@@ -908,9 +927,10 @@ class Store:
 
     def _daily_bonus(self,c):
         """50 XP once a UK day, when the tenth video is approved."""
-        from studio.missions import BONUS_AT,BONUS_XP,approved_today
+        from studio.missions import BONUS_AT,BONUS_XP,approved_today,uk_day_bounds
         if approved_today(c)<BONUS_AT:return
-        if c.execute("SELECT 1 FROM events WHERE action='daily_bonus' AND date(created_at)=date('now')").fetchone():return
+        start,end=uk_day_bounds()
+        if c.execute("SELECT 1 FROM events WHERE action='daily_bonus' AND created_at>=? AND created_at<?",(start,end)).fetchone():return
         self._event(c,"scheduler","daily_bonus","complete",f"{BONUS_AT} videos approved today: bonus {BONUS_XP} XP.",xp=BONUS_XP)
 
     def schedule(self,episode_id,when,platforms):

@@ -3,13 +3,13 @@
 Usage: python tools/render_worker.py  (reads worker-config.json beside server.py)
 """
 import re
-import base64, importlib, json, os, shutil, subprocess, sys, tempfile, threading, time, traceback, urllib.error, urllib.request, uuid
+import base64, hashlib, importlib, json, os, shutil, subprocess, sys, tempfile, threading, time, traceback, urllib.error, urllib.request, uuid
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 CONFIG = ROOT / "worker-config.json"
-LOOK = 2  # must match the site: which way of filming this PC has
+LOOK = 4  # World Story verified upload + renewable writer lease protocol
 
 
 def load_config():
@@ -24,6 +24,8 @@ def request(url, password, data=None, content_type=None, timeout=60):
     headers = {"Authorization": "Basic " + base64.b64encode(f"studio:{password}".encode()).decode()}
     if content_type:
         headers["Content-Type"] = content_type
+    if hasattr(data,"content_length"):
+        headers["Content-Length"]=str(data.content_length)
     with urllib.request.urlopen(urllib.request.Request(url, data=data, headers=headers), timeout=timeout) as response:
         return json.load(response)
 
@@ -40,15 +42,212 @@ def providers():
     ffmpeg = shutil.which("ffmpeg")
     if ffmpeg and _has_flite(ffmpeg):
         found.append("local")
+    if not shutil.which("blender"):found=[]
+    try:
+        from studio.world_render import available
+        if available():found.append("world_edge")
+    except Exception:pass
     return found
 
 
+def world_capabilities():
+    try:
+        from studio.world_render import available
+        renderer=bool(available())
+    except Exception:renderer=False
+    try:
+        from studio.ollama_edit import model
+        writer=bool(model())
+    except Exception:writer=False
+    return {"writer":writer,"renderer":renderer,"protocol":2}
+
+
+def world_heartbeat(url,password):
+    while True:
+        try:request(f"{url}/api/worker/world-story/heartbeat",password,json.dumps(world_capabilities()).encode(),"application/json",timeout=20)
+        except Exception:pass
+        time.sleep(45)
+
+
+def run_world_writer(url,password):
+    caps=world_capabilities()
+    try:info=request(f"{url}/api/worker/world-story/claim",password,json.dumps(caps).encode(),"application/json")
+    except urllib.error.HTTPError as exc:
+        if exc.code==404:return False # older server
+        raise
+    task=info.get("task")
+    if not task:return False
+    history=[]
+    lease=task.get("lease_id")
+    stop_renew,expired=threading.Event(),threading.Event()
+    def renew():
+        while not stop_renew.wait(60):
+            try:
+                state=request(f"{url}/api/worker/world-story/{task['token']}/renew",password,json.dumps({"lease_id":lease}).encode(),"application/json",timeout=20)
+                if state.get("ok") is not True:expired.set();return
+            except urllib.error.HTTPError as exc:
+                if 400<=exc.code<500 and exc.code not in (408,429):expired.set();return
+            except (urllib.error.URLError,TimeoutError,OSError,ValueError):
+                pass  # transient loss; server will ultimately decide lease validity
+    if lease:threading.Thread(target=renew,daemon=True).start()
+    try:
+        from studio.world_story import generate,generate_revision
+        from studio.ollama_edit import _generate
+        tell(url,password)("writer","Writing a World Story")
+        writers_log("Writing a new rule-based World Story and word-timed shots.")
+        ask=lambda p:_generate(p,think=True,temperature=.65,num_predict=6500)
+        review=lambda p:_generate(p,think=False,temperature=.2,num_predict=550)
+        plan=generate_revision(ask,task["revision"],review) if task.get("revision") else generate(ask,task.get("recent",[]),review,history)
+        payload={"plan":plan,"history":history}
+    except Exception as exc:
+        payload={"error":f"World Story writer: {str(exc)[:190]}","history":history}
+    try:
+        if expired.is_set():
+            writers_log("World Story writer lease expired; old result not submitted.")
+        else:
+            if lease:payload["lease_id"]=lease
+            request(f"{url}/api/worker/world-story/{task['token']}",password,json.dumps(payload).encode(),"application/json")
+    except urllib.error.HTTPError as exc:
+        writers_log(f"World Story submission rejected ({exc.code}); no script accepted.")
+    finally:stop_renew.set()
+    WROTE[0]+=1
+    return True
+
+
+class MultipartBody:
+    """Re-open the finished video for each HTTP retry; never hold it all in RAM."""
+    def __init__(self,head,video,tail):
+        self.head,self.video,self.tail=head,Path(video),tail
+        self.content_length=len(head)+self.video.stat().st_size+len(tail)
+    def __iter__(self):
+        yield self.head
+        with self.video.open("rb") as f:
+            for chunk in iter(lambda:f.read(1024*1024),b""):yield chunk
+        yield self.tail
+
+
 def multipart(meta, video):
-    boundary = uuid.uuid4().hex
-    head = (f'--{boundary}\r\nContent-Disposition: form-data; name="meta"\r\n\r\n{json.dumps(meta)}\r\n'
-            f'--{boundary}\r\nContent-Disposition: form-data; name="video"; filename="episode.mp4"\r\n'
-            f'Content-Type: video/mp4\r\n\r\n').encode()
-    return head + video.read_bytes() + f"\r\n--{boundary}--\r\n".encode(), f"multipart/form-data; boundary={boundary}"
+    boundary=uuid.uuid4().hex
+    head=(f'--{boundary}\r\nContent-Disposition: form-data; name="meta"\r\n\r\n{json.dumps(meta)}\r\n'
+          f'--{boundary}\r\nContent-Disposition: form-data; name="video"; filename="episode.mp4"\r\n'
+          f'Content-Type: video/mp4\r\n\r\n').encode()
+    return MultipartBody(head,video,f"\r\n--{boundary}--\r\n".encode()),f"multipart/form-data; boundary={boundary}"
+
+
+UPLOAD_FILE="upload-ready.json"
+MAX_UPLOAD_RETRIES=6
+
+
+def file_sha(path):
+    h=hashlib.sha256()
+    with Path(path).open("rb") as f:
+        for chunk in iter(lambda:f.read(1024*1024),b""):h.update(chunk)
+    return h.hexdigest()
+
+
+def job_signature(job):
+    return hashlib.sha256(json.dumps({k:job.get(k) for k in ("attempt_id","episode_id","preview","style_profile","voice_provider","story")},sort_keys=True,allow_nan=False,separators=(",",":")).encode()).hexdigest()
+
+
+def save_upload(out,receipt):
+    p=Path(out)/UPLOAD_FILE
+    temp=p.with_suffix(".part")
+    with temp.open("w",encoding="utf8") as f:
+        json.dump(receipt,f,allow_nan=False);f.flush();os.fsync(f.fileno())
+    os.replace(temp,p)
+
+
+def prepare_upload(job,out,video,meta):
+    out=Path(out).resolve();video=Path(video).resolve()
+    if not video.is_relative_to(out) or not video.is_file():raise ValueError("Finished video is not in its attempt folder")
+    meta=dict(meta)
+    sha=file_sha(video);size=video.stat().st_size
+    meta["upload_receipt"]={"attempt_id":job["attempt_id"],"sha256":sha,"bytes":size}
+    receipt={"version":1,"signature":job_signature(job),"attempt_id":job["attempt_id"],"episode_id":job["episode_id"],
+             "filename":str(video.relative_to(out)),"sha256":sha,"bytes":size,"meta":meta,"retries":0,"next_retry_at":0}
+    save_upload(out,receipt)
+    return receipt
+
+
+def load_upload(job,out):
+    out=Path(out).resolve()
+    p=out/UPLOAD_FILE
+    if not p.exists():return None
+    receipt=json.loads(p.read_text(encoding="utf8"))
+    if receipt.get("signature")!=job_signature(job) or receipt.get("attempt_id")!=job["attempt_id"]:
+        raise ValueError("Saved output belongs to a different approved attempt; retained locally")
+    video=(out/receipt["filename"]).resolve()
+    if not video.is_relative_to(out) or not video.is_file() or video.stat().st_size!=receipt["bytes"] or (receipt.get("next_retry_at",0)<=time.time() and file_sha(video)!=receipt["sha256"]):
+        raise ValueError("Saved output is missing or changed; retained evidence, no automatic rerender")
+    if receipt.get("meta",{}).get("upload_receipt")!={"attempt_id":job["attempt_id"],"sha256":receipt["sha256"],"bytes":receipt["bytes"]}:
+        raise ValueError("Saved upload receipt is inconsistent")
+    return receipt
+
+
+def attempt_status(url,password,job):
+    try:return request(f"{url}/api/worker/job/{job['attempt_id']}/status",password,timeout=40)
+    except urllib.error.HTTPError as exc:
+        if exc.code==404:return {"status":"unknown"}
+        raise
+
+
+def deferred(out,receipt):
+    receipt["retries"]=int(receipt.get("retries",0))+1
+    receipt["next_retry_at"]=time.time()+min(300,15*2**min(5,receipt["retries"]-1))
+    save_upload(out,receipt)
+    return False
+
+
+def upload_saved(url,password,job,out,receipt):
+    """Retry transport only. Reconcile a lost acknowledgement using the exact hash."""
+    video=Path(out)/receipt["filename"]
+    if receipt.get("next_retry_at",0)>time.time():return False
+    base=f"{url}/api/worker/job/{job['attempt_id']}"
+    def accept(state):
+        if state.get("status")=="complete":
+            if state.get("registered_sha256")==receipt["sha256"]:
+                print("Verified uploaded video on the site.",flush=True);keep_copy(job,video);return True
+            print("Site completed a different or missing artifact; local file retained for review.",flush=True);return True
+        if state.get("status") in ("failed","interrupted"):
+            print("Site attempt is no longer running; completed local video retained.",flush=True);return True
+        return None
+    try:
+        status=attempt_status(url,password,job)
+        done=accept(status)
+        if done is not None:return done
+        if status.get("status")!="running":
+            print("Cannot reconcile pending upload yet; local video retained.",flush=True)
+            return deferred(out,receipt)
+        if receipt.get("retries",0)>=MAX_UPLOAD_RETRIES:
+            request(base+"/fail",password,json.dumps({"error":"Verified output retained on PC; upload retries exhausted. Review before retry."}).encode(),"application/json")
+            return True
+        body,ctype=multipart(receipt["meta"],video)
+        result=request(base+"/result",password,body,ctype,timeout=900)
+        done=accept(result)
+        if done is not None:return done
+        return deferred(out,receipt)
+    except urllib.error.HTTPError as exc:
+        if exc.code==401:raise
+        try:
+            status=attempt_status(url,password,job);done=accept(status)
+            if done is not None:return done
+            if 400<=exc.code<500 and exc.code not in (404,408,429) and status.get("status")=="running":
+                request(base+"/fail",password,json.dumps({"error":f"Upload rejected ({exc.code}); verified local output retained."}).encode(),"application/json")
+                print(f"Upload rejected ({exc.code}); retained local video.",flush=True)
+                return True
+        except urllib.error.HTTPError as check:
+            if check.code==401:raise
+        except (urllib.error.URLError,TimeoutError,OSError,ValueError):pass
+        return deferred(out,receipt)
+    except (urllib.error.URLError,TimeoutError,OSError,ValueError):
+        # The server might have committed while the response was lost.
+        try:
+            done=accept(attempt_status(url,password,job))
+            if done is not None:return done
+        except urllib.error.HTTPError as exc:
+            if exc.code==401:raise
+        except (urllib.error.URLError,TimeoutError,OSError,ValueError):pass
+        return deferred(out,receipt)
 
 
 def run_job(url, password, job):
@@ -56,6 +255,11 @@ def run_job(url, password, job):
     work = ROOT / "data" / "worker"
     out = work / f"job-{job['attempt_id']}"
     out.mkdir(parents=True, exist_ok=True)
+    try:receipt=load_upload(job,out)
+    except (OSError,ValueError,KeyError,TypeError) as exc:
+        request(f"{url}/api/worker/job/{job['attempt_id']}/fail",password,json.dumps({"error":str(exc)[:450]}).encode(),"application/json")
+        return True
+    if receipt is not None:return upload_saved(url,password,job,out,receipt)
     print(f"Rendering episode {job['episode_id']}...", flush=True)
     finished, begun = threading.Event(), time.time() - 2
 
@@ -91,25 +295,39 @@ def run_job(url, password, job):
             except Exception:
                 pass
 
-    threading.Thread(target=report, daemon=True).start()
+    if job.get("style_profile")!="world_story":threading.Thread(target=report, daemon=True).start()
     os.environ["STORYLINE_SCENE_STORE"] = str(work / "scene-store")
     os.environ.update(STORYLINE_CREWS=CREWS.get(EFFORT["now"], "1"), STORYLINE_REST=REST.get(EFFORT["now"], "0"), STORYLINE_PAUSE=str(PAUSE), STORYLINE_RENDER_TIMEOUT="172800")
     try:
-        video, meta = render_story(job["story"], out, preview=job["preview"], voice_provider=job["voice_provider"],
-                                   checkpoint_root=work / "checkpoints" / str(job["attempt_id"]),
-                                   style_profile=job["style_profile"])
+        if job.get("style_profile")=="world_story":
+            from studio.world_render import render_world
+            def on_progress(stage,done,total,picture_path=None):
+                send(stage,done,total,thumbnail(Path(picture_path)) if picture_path else None)
+            while True:
+                while PAUSE.exists():
+                    send("Paused while you use your PC");time.sleep(5)
+                try:
+                    video,meta=render_world(job["story"]["world_plan"],out,preview=job["preview"],progress=on_progress,pause=PAUSE)
+                    from studio.world_story import digest
+                    meta["renderer"]["approved_plan_sha256"]=digest(job["story"]["world_plan"])
+                    break
+                except RuntimeError as exc:
+                    if "paused" not in str(exc).lower() and not PAUSE.exists():raise
+                    send("Paused while you use your PC")
+        else:
+            video, meta = render_story(job["story"], out, preview=job["preview"], voice_provider=job["voice_provider"],
+                                       checkpoint_root=work / "checkpoints" / str(job["attempt_id"]),
+                                       style_profile=job["style_profile"])
+        receipt=prepare_upload(job,out,video,meta)
     except Exception as exc:
         traceback.print_exc()
         body = json.dumps({"error": f"PC render failed: {exc}"[:450]}).encode()
         request(f"{url}/api/worker/job/{job['attempt_id']}/fail", password, body, "application/json")
-        return
+        return True
     finally:
         finished.set()
     send("Uploading to the site")
-    body, content_type = multipart(meta, video)
-    request(f"{url}/api/worker/job/{job['attempt_id']}/result", password, body, content_type, timeout=900)
-    print("Uploaded. It is ready to review on the site.", flush=True)
-    keep_copy(job, video)
+    return upload_saved(url,password,job,out,receipt)
 
 
 def thumbnail(frame):
@@ -343,6 +561,7 @@ def opening_line(url, password):
 
 
 def _edit(url, password):
+    if run_world_writer(url,password):return
     from studio import ideas
     ideas.note, ideas.at = writers_log, tell(url, password)
     try:
@@ -416,10 +635,11 @@ def run_preview(url, password):
 def main(once=False):
     url, password, extra = load_config()
     os.environ["PATH"] = os.pathsep.join([*extra, os.environ.get("PATH", "")])
-    missing = [t for t in ("blender", "ffmpeg", "ffprobe") if not shutil.which(t)]
+    missing = [t for t in ("ffmpeg", "ffprobe") if not shutil.which(t)]
     if missing:
         raise SystemExit("Missing on this PC: " + ", ".join(missing) + ". Run Setup-Render-Worker.bat again.")
     voices = ",".join(providers())
+    if not shutil.which("blender") and "world_edge" not in voices:raise SystemExit("No configured renderer. Install Blender or run Setup-World-Story.bat.")
     if not voices:
         raise SystemExit("No narration voice is installed. Run Setup-Render-Worker.bat again.")
     print(f"Connected worker for {url} (voices: {voices}). Leave this window open.", flush=True)
@@ -430,8 +650,10 @@ def main(once=False):
         time.sleep(4)
         threading.Thread(target=office, args=(url, password), daemon=True).start()
         threading.Thread(target=answer_questions, args=(url, password), daemon=True).start()
+        threading.Thread(target=world_heartbeat,args=(url,password),daemon=True).start()
     while True:
         try:
+            voices=",".join(providers())
             job = request(f"{url}/api/worker/job?providers={voices}&look={LOOK}", password)["job"]
             if job and PAUSE.exists():
                 job = None  # it keeps its place; the PC is being used
@@ -440,12 +662,12 @@ def main(once=False):
                 CAMERA.set()  # the writer finishes the script in hand, then the camera has the card
                 with CARD:
                     rest()
-                    run_job(url, password, job)
+                    resolved=run_job(url, password, job)
                 CAMERA.clear()
-                writers_turn()
+                if resolved:writers_turn()
             else:
                 try:
-                    if CARD.acquire(blocking=False):
+                    if shutil.which("blender") and CARD.acquire(blocking=False):
                         try:
                             run_preview(url, password)
                         finally:

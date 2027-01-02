@@ -1,7 +1,7 @@
 """Read model for the factory floor: every recorded step of every episode."""
 import json
 
-from studio import kit, notes, social_queue
+from studio import kit, notes, social_queue, world_story
 
 STATIONS = (("research", "Research"), ("script", "Script"), ("storyboard", "Storyboard"), ("review", "Quality check"),
             ("render", "Render"), ("approval", "Your approval"), ("publish", "Publish"))
@@ -44,8 +44,13 @@ def view(store, jobs, worker_seen=None, limit=25, hidden=lambda e: False, unwrit
             job = jobs.get(str(row["id"])) or {}
             posted = [dict(x) for x in c.execute("SELECT platform,url,views,created_at FROM posted WHERE episode_id=?", (row["id"],))]
             published = bool(c.execute("SELECT 1 FROM social_jobs WHERE episode_id=? AND status='published' UNION SELECT 1 FROM posted WHERE episode_id=?", (row["id"], row["id"])).fetchone())
+            artifact=e["render"]
+            try:
+                p=(store.render_root/artifact["path"]).resolve()
+                present=p.is_relative_to(store.render_root) and p.is_file() and p.stat().st_size==artifact["bytes"]
+            except (KeyError,TypeError,OSError,ValueError):present=False
             episodes.append({
-                "id": row["id"], "title": row["title"], "premise": row["premise"], "created_at": row["created_at"],
+                "id": row["id"], "format": "world" if world_story.plan_for(e) else "clay", "title": row["title"], "premise": row["premise"], "created_at": row["created_at"],
                 "station": "script" if not e["render"] and not e["approval"] and unwritten(row) else _station(e, published),
                 "writing": bool(not e["render"] and not e["approval"] and unwritten(row)),
                 "needs_ok": bool(e["storyboard"] and not unwritten(row) and needs_ok({**row, "render": e["render"], "approval": e["approval"]})),
@@ -53,8 +58,8 @@ def view(store, jobs, worker_seen=None, limit=25, hidden=lambda e: False, unwrit
                 "script": None if not e["render"] and unwritten(row) else (e["script"] or {}).get("narration"),
                 "scenes": [{k: s.get(k) for k in ("title", "narration", "visual", "seconds", "location", "screen")} for s in ([] if not e["render"] and unwritten(row) else (e["storyboard"] or {}).get("scenes", []))],  # nobody sees a placeholder
                 "checks": (e["review"] or {}).get("checks", []),
-                "render_job": {k: job.get(k) for k in ("status", "error", "stage", "frames_total", "frames_rendered", "pictures", "seconds_left")} if job else None,
-                "video": bool(e["render"]),
+                "render_job": {k: job.get(k) for k in ("status", "error", "stage", "frames_total", "frames_rendered", "pictures", "seconds_left","work_active","waiting_reason")} if job else None,
+                "video":bool(present),"video_missing":bool(artifact and not present),
                 "approval": (e["approval"] or {}).get("decision"),
                 "replaced": str((e["approval"] or {}).get("notes") or "").startswith("Replaced by episode"),
                 "events": events, "posted": posted, "post_day": days.get(row["id"]), **versions.get(row["id"], {}),

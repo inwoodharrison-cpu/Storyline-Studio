@@ -28,7 +28,7 @@ const lines={
   writer:d=>{const e=d.episodes.find(x=>!x.writing&&x.scenes.length&&x.approval!=='rejected');return e?e.scenes.slice(0,4).map(s=>s.narration):[]},
   storyboard:d=>{const e=d.episodes.find(x=>!x.writing&&x.scenes.length&&x.approval!=='rejected');return e?e.scenes.slice(0,5).map((s,i)=>'Shot '+(i+1)+': '+String(s.location||'').replaceAll('_',' ')+(s.staging?', '+s.staging.replaceAll('_',' '):'')):[]},
   reviewer:d=>d.episodes.filter(e=>!e.writing&&e.checks.length).slice(0,4).map(e=>e.checks.filter(c=>c.passed).length+' of '+e.checks.length+' passed: '+short(e.title)),
-  renderer:d=>d.episodes.filter(e=>e.render_job&&e.approval!=='rejected').slice(0,4).map(e=>{const j=e.render_job;return 'Video '+e.id+': '+(j.status==='running'?(j.frames_total?Math.round((j.frames_rendered||0)/j.frames_total*100)+'% filmed':'starting'):e.video?'filmed':j.status)}),
+  renderer:d=>d.episodes.filter(e=>e.render_job&&e.approval!=='rejected').slice(0,4).map(e=>{const j=e.render_job;return 'Video '+e.id+': '+(j.status==='running'?(j.work_active!==true?j.waiting_reason||'waiting':j.frames_total?Math.round((j.frames_rendered||0)/j.frames_total*100)+'% filmed':'starting'):e.video?'filmed':j.status)}),
   scheduler:d=>d.episodes.filter(e=>e.post_day&&!e.posted?.length).sort((a,b)=>a.post_day.localeCompare(b.post_day)).slice(0,4).map(e=>day(e.post_day)+': '+short(e.title)),
   publisher:d=>d.episodes.filter(e=>e.station==='publish'&&e.approval!=='rejected').slice(0,4).map(e=>'Ready to post: '+short(e.title)),
   analytics:d=>d.episodes.filter(e=>e.posted?.some(p=>p.views!=null)).map(e=>[e.posted.reduce((n,p)=>n+(p.views||0),0),e]).sort((a,b)=>b[0]-a[0]).slice(0,4).map(([n,e])=>n.toLocaleString('en-GB')+' views: '+short(e.title))};
@@ -40,7 +40,7 @@ const HERO={
   writer:d=>[d.episodes.filter(x=>!x.writing&&x.scenes.length&&x.approval!=='rejected').length,'scripts written'],
   storyboard:d=>{const e=d.episodes.find(x=>!x.writing&&x.scenes.length&&x.approval!=='rejected');return[e?e.scenes.length:0,e?'shots planned for video '+e.id:'shots planned']},
   reviewer:d=>{const e=d.episodes.find(x=>!x.writing&&x.checks.length),n=e?.checks.filter(c=>c.passed).length||0;return[e?n+'/'+e.checks.length:0,e?'checks passed on video '+e.id:'scripts checked',e?n/e.checks.length:null]},
-  renderer:d=>{const e=d.episodes.find(x=>x.render_job?.status==='running'),j=e?.render_job;if(e&&j.frames_total){const p=(j.frames_rendered||0)/j.frames_total;return[Math.round(p*100)+'%','of video '+e.id+' filmed',p]}return[d.episodes.filter(x=>x.video&&x.approval!=='rejected').length,'videos filmed']},
+  renderer:d=>{const e=d.episodes.find(x=>x.render_job?.work_active===true),j=e?.render_job;if(e&&j.frames_total){const p=(j.frames_rendered||0)/j.frames_total;return[Math.round(p*100)+'%','of video '+e.id+' filmed',p]}return[d.episodes.filter(x=>x.video&&x.approval!=='rejected').length,'videos filmed']},
   scheduler:d=>[d.episodes.filter(e=>e.post_day&&!e.posted?.length).length,'posts planned'],
   publisher:d=>[d.episodes.filter(e=>e.station==='publish'&&e.approval!=='rejected').length,'ready to post'],
   analytics:d=>[d.episodes.reduce((n,e)=>n+(e.posted||[]).reduce((m,p)=>m+(p.views||0),0),0).toLocaleString('en-GB'),'views so far']};

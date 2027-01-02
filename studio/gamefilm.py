@@ -13,6 +13,7 @@ from pathlib import Path
 
 from studio import beats
 from studio.engine import WorkflowError
+from studio.world_story import plan_for
 
 MAX_TAKE = 60 * 1024 * 1024  # one request: a batch of frames, or the soundtrack
 MAX_FILM = 900 * 1024 * 1024
@@ -45,7 +46,7 @@ def queue(store, style, parked):
     out = []
     for e in store.state()["episodes"]:
         scenes = _scenes(e)
-        if not scenes or e.get("render") or e.get("approval") or parked(e):
+        if plan_for(e) or not scenes or e.get("render") or e.get("approval") or parked(e):
             continue
         out.append({"id": e["id"], "title": e["title"], "approved": not style.needs_ok(e), "scenes": _timeline(scenes)})
     return sorted(out, key=lambda r: (not r["approved"], r["id"]))
@@ -98,6 +99,7 @@ def word_times(path, text):
 
 def check(store, style, episode_id):
     e = store.get_episode(episode_id)
+    if plan_for(e):raise WorkflowError("World Stories use the word-timed browser renderer, not the clay film stage.")
     if not _scenes(e):
         raise WorkflowError("There is no script to film.")
     if e.get("render"):
