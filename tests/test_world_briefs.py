@@ -44,6 +44,13 @@ class WorldBriefTests(unittest.TestCase):
         self.assertTrue(self.style.needs_ok(ep))
         self.assertIsNone(W.eligible(self.store,self.style))
         self.assertEqual(len(self.store.state()["episodes"]),1)
+    def test_master_mode_blocks_old_autonomous_worker_only(self):
+        self.style.choose({"world_story_enabled":True})
+        self.assertIsNone(self.pipeline.claim(True,True,require_topics=True))
+        self.assertFalse(self.pipeline.status()["ready"])
+        new=self.pipeline.claim(True,True,briefs=True,topics=True,require_topics=True)
+        self.assertTrue(new["shortlist_required"])
+        self.assertTrue(self.pipeline.status()["ready"])
     def test_old_worker_automatic_generation_does_not_consume_brief(self):
         item=self.pipeline.enqueue_brief({"text":"Original owner request."})
         self.style.choose({"world_story_enabled":True})
