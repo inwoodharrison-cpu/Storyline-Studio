@@ -127,3 +127,5 @@ body.pad :is(button,input,select,a,summary):focus{outline:3px solid #46b4ff;outl
 .walk .walk-side button.walk-more{display:none;font-size:20px;line-height:1}.walk .walk-side button.walk-full{font-size:20px;line-height:1}
 @media (pointer:coarse){.walk .walk-side button.walk-more{display:grid}.walk .walk-side{grid-template-columns:repeat(2,44px);justify-content:end;gap:8px}.walk .walk-side button{width:44px;height:42px}.walk .walk-side button.walk-arena{grid-column:1/3;width:100%;min-width:0}.walk .walk-side:not(.open) button:not(.walk-arena):not(.walk-more):not(.walk-full){display:none}}
 @media (pointer:coarse){.walk .g-tip{display:none}}
+@media (pointer:coarse){.walk .walk-pad button.walk-call{display:none}}
+@media (pointer:coarse) and (max-height:520px){.walk .jobs{display:none}}

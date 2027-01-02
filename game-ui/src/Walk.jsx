@@ -572,7 +572,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
     {touch&&<>
       <div className="walk-stick" ref={stick}><i ref={knob}/></div>
       <div className="walk-pad">
-        {hud.place==='factory'&&<button onClick={()=>api.current.call()} aria-label="Call everyone"><Megaphone size={22}/></button>}
+        {hud.place==='factory'&&<button className="walk-call" onClick={()=>api.current.call()} aria-label="Call everyone"><Megaphone size={22}/></button>}
         <button onPointerDown={()=>api.current.slip()} aria-label="Slide"><ChevronsDown size={24}/></button>
         <button aria-pressed={run} onClick={()=>setRun(r=>!r)} aria-label="Sprint"><Zap size={22}/></button>
         <button className="big" onPointerDown={()=>api.current.jump()} onPointerUp={()=>api.current.jumpEnd()} onPointerLeave={()=>api.current.jumpEnd()} aria-label="Jump"><ArrowUp size={28}/></button>
