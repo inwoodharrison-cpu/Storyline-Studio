@@ -59,7 +59,7 @@ def world_capabilities():
         from studio.ollama_edit import model
         writer=bool(model())
     except Exception:writer=False
-    return {"writer":writer,"renderer":renderer,"protocol":2}
+    return {"writer":writer,"renderer":renderer,"protocol":2,"briefs":True,"topics":True}
 
 
 def world_heartbeat(url,password):
@@ -77,7 +77,7 @@ def run_world_writer(url,password):
         raise
     task=info.get("task")
     if not task:return False
-    history=[]
+    history=[];shortlist={}
     lease=task.get("lease_id")
     stop_renew,expired=threading.Event(),threading.Event()
     def renew():
@@ -94,13 +94,13 @@ def run_world_writer(url,password):
         from studio.world_story import generate,generate_revision
         from studio.ollama_edit import _generate
         tell(url,password)("writer","Writing a World Story")
-        writers_log("Writing a new rule-based World Story and word-timed shots.")
+        writers_log("Developing owner’s original World Story brief." if task.get("brief") else "Writing a new rule-based World Story and word-timed shots.")
         ask=lambda p:_generate(p,think=True,temperature=.65,num_predict=6500)
         review=lambda p:_generate(p,think=False,temperature=.2,num_predict=550)
-        plan=generate_revision(ask,task["revision"],review) if task.get("revision") else generate(ask,task.get("recent",[]),review,history)
-        payload={"plan":plan,"history":history}
+        plan=generate_revision(ask,task["revision"],review) if task.get("revision") else generate(ask,task.get("recent",[]),review,history,brief=task.get("brief"),learning=task.get("learning",[]),research=task.get("research",{}),shortlist=shortlist if task.get("shortlist_required") else None)
+        payload={"plan":plan,"history":history,"shortlist":shortlist}
     except Exception as exc:
-        payload={"error":f"World Story writer: {str(exc)[:190]}","history":history}
+        payload={"error":f"World Story writer: {str(exc)[:190]}","history":history,"shortlist":shortlist}
     try:
         if expired.is_set():
             writers_log("World Story writer lease expired; old result not submitted.")

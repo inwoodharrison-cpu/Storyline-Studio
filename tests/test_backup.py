@@ -105,6 +105,25 @@ class BackupTests(unittest.TestCase):
             self.assertEqual(c.execute("SELECT status FROM social_jobs").fetchone()[0],"submitting")
         self.assertTrue(self.good.is_file())
         with self.assertRaises(ValueError):B.create_backup(self.store,None,out)
+    def test_briefs_and_caption_schema_backup_without_push_secrets(self):
+        from studio import world_story,kit
+        from studio.style import Style
+        pipeline=world_story.Pipeline(self.store,Style(self.root))
+        kit.init(self.store)
+        item=pipeline.enqueue_brief({"text":"A delivery driver discovers doorbells change time.","request_id":"fixture-request"})
+        self.assertEqual(item["state"],"queued")
+        # Simulate legitimate separate private device storage without using any real endpoint.
+        (self.root/"studio-push-private.pem").write_text("TEST-ONLY-PRIVATE-DEVICE-SECRET")
+        out=B.create_backup(self.store,out_path=self.root/"brief.zip")
+        with zipfile.ZipFile(out) as z:
+            self.assertNotIn("studio-push-private.pem",z.namelist())
+            data=z.read("storyline.sqlite3")
+            self.assertNotIn(b"TEST-ONLY-PRIVATE-DEVICE-SECRET",data)
+        restored=self.root/"restore-brief.sqlite3";restored.write_bytes(data)
+        with closing(sqlite3.connect(restored)) as c:
+            self.assertEqual(c.execute("SELECT state FROM world_briefs").fetchone()[0],"failed")
+            self.assertEqual(c.execute("SELECT count(*) FROM post_captions").fetchone()[0],0)
+        self.assertEqual(pipeline.briefs()["briefs"][0]["state"],"queued")
     def test_hot_wal_backup_includes_only_committed_progress(self):
         self.add("ep-1/episode.mp4")
         with closing(sqlite3.connect(self.store.path)) as writer:

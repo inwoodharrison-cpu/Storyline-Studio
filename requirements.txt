@@ -6,3 +6,6 @@ Pillow>=10,<13
 tzdata>=2025.1
 edge-tts>=6.1,<8
 websockets>=13,<16
+
+# Standard encrypted browser notifications; no paid service or API key.
+pywebpush>=2.5,<3
