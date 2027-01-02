@@ -15,7 +15,7 @@ const image=new THREE.TextureLoader(),maps=new Map(),props=new Map(),lights=new 
 export function texture(name,colour=false){
   if(!maps.has(name)){const t=image.load(TEX[name]);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=small?4:12;if(colour)t.colorSpace=THREE.SRGBColorSpace;maps.set(name,t)}return maps.get(name)}
 // Some scans carry 2K pictures for a thing you see a hand high. Cut those down once, to save the graphics card.
-const LIMIT=512,trimmed=new WeakSet();
+const LIMIT=matchMedia('(pointer:coarse)').matches?256:512,trimmed=new WeakSet();
 const trim=m=>{for(const t of Object.values(m)){const i=t?.isTexture&&t.image;if(!i||trimmed.has(t.source)||!(Math.max(i.width,i.height)>LIMIT))continue;trimmed.add(t.source);const k=LIMIT/Math.max(i.width,i.height),c=document.createElement('canvas');c.width=Math.round(i.width*k);c.height=Math.round(i.height*k);c.getContext('2d').drawImage(i,0,0,c.width,c.height);i.close?.();t.image=c;t.needsUpdate=true}};
 // A model becomes a list of meshes, each remembering which piece of the set it belongs to.
 const read=(name,scene,prepare)=>{scene.updateMatrixWorld(true);const list=[];let tops=scene.children;while(tops.length===1&&!tops[0].isMesh)tops=tops[0].children;
