@@ -153,6 +153,7 @@ export function createWorld(scene,stations,actors=scene){
   // The middle of the floor: the screening wall, a place to sit, crates and plants.
   b.at(-30.5,-2.5,Math.PI/2);b.box(BLACK,5.4,5.8,.4,0,3,0);b.box(DARK,6,.4,1.2,0,.2,.2);b.home();solid(-30.5,-2.5,.8,5.6,6);
   const screen=new THREE.Mesh(new THREE.PlaneGeometry(2.9,5.15),new THREE.MeshBasicMaterial({color:'#221a48',toneMapped:false}));screen.position.set(-30.27,3.1,-2.5);screen.rotation.y=Math.PI/2;scene.add(screen);made.push(screen);
+  const monitorSign=sign(4.6,.85,90);monitorSign.position.set(-30.20,6.16,-2.5);monitorSign.rotation.y=Math.PI/2;monitorSign.userData.write(['SCREENING ROOM']);scene.add(monitorSign);made.push(monitorSign);
   solid(25.8,-2.5,2,4.2,1.5);solid(27,2.6,1.3,1.5,2.9);
   const CRATES=[[-15,-2.5,3],[15,-3.5,2],[-26,18,3],[27,19,2],[0,19,3],[-14,19.5,1],[13,18.6,2]],POTS=[[-31,-21],[31,-21],[-31,21],[31,21],[-14,-11],[14,-11],[-14,6],[14,6],[4,18]];
   for(const[x,z,n]of CRATES)for(let i=0;i<n;i++){const px=i===2?x+.75:x+(i%2)*1.5,pz=i===2?z:z+i*.2;solid(px,pz,1.3,1.3,i===2?2.6:1.3,true)}
@@ -185,34 +186,41 @@ export function createWorld(scene,stations,actors=scene){
 
   const air=atmosphere(scene,{hall:HALL,lamps:[-30,-20,-10,0,10,20,30].flatMap(x=>[[x,-9],[x,5]]),
     pools:[...stations.map(([,,,color],i)=>[PLACES[i][0],PLACES[i][1],9,color,.17]),...[-20,-10,0,10,20].flatMap(x=>[[x,-2.5,6,'#ffcf8a',.16]])]});
-  let data=null,videoId=null,video=null;
+  let data=null,videoId=null,video=null,videoTex=null,frameTex=null,frameImage=null,frameKey='',frameMode=false,dead=false,updatedAt=0,videoRequested=false;
+  const clearFrame=()=>{frameKey='';if(frameImage){frameImage.onload=null;frameImage.onerror=null;frameImage.removeAttribute('src');frameImage=null}frameTex?.dispose();frameTex=null};
+  const clearVideo=()=>{if(video){video.onloadeddata=null;video.pause();video.removeAttribute('src');video.load();video=null}videoTex?.dispose();videoTex=null;videoRequested=false};
+  const showMap=map=>{if(screen.material.map===map)return;screen.material.map=map;screen.material.color.set(map?'#fff':'#221a48');screen.material.needsUpdate=true};
+  const loadFrame=(e,key)=>{if(frameKey===key)return;clearFrame();frameKey=key;const img=frameImage=new Image();img.onload=()=>{if(dead||!frameMode||frameKey!==key)return;const tex=new THREE.Texture(img);tex.colorSpace=THREE.SRGBColorSpace;tex.needsUpdate=true;frameTex=tex;showMap(tex)};img.onerror=()=>{if(!dead&&frameKey===key){showMap(null);monitorSign.userData.write(['FRAME UNAVAILABLE'],'#ffb14f')}};img.src='/api/episodes/'+e.id+'/live.jpg?v='+encodeURIComponent(key)};
+  const loadVideo=e=>{if(videoId===e.id&&video)return;showMap(null);clearVideo();videoId=e.id;const v=video=document.createElement('video');Object.assign(v,{src:'/api/episodes/'+e.id+'/video',muted:true,loop:true,playsInline:true,preload:'none',crossOrigin:'use-credentials'});videoTex=new THREE.VideoTexture(v);videoTex.colorSpace=THREE.SRGBColorSpace;v.onloadeddata=()=>{if(!dead&&!frameMode&&video===v)showMap(videoTex)}};
   return{dress,group:scene,boxes,spots,beacons,robots,signs,reels,toy,screen,
     // Everything that depends on the studio's own records.
-    update(d,words){data=d;
+    update(d,words){data=d;updatedAt=performance.now();
       stations.forEach(([key,title,,color],i)=>{const[big,small]=words(key,title);signs[i].userData.write([title,big,small].filter(Boolean),color)});
       const seen=new Set(),count={};
       for(const e of d.episodes){if(e.approval==='rejected')continue;const i=stations.findIndex(s=>s[0]===e.station);if(i<0)continue;const n=count[i]=(count[i]??-1)+1;if(n>9)continue;
         let c=crates.get(e.id);if(!c){c={g:crate(e,stations[i][3]),i:-1};crates.set(e.id,c);c.g.position.copy(crateAt(i,n))}
-        if(c.i!==i){c.g.children[1].material.color.set(stations[i][3]);c.i=i}c.to=crateAt(i,n);c.running=e.render_job?.status==='running';seen.add(e.id)}
+        if(c.i!==i){c.g.children[1].material.color.set(stations[i][3]);c.i=i}c.to=crateAt(i,n);c.running=e.render_job?.work_active===true;seen.add(e.id)}
       for(const[id,c]of crates)if(!seen.has(id)){scene.remove(c.g);crates.delete(id)}
-      const latest=d.episodes.filter(e=>e.video&&e.approval!=='rejected').sort((a,b)=>b.id-a.id)[0];
-      if(latest&&latest.id!==videoId){videoId=latest.id;video?.pause();video=document.createElement('video');Object.assign(video,{src:'/api/episodes/'+latest.id+'/video',muted:true,loop:true,playsInline:true,preload:'auto',crossOrigin:'use-credentials'});
-        const tex=new THREE.VideoTexture(video);tex.colorSpace=THREE.SRGBColorSpace;video.addEventListener('loadeddata',()=>{screen.material.map=tex;screen.material.color.set('#fff');screen.material.needsUpdate=true},{once:true})}
     },
     latest:()=>videoId,
     tick(t,dt,px,pz){
       air.tick(t);
-      // The film only plays while you are near enough to see it.
-      if(video){const near=Math.hypot(px+30,pz+2.5)<20;if(near&&video.paused)video.play().catch(()=>{});else if(!near&&!video.paused)video.pause()}
-      for(const c of crates.values()){if(c.to)c.g.position.lerp(c.to,1-Math.exp(-dt*1.5));c.g.rotation.y=c.running?t*1.5:0}
-      robots.forEach((r,i)=>{const busy=!!data?.desk?.[r.agent],dx=px-r.bot.position.x,dz=pz-r.bot.position.z,near=Math.hypot(dx,dz)<7;
-        const want=near?Math.atan2(dx,dz)-r.bot.rotation.y:Math.sin(t*.5+i)*.5;
-        // Waved at: turn right round to face you, then wave back.
+      const near=!document.hidden&&Math.hypot(px+30,pz+2.5)<16,fresh=performance.now()-updatedAt<15000&&data?.worker_last_seen_seconds!=null&&data.worker_last_seen_seconds<120;
+      const job=fresh&&data?.episodes?.find(e=>e.format==='world'&&e.render_job?.work_active===true&&e.render_job?.stage==='picture'&&e.render_job?.frames_rendered>0&&e.render_job?.pictures>0);
+      if(job){frameMode=true;video?.pause();const j=job.render_job;monitorSign.userData.write(['LIVE FILM · '+j.frames_rendered+'/'+j.frames_total+' frames'],'#37d6ff');
+        if(near){const key=job.id+'-'+j.frames_rendered+'-'+j.pictures;if(frameKey!==key){showMap(null);loadFrame(job,key)}}else if(frameKey){showMap(null);clearFrame()}}
+      else{if(frameMode){frameMode=false;showMap(null);clearFrame()}const film=data?.episodes?.find(e=>e.video&&e.approval!=='rejected');
+        monitorSign.userData.write([film?'SCREENING ROOM · FINISHED VIDEO':'SCREENING ROOM · NO VIDEO'],'#a693ed');
+        if(near&&film){loadVideo(film);if(video&&video.paused&&!videoRequested){videoRequested=true;video.play().catch(()=>{}).finally(()=>{videoRequested=false})}if(video.readyState>=2)showMap(videoTex)}
+        else if(video){video.pause();if(!film){showMap(null);clearVideo();videoId=null}}}
+      for(const c of crates.values()){if(c.to)c.g.position.lerp(c.to,1-Math.exp(-dt*1.5));c.g.rotation.y=fresh&&c.running?t*1.5:0}
+      robots.forEach((r,i)=>{const desk=data?.desk?.[r.agent],busy=!!(fresh&&desk?.doing&&desk.seconds<120)||!!(fresh&&r.agent==='renderer'&&data?.episodes?.some(e=>e.render_job?.work_active===true)),dx=px-r.bot.position.x,dz=pz-r.bot.position.z,near=Math.hypot(dx,dz)<7;
+        const want=near?Math.atan2(dx,dz)-r.bot.rotation.y:busy?Math.sin(t*.5+i)*.5:0;
         if(r.due>0){r.due-=dt;if(r.due<=0)r.wave=2.2}r.wave=Math.max(0,r.wave-dt);const body=r.wave||r.due>0?Math.atan2(dx,dz):r.home;r.bot.rotation.y+=Math.atan2(Math.sin(body-r.bot.rotation.y),Math.cos(body-r.bot.rotation.y))*(1-Math.exp(-dt*7));r.head.rotation.y+=(Math.atan2(Math.sin(want),Math.cos(want))-r.head.rotation.y)*(1-Math.exp(-dt*5));
-        r.bot.position.y=Math.abs(Math.sin(t*(busy?5:1.4)+i))*(busy?.07:.03);r.arms.forEach((a,k)=>{const hi=r.wave&&k;a.rotation.x=!hi&&busy?-1.2+Math.sin(t*12+k*Math.PI)*.35:0;a.rotation.z+=((hi?2.5+Math.sin(t*11)*.38:0)-a.rotation.z)*(1-Math.exp(-dt*12))})})},
+        r.bot.position.y=busy?Math.abs(Math.sin(t*5+i))*.07:0;r.arms.forEach((a,k)=>{const hi=r.wave&&k;a.rotation.x=!hi&&busy?-1.2+Math.sin(t*12+k*Math.PI)*.35:0;a.rotation.z+=((hi?2.5+Math.sin(t*11)*.38:0)-a.rotation.z)*(1-Math.exp(-dt*12))})})},
     // Everyone close enough to see you waves back.
     waveAt(px,pz){const seen=[];robots.forEach((r,i)=>{if(Math.hypot(px-r.bot.position.x,pz-r.bot.position.z)<8){r.due=.35+seen.length*.12;seen.push(i)}});return seen},
-    dispose(){video?.pause();if(video){video.removeAttribute('src');video.load()}
+    dispose(){dead=true;showMap(null);clearFrame();clearVideo()
       scene.traverse(o=>{if(o.userData.shared)return;o.geometry?.dispose();for(const m of[].concat(o.material||[])){m.map?.dispose();m.dispose()}});}
   };
 }

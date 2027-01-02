@@ -20,6 +20,8 @@ const RES = +(opt.res || (mode === 'video' ? 1080 : mode === 'sheet' ? 270 : 540
 const page = join(SKILL, 'engine', 'index.html');
 const url = 'http://storyline.local/engine/index.html' + `?w=${W}&h=${H}&dir=/story`;
 const CAST=resolve(SKILL,'../game-ui/src/cast-glb');
+const SHARED=resolve(SKILL,'../game-ui/src/factory-world.glb');
+const USE_HQ=Object.values(JSON.parse(readFileSync(join(DIR,'story.json'),'utf8')).places||{}).some(p=>p.kind==='studio_hq');
 const ARGS = ['--mute-audio','--enable-gpu-rasterization',...(process.platform==='win32'&&process.env.STORYLINE_SOFTWARE_RENDER!=='1'?[]:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist'])];
 const t0 = Date.now();
 
@@ -31,6 +33,10 @@ async function open() {
   await p.route('**/*', async route => {
     if(new URL(route.request().url()).hostname!=='storyline.local'){await route.abort();return;}
     const pathname=decodeURIComponent(new URL(route.request().url()).pathname);
+    if(pathname==='/assets/world/factory-world.glb'){
+      if(!USE_HQ||!existsSync(SHARED)){await route.fulfill({status:404,body:'shared set missing'});return}
+      await route.fulfill({path:SHARED,contentType:'model/gltf-binary'});return
+    }
     const [base,name]=pathname.startsWith('/story/')?[DIR,pathname.slice(7)]:pathname.startsWith('/assets/cast/')?[CAST,pathname.slice(13)]:[SKILL,pathname.slice(1)];
     const f=resolve(base,name);
     const rel=relative(base,f);if(!rel||rel==='..'||rel.startsWith('..'+(process.platform==='win32'?'\\':'/'))||isAbsolute(rel)||!existsSync(f)){await route.fulfill({status:404,body:'missing'});return;}
@@ -69,6 +75,7 @@ const fps = +(opt.fps || 30), workers = +(opt.workers || 3), N = Math.ceil(DUR *
 // A safe resume key covers the adjusted story, provider timing, renderer and cast bytes.
 const h=createHash('sha256');h.update(JSON.stringify({W,H,fps,N,PLAN,CUES}));
 for(const f of [join(DIR,'story.json'),join(DIR,'voice/words.json'),...readdirSync(join(SKILL,'engine')).filter(x=>x.endsWith('.js')||x.endsWith('.html')).sort().map(x=>join(SKILL,'engine',x)),...readdirSync(CAST).filter(x=>x.endsWith('.glb')).sort().map(x=>join(CAST,x))])h.update(readFileSync(f));
+if(USE_HQ)h.update(readFileSync(SHARED));
 const key=h.digest('hex'), manifest=join(tmp,'checkpoint.json');
 let valid=false;try{valid=JSON.parse(readFileSync(manifest,'utf8')).key===key}catch{}
 if(!valid)rmSync(tmp,{recursive:true,force:true});

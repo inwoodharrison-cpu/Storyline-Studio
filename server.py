@@ -177,7 +177,7 @@ def _squeezed(path,_changed):
     return gzip.compress(Path(path).read_bytes(),6)
 
 @app.get("/health")
-def health():return {"ok":True,"version":"0.8.0","world_story_version":2,"build":str(os.getenv("RAILWAY_GIT_COMMIT_SHA","local"))[:40],"posting":"authorized_queue" if social_queue.enabled() else "locked","real_metrics":False}
+def health():return {"ok":True,"version":"0.8.0","world_story_version":3,"build":str(os.getenv("RAILWAY_GIT_COMMIT_SHA","local"))[:40],"posting":"authorized_queue" if social_queue.enabled() else "locked","real_metrics":False}
 
 def _workflow_state(*,floor_only=False):
     s=STORE.state()
@@ -204,9 +204,17 @@ def _workflow_state(*,floor_only=False):
         s["social_jobs"]=social_queue.list_jobs(STORE)
         for episode in s.get("episodes",[]):episode["required_credits"]=social_queue.required_credits(episode)
     s["social_enabled"]=social_queue.enabled()
+    remote_online=bool(remote_queue and remote_queue.last_seen_seconds() is not None and remote_queue.last_seen_seconds()<120)
+    now=time.time()
+    for k,v in s["render_jobs"].items():
+        stage=str(v.get("stage") or "")
+        fresh=type(v.get("progress_at")) in (int,float) and now-v["progress_at"]<90
+        v["work_active"]=bool(v.get("status")=="running" and ((remote_online and fresh and stage and not stage.lower().startswith("paused")) or (not remote_queue and int(k) in paths)))
+        if v.get("status")=="running" and not v["work_active"]:
+            v["waiting_reason"]="Paused" if remote_online and fresh and stage.lower().startswith("paused") else "Waiting for worker progress"
     for worker in s.get("agents",[]):
         if worker["name"]=="renderer":
-            real=[{"episode_id":int(k),"action":"render","frames_total":v.get("frames_total"),"frames_rendered":v.get("frames_rendered")} for k,v in s["render_jobs"].items() if v.get("status")=="running"]
+            real=[{"episode_id":int(k),"action":"render","frames_total":v.get("frames_total"),"frames_rendered":v.get("frames_rendered")} for k,v in s["render_jobs"].items() if v.get("work_active")]
             worker["active_jobs"].extend(real);worker["is_working"]=bool(worker["active_jobs"])
         if worker["name"]=="publisher":
             real=[{"episode_id":v["episode_id"],"action":"provider_submission","platform":v["platform"]} for v in s["social_jobs"] if v["status"]=="submitting"]
@@ -278,7 +286,7 @@ def _project_floor_state(s):
                     if isinstance(q,dict):row["render"][field]=_floor_fields(q,("status","creative_review_required"))
         row["approval"]=_floor_fields(e.get("approval"),("decision",)) if isinstance(e.get("approval"),dict) else None
         job=s.get("render_jobs",{}).get(str(e["id"]))
-        row["render_job"]=_floor_fields(job,("status","quality","frames_total","frames_rendered")) if isinstance(job,dict) else None
+        row["render_job"]=_floor_fields(job,("status","quality","frames_total","frames_rendered","work_active","waiting_reason","stage")) if isinstance(job,dict) else None
         episodes.append(row)
     # Game state is already calculated from persisted workflow, but return only
     # explicit floor UI fields, not arbitrary new provider or analytics output.
@@ -535,7 +543,8 @@ def studio_backup_export():
     finally:backup_lock.release()
 
 @app.get("/api/world-story/status")
-def world_status():return world_pipeline.status()
+def world_status():
+    with lock:return world_pipeline.status(dict(jobs),wardrobe_ready=not remote_queue or remote_queue.look()>=remote_render.WARDROBE_LOOK)
 
 @app.get("/api/world-story/{episode_id}/plan")
 def world_plan_view(episode_id:int):
@@ -560,7 +569,7 @@ def world_settings(payload:dict):
         if "target" in payload:choices["world_daily_target"]=payload["target"]
         if not choices:raise WorkflowError("Choose a format or a daily target.")
         style.choose(choices)
-        return world_pipeline.status()
+        return world_status()
 
 @app.post("/api/worker/world-story/heartbeat")
 def world_heartbeat(payload:dict):
@@ -780,6 +789,7 @@ def studio_game_state():
             for episode in state["episodes"]:episode["cast_character_id"]=casts.get(episode["id"])
     state["missions"]=missions.board(STORE,worker_seen=remote_queue.last_seen_seconds() if remote_queue else 0,social_on=social_queue.enabled())
     state["capabilities"]["continuous_production"]=production.enabled()
+    state["production_alerts"]=world_pipeline.alerts()
     state["version"]="1.2.0"
     return state
 
@@ -947,6 +957,7 @@ def render(episode_id:int,payload:dict):
         style_profile="world_story";provider="world_edge"
         if not remote_queue:raise WorkflowError("World Story filming requires the updated PC worker.")
         if not world_pipeline.status()["worker"]["renderer"]:raise WorkflowError("The free World Story renderer is not connected.")
+        if world_story.needs_current_renderer(world) and remote_queue.look()<remote_render.WARDROBE_LOOK:raise WorkflowError("Update the PC worker to film this script’s selected wardrobe or shared studio set.")
     elif style_profile=="world_story" or provider=="world_edge":raise WorkflowError("Choose a World Story script first.")
     if style_profile not in ("legacy","low_poly","world_story"):raise WorkflowError("Choose a supported render style.")
     if provider not in ("local","elevenlabs","kokoro","pocket","world_edge"):raise WorkflowError("Choose a narration provider.")
@@ -1101,7 +1112,7 @@ async def scheduler():
             await asyncio.to_thread(world_pipeline.goal_receipt)
             # The game's own film studio films new scripts. The old renderer only does it if STUDIO_FILM=worker asks for it.
             if remote_queue and "world_edge" in remote_queue.providers() and world_pipeline.status()["worker"]["renderer"]:
-                ident=world_story.eligible(STORE,style)
+                ident=world_story.eligible(STORE,style,wardrobe_ready=remote_queue.look()>=remote_render.WARDROBE_LOOK)
                 if ident:
                     try:await asyncio.to_thread(render,ident,{"preview":False,"voice_provider":"world_edge","style_profile":"world_story"})
                     except WorkflowError as exc:STORE.log("renderer","world_story_queue","blocked",str(exc)[:240],ident)

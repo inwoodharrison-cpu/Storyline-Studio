@@ -9,7 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 CONFIG = ROOT / "worker-config.json"
-LOOK = 3  # World Story verified upload + renewable writer lease protocol
+LOOK = 4  # World Story verified upload + renewable writer lease protocol
 
 
 def load_config():

@@ -3,6 +3,7 @@ import {Clapperboard,Pencil,RefreshCw} from 'lucide-react';
 import './worldStoryboard.css';
 
 const CAST={ears:'Big Ears',ginger:'Ginger Man',wide:'Wide Head',pine:'Pineapple Man',grandad:'Tiny Grandad'};
+const OUTFITS={ears:['Crochet classic','Snowy day crochet','Strawberry crochet','Bumblebee crochet'],ginger:['Pink suit','White tuxedo','Emerald silk','Velvet showman'],wide:['Rugby stripes','Away kit','Keeper kit','Champions'],pine:['Blue puffer','Solid gold puffer','Tropical puffer','Midnight puffer'],grandad:['Frog onesie','Blueberry frog','Grape frog','Strawberry frog']};
 const CAM={ots:'Over the shoulder',aerial:'Aerial',face:'Face close-up',two:'Two-shot',insert:'Object insert',sign:'Sign close-up'};
 const phrase=v=>typeof v==='string'&&v.trim()?v.replaceAll('_',' ').replaceAll('-',' '):'';
 const friendly=v=>CAST[v]||phrase(v);
@@ -67,7 +68,7 @@ export default function WorldStoryboard({episode,live,locked=false,onRevision}){
       {rows.map((line,li)=><article className="wsb-line" key={li}><header><small>LINE {li+1}</small><p>{line.say}</p></header>
         <ol className="wsb-shots">{line.shots.map(shot=>{
           const i=index++,cut=getCut(line,shot),t=times(i,li),props=[prop(shot.thing),prop(shot.hold)&&'Holding '+prop(shot.hold),...list(shot.has).map(prop)].filter(Boolean);
-          const detail=[['Cast',list(shot.who).map(friendly).filter(Boolean).join(', ')],['Location',placeName(shot.place,data.plan.places)],['Camera',CAM[shot.cam]||phrase(shot.cam)],['Action',[phrase(shot.do),...Object.entries(shot.acts||{}).map(([k,v])=>friendly(k)+': '+phrase(v))].filter(Boolean).join(' · ')],['Expression',phrase(shot.face)],['Props',props.join(' · ')],['Traits',changes(shot.set)],['Text',[shot.label,shot.sign].filter(v=>typeof v==='string').join(' · ')]].filter(([,v])=>v);
+          const detail=[['Cast',list(shot.who).map(k=>friendly(k)+' · '+(OUTFITS[k]?.[data.plan.cast?.[k]?.outfit||0]||'Original')).filter(Boolean).join(', ')],['Location',placeName(shot.place,data.plan.places)],['Camera',CAM[shot.cam]||phrase(shot.cam)],['Action',[phrase(shot.do),...Object.entries(shot.acts||{}).map(([k,v])=>friendly(k)+': '+phrase(v))].filter(Boolean).join(' · ')],['Expression',phrase(shot.face)],['Props',props.join(' · ')],['Traits',changes(shot.set)],['Text',[shot.label,shot.sign].filter(v=>typeof v==='string').join(' · ')]].filter(([,v])=>v);
           return <li key={i} className="wsb-shot">
             <div className="wsb-shot-head"><strong>Shot {i+1}</strong>{cut&&<span className="wsb-cut">Cut at <b>“{cut.word}”</b> <small>word {cut.index+1}</small></span>}{t&&<small className="wsb-time">{sec(t.start)}–{sec(t.end)}</small>}</div>
             <dl>{detail.map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>

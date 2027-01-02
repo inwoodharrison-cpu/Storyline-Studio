@@ -28,6 +28,7 @@ def enabled():
 
 LOOK = 2  # legacy renderer compatibility
 WORLD_LOOK = 3  # verified upload receipts and resumable transport
+WARDROBE_LOOK = 4  # wardrobe-enabled renderer
 
 
 class Queue:
@@ -54,8 +55,16 @@ class Queue:
         seen = self._worker().get("seen")
         return None if not seen else max(0, int(time.time() - seen))
 
-    def heartbeat(self, providers):
-        (self.folder / "worker.json").write_text(json.dumps({"seen": time.time(), "providers": providers}))
+    def look(self):
+        value=self._worker().get("look",0)
+        return value if type(value) is int else 0
+
+    def heartbeat(self, providers, look=None):
+        with self.lock:
+            current=self.look() if look is None else look
+            path=self.folder/"worker.json"; part=path.with_suffix(".part")
+            part.write_text(json.dumps({"seen": time.time(), "providers": providers,"look":current}))
+            os.replace(part,path)
 
     def doing(self, agent, words):
         if agent in AGENTS and isinstance(words, str):
@@ -109,6 +118,8 @@ class Queue:
         if not self.store.finish_render_job(spec["attempt_id"], status):return
         (self.folder / f"job-{spec['attempt_id']}.json").unlink(missing_ok=True)
         with self.lock:
+            self.frames.pop(spec["episode_id"],None)
+            self.pace.pop(spec["episode_id"],None)
             self.jobs[spec["episode_id"]] = {"status": status, "quality": "preview" if spec["preview"] else "full",
                                              **({"error": error} if error else {})}
 
@@ -147,7 +158,7 @@ class Queue:
         @app.get("/api/worker/job")
         def next_job(providers: str = "", look: int = 1):
             compatible=[p for p in providers.split(",") if p in PROVIDERS and (p!="world_edge" or look>=WORLD_LOOK)]
-            self.heartbeat(compatible)
+            self.heartbeat(compatible,look)
             if look < LOOK:
                 return {"job": None}  # this PC still films the old way; wait until it has been updated
             from studio import production
@@ -155,6 +166,9 @@ class Queue:
                 if spec["voice_provider"] not in compatible:continue
                 if spec["style_profile"]=="world_story" and look<WORLD_LOOK:continue
                 episode = self.store.get_episode(spec["episode_id"])
+                from studio.world_story import plan_for,needs_current_renderer
+                plan=plan_for(episode)
+                if plan and needs_current_renderer(plan) and look<WARDROBE_LOOK:continue
                 if not production.parked(episode) and not production.stand_in(episode):
                     if style.Style(self.folder.parent).needs_ok(episode):
                         continue  # the owner has not read this one yet
@@ -215,7 +229,7 @@ class Queue:
                     or type(claimed.get("bytes")) is not int or not 0<claimed["bytes"]<=MAX_VIDEO):
                     raise WorkflowError("Missing or invalid attempt upload receipt.")
             if spec["style_profile"]=="world_story":
-                from studio.world_story import plan_for,digest,CAST
+                from studio.world_story import plan_for,digest,CAST,needs_wardrobe,shared_set
                 episode=self.store.get_episode(spec["episode_id"]);plan=plan_for(episode)
                 report=details.get("renderer",{})
                 shots=sum(len(l["shots"]) for l in plan["lines"]) if plan else 0
@@ -226,6 +240,13 @@ class Queue:
                     or report.get("voice",{}).get("timing")!="provider-aligned" or set(report.get("cast",[]))!=set(CAST)
                     or report.get("music") is not False or report.get("cut_sounds") is not False):
                     raise WorkflowError("World Story evidence is missing or does not match the approved script.")
+                if needs_wardrobe(plan):
+                    expected={k:v.get("outfit",0) for k,v in plan["cast"].items()}
+                    if report.get("wardrobe")!=expected:raise WorkflowError("Rendered wardrobe receipt does not match the approved cast.")
+                if shared_set(plan):
+                    source=Path(__file__).resolve().parents[1]/"game-ui/src/factory-world.glb"
+                    if not source.is_file() or report.get("shared_studio_sha256")!=self.store._hash(source):
+                        raise WorkflowError("Shared studio set asset does not match the walkable world.")
                 loud=report.get("loudness",{})
                 if not (-13<=float(loud.get("integrated_lufs",-99))<=-5 and float(loud.get("true_peak_dbfs",99))<=-.5):
                     raise WorkflowError("World Story master did not pass the audio quality gate.")
@@ -264,7 +285,13 @@ class Queue:
             if type(done) is not int or type(total) is not int or not 0 <= done <= total <= 5000:
                 raise WorkflowError("Invalid progress report.")
             stage, frame = str(payload.get("stage") or "")[:80], payload.get("frame")
-            if isinstance(frame, str) and len(frame) <= 160000:
+            # World Story setup and QA count tasks, not filmed frames. Never
+            # display contact sheets as the latest recorded picture.
+            if spec["style_profile"]=="world_story" and stage!="picture":
+                previous=self.jobs.get(spec["episode_id"],{})
+                done,total=int(previous.get("frames_rendered") or 0),int(previous.get("frames_total") or 0)
+                frame=None
+            if isinstance(frame, str) and len(frame) <= 160000 and done>0:
                 try:
                     picture = base64.b64decode(frame, validate=True)
                 except (binascii.Error, ValueError):
@@ -281,13 +308,14 @@ class Queue:
             self.heartbeat(self.providers())
             # Time left, from how fast this video is really filming.
             began = self.pace.get(spec["episode_id"])
+            if spec["style_profile"]=="world_story" and stage!="picture":began=None
             if not began or done < began[1]:
                 began = self.pace[spec["episode_id"]] = (time.time(), done)
             left = round((time.time() - began[0]) / (done - began[1]) * (total - done)) if done - began[1] >= 12 else None
             with self.lock:
                 self.jobs[spec["episode_id"]] = {**self.jobs.get(spec["episode_id"], {}), "status": "running",
                                                  "stage": stage, "frames_rendered": done, "frames_total": total, "seconds_left": left,
-                                                 "pictures": len(self.frames.get(spec["episode_id"], []))}
+                                                 "pictures": len(self.frames.get(spec["episode_id"], [])),"progress_at":time.time()}
             return {"ok": True}
 
         @app.get("/api/episodes/{episode_id}/live.jpg")

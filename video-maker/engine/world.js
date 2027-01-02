@@ -3,6 +3,8 @@ import {buildPack} from './tab-props.js';
 // buildPlace(kind, opts) -> { group, sky, night, kind, indoor, labels }   The cast stands around (0,0,0) facing +Z.
 // makeThing(name, opts) -> THREE.Group (about 1-2 studs, sitting on y=0) with userData.h (height)
 import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mat } from './char.js';
 import { put, hasModel, model } from './models.js';
@@ -255,12 +257,39 @@ const OUT = {
     { const d = new THREE.Mesh(new THREE.SphereGeometry(2.6, 28, 16, 0, Math.PI * 2, 0, Math.PI / 2), mat('#e9edf2')); d.position.set(5.5, 0, -7); g.add(d); box(g, 1.4, 2, 0.4, '#3a6fd0', 5.5, 1, -4.5); textPanel(g, 'HOME', 2.4, 0.6, { bg: '#ffffff', color: '#1f3e8a' }, 5.5, 3.0, -4.6); } },
 };
 
+// Shared, real walkable Storyline HQ shell. The renderer uses the same
+// factory-world.glb and material categories as game-ui/src/walkHQ.js.
+// Ordinary authored locations never download this asset.
+let sharedHQ=null;
+export async function prepareSharedPlaces(specs){
+ if(!Object.values(specs||{}).some(p=>p.kind==='studio_hq')||sharedHQ)return;
+ const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+ sharedHQ=(await loader.loadAsync('/assets/world/factory-world.glb')).scene;
+ const paints={
+   w_painted:new THREE.MeshBasicMaterial({vertexColors:true}),
+   w_lit:new THREE.MeshBasicMaterial({vertexColors:true,color:new THREE.Color(1.25,1.25,1.25)}),
+   w_gloss:new THREE.MeshStandardMaterial({vertexColors:true,roughness:.08,metalness:.55,color:new THREE.Color(1.6,1.6,1.6)}),
+   w_floor:new THREE.MeshBasicMaterial({vertexColors:true,color:'#a9b6d2'}),
+   w_fence:new THREE.MeshStandardMaterial({color:'#cfe6ff',roughness:.05,metalness:.1,transparent:true,opacity:.14,depthWrite:false,side:THREE.DoubleSide})
+ };
+ sharedHQ.traverse(o=>{if(!o.isMesh)return;o.material=paints[o.material?.name]||o.material;o.castShadow=false;o.receiveShadow=false;});
+}
+function realHQ(g){
+ if(!sharedHQ)throw Error('The real shared Storyline HQ asset did not load');
+ const set=sharedHQ.clone(true);
+ // HQ coordinates are walk-world metres; stage the larger film cast in
+ // the central front aisle. Same meshes, light-baked colors and set.
+ const scale=2.55;
+ set.scale.setScalar(scale);set.position.set(-17.4*scale,0,-3.4*scale);set.name='shared-walk-hq-factory-world';g.add(set);
+ g.userData.sharedAsset='factory-world.glb';
+}
 export function buildPlace(spec = {}, index = 0) {
   const kind = spec.kind || 'suburb', g = new THREE.Group(), R = rng(spec.seed ?? (index * 97 + 13));
-  const indoor = !!ROOMS[kind];
+  const indoor = !!ROOMS[kind]||kind==='studio_hq';
   const time = spec.time || (indoor ? 'day' : 'day');
   const night = time === 'night';
-  if (indoor) ROOMS[kind](g, { ...spec, night }); else (OUT[kind] || OUT.suburb)(g, { ...spec, night }, R);
+  if(kind==='studio_hq')realHQ(g);
+  else if (indoor) ROOMS[kind](g, { ...spec, night }); else (OUT[kind] || OUT.suburb)(g, { ...spec, night }, R);
   const skyKind = kind === 'space' ? 'night' : { night: 'night', dusk: 'dusk', fog: 'fog', red: 'red', storm: 'storm' }[time] || 'day';
   if (!indoor) { g.add(skyDome(skyKind)); if ((skyKind === 'day' || skyKind === 'dusk') && kind !== 'sky') clouds(g, R); if (night || kind === 'space') stars(g); }
   else { const s = skyDome(night ? 'night' : 'day'); g.add(s); }

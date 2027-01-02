@@ -25,7 +25,6 @@ import './studioJarvis.js';
 import './factory.css';
 import './hud.css';
 import Walk from './Walk.jsx';
-import {topics} from './talk.js';
 import {STATIONS} from './stations.js';
 
 const PC=seen=>seen==null?'Your PC has not connected yet, so nothing can be filmed.':seen<120?'Your PC is connected.':'Your PC was last seen '+Math.round(seen/60)+' min ago.';
@@ -212,7 +211,7 @@ const minutes=s=>s==null?'':s<90?', about a minute left':', about '+Math.round(s
 const inLine=l=>l.filter(e=>e.approval!=='rejected').sort((a,b)=>(b.render_job?.status==='running')-(a.render_job?.status==='running')||!!b.writing_now-!!a.writing_now||(a.writing&&b.writing?a.id-b.id:0));
 const doing=(d,key)=>{const agent=STATIONS.find(s=>s[0]===key)?.[2],desk=d.desk?.[agent],on=d.worker_last_seen_seconds!=null&&d.worker_last_seen_seconds<120;if(on&&desk?.doing&&desk.seconds<120)return desk.doing;const here=d.episodes.filter(e=>e.station===key&&e.approval!=='rejected');
   if(key==='script'&&on&&here.some(e=>e.writing_now))return 'Writing video '+here.find(e=>e.writing_now).id;
-  if(key==='render'&&on){const e=d.episodes.find(x=>x.render_job?.status==='running');if(e)return 'Filming '+(e.version>1?'version '+e.version:'video '+e.id)+(e.render_job.frames_total?' '+Math.round((e.render_job.frames_rendered||0)/e.render_job.frames_total*100)+'%':'')}
+  if(key==='render'&&on){const e=d.episodes.find(x=>x.render_job?.work_active===true);if(e)return 'Filming '+(e.version>1?'version '+e.version:'video '+e.id)+(e.render_job.frames_total?' '+Math.round((e.render_job.frames_rendered||0)/e.render_job.frames_total*100)+'%':'')}
   return ''};
 const nextPost=d=>{const e=d.episodes.filter(x=>x.post_day&&x.station==='publish').sort((a,b)=>a.post_day.localeCompare(b.post_day))[0];return e?'Next post: video '+e.id+', '+(e.post_day<=today()?'today':new Date(e.post_day+'T12:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'})):''};
 
@@ -227,7 +226,8 @@ function label(text,sub,color){
 const status=e=>{const j=e.render_job;
   if(e.notes_working)return 'Agents on your notes';
   if(e.approval==='approved')return e.station==='done'?'Posted':'Approved';
-  if(j?.status==='running'&&/^Paused/.test(j.stage||''))return j.stage;
+  if(e.video_missing)return 'Registered video file missing';
+  if(j?.status==='running'&&j.work_active!==true)return j.waiting_reason||'Waiting for PC progress';
   if(j?.status==='running')return j.frames_total?'Filming '+Math.round((j.frames_rendered||0)/j.frames_total*100)+'%'+(j.seconds_left!=null?', '+Math.max(1,Math.round(j.seconds_left/60))+' min':''):'Starting to film';
   if(j?.status==='failed')return 'Needs another try';
   if(e.video)return e.version>1?'Version '+e.version+' ready':'Ready to watch';
@@ -288,9 +288,9 @@ const FLOW={
       gl_FragColor=vec4(vec3(.03,.045,.09)+vec3(.1,.55,.9)*line*.5+vec3(.9,.15,.55)*edge,1.);}`
 };
 
-function Scene({data,crew,focus,floor,wide,paused,selected,onPick,onReady,onError,tower:want=null,reel,playing,loud,kit}){
+function Scene({data,crew,focus,floor,wide,paused,selected,onPick,onReady,onError,stale,tower:want=null,reel,playing,loud,kit}){
   const host=useRef(null),live=useRef({});
-  live.current={data,crew,focus,floor,wide,paused,selected,onPick,onReady,onError,tower:want,reel,playing,loud,kit};
+  live.current={data,crew,focus,floor,wide,paused,selected,onPick,onReady,onError,stale,tower:want,reel,playing,loud,kit};
   useEffect(()=>{
     const el=host.current;let renderer;
     try{renderer=new THREE.WebGLRenderer({antialias:false,stencil:false,powerPreference:'high-performance'})}catch{live.current.onError?.('3D is not available in this browser.');return}
@@ -398,15 +398,17 @@ function Scene({data,crew,focus,floor,wide,paused,selected,onPick,onReady,onErro
     const pauseMedia=()=>{mediaPaused=true;video.pause();tower.video.pause();for(const p of allPhones)p.film?.pause()};
     const visibility=()=>{if(document.hidden)pauseMedia()};
     document.addEventListener('visibilitychange',visibility);
-    let desks={},stops=new Map(),bankSize=null,tally={counts:STATIONS.map(()=>0),next:'',filming:false,busy:STATIONS.map(()=>false),films:[]};const order=STATIONS.map(s=>s[2]);
+    let stops=new Map(),tally={counts:STATIONS.map(()=>0),next:'',filming:false,busy:STATIONS.map(()=>false),films:[]};
     // Real work changing hands: an idea banked, a video moving on, one agent finishing and the next one starting.
     const pass=(a,b)=>{crew.pass(a,b);robots.pass(a,b)};
-    const watch=d=>{const n=d.bank?.length||0;if(bankSize!=null&&n>bankSize)pass(0,1);bankSize=n;
-      for(const e of d.episodes){const i=STATIONS.findIndex(s=>s[0]===e.station),was=stops.get(e.id);if(was!=null&&i>was)pass(was,Math.min(i,was+1));if(i>=0)stops.set(e.id,i)}
-      const now=Object.entries(d.desk||{}).sort((a,b)=>a[1].seconds-b[1].seconds)[0]?.[0];if(now&&desks.now&&desks.now!==now)pass(order.indexOf(desks.now),order.indexOf(now));if(now)desks.now=now};
+    const watch=d=>{const online=d.worker_last_seen_seconds!=null&&d.worker_last_seen_seconds<120;
+      const next=new Map();for(const e of d.episodes){const i=STATIONS.findIndex(s=>s[0]===e.station),was=stops.get(e.id);
+        if(online&&e.approval!=='rejected'&&was!=null&&i===was+1&&(tally.busy[was]||tally.busy[i]))pass(was,i);
+        if(i>=0)next.set(e.id,i)}stops=next};
+
     const rebuild=()=>{
-      const d=live.current.data;if(!d||d===signature)return;signature=d;watch(d);
-      const mine=STATIONS.map(s=>d.episodes.filter(e=>e.station===s[0]&&e.approval!=='rejected'));tally={counts:mine.map(l=>l.length),next:nextPost(d),filming:d.worker_last_seen_seconds!=null&&d.worker_last_seen_seconds<120&&d.episodes.some(e=>e.render_job?.status==='running'),busy:STATIONS.map(([k,,agent])=>{const desk=d.desk?.[agent],online=d.worker_last_seen_seconds!=null&&d.worker_last_seen_seconds<120;return k==='render'?online&&d.episodes.some(e=>e.render_job?.status==='running'):!!(online&&((desk?.doing&&desk.seconds<120)||(k==='script'&&d.episodes.some(e=>e.writing_now))))}),films:films(d)};
+      const d=live.current.data;if(!d||d===signature)return;signature=d;
+      const mine=STATIONS.map(s=>d.episodes.filter(e=>e.station===s[0]&&e.approval!=='rejected'));tally={counts:mine.map(l=>l.length),next:nextPost(d),filming:d.worker_last_seen_seconds!=null&&d.worker_last_seen_seconds<120&&d.episodes.some(e=>e.render_job?.work_active===true),busy:STATIONS.map(([k,,agent])=>{const desk=d.desk?.[agent],online=d.worker_last_seen_seconds!=null&&d.worker_last_seen_seconds<120;return k==='render'?online&&d.episodes.some(e=>e.render_job?.work_active===true):!!(online&&((desk?.doing&&desk.seconds<120)||(k==='script'&&d.episodes.some(e=>e.writing_now))))}),films:films(d)};watch(d);
       const count={},seen=new Set(),need=new Map(moves(d).map(m=>[m.id,m.tag]).reverse());
       // An idea you bin is thrown away in front of the crew.
       d.episodes.forEach(e=>{if(e.approval!=='rejected'||binned.has(e.id))return;binned.add(e.id);const p=phones.get(e.id);
@@ -415,7 +417,7 @@ function Scene({data,crew,focus,floor,wide,paused,selected,onPick,onReady,onErro
       inLine(d.episodes).forEach(e=>{
         const i=STATIONS.findIndex(s=>s[0]===e.station);if(i<0)return;const n=count[i]=(count[i]||0)+1;if(n>8)return;
         seen.add(e.id);let p=phones.get(e.id);if(!p){p=makePhone(e.id);phones.set(e.id,p);p.x=i*GAP-GAP;p.halo.material.color.set(STATIONS[i][3])}p.halo.material.color.set(STATIONS[i][3]);
-        /* one at the station, the rest in line behind it on the belt */const line=Math.min(8,mine[i].length)-1,wait=n-1;p.size=wait?.74:1;p.lift=wait?-.18:0;p.lean=wait?.95:0;p.target=i*GAP+(line?.25:0)-(wait?.78+(wait-1)*Math.min(.42,1.75/line):0);p.busy=tally.filming&&e.render_job?.status==='running';
+        /* one at the station, the rest in line behind it on the belt */const line=Math.min(8,mine[i].length)-1,wait=n-1;p.size=wait?.74:1;p.lift=wait?-.18:0;p.lean=wait?.95:0;p.target=i*GAP+(line?.25:0)-(wait?.78+(wait-1)*Math.min(.42,1.75/line):0);p.busy=tally.filming&&e.render_job?.work_active===true;
         const state=[e.station,e.title,e.render_job?.status,e.render_job?.frames_rendered,!!e.video,e.approval,e.scenes.length].join('|');
         p.paint=()=>{drawPhone(p.c.getContext('2d'),e,i,p.photo);p.texture.needsUpdate=true};p.e=e;signs.marker(p,n===1?need.get(e.id):'');
         if(state!==p.drawn){p.drawn=state;p.paint()}
@@ -479,7 +481,7 @@ const held=()=>live.current.wide||live.current.tower!=null;
     const at=new THREE.Vector3(live.current.focus*GAP,1.4,-.4),mix=THREE.MathUtils.lerp,mid=end/2;let goal=live.current.floor;height=goal*RISE;let far=0,raf,t=0,beat=0,last=performance.now(),rides=goal;
     // Moving along the line is a real travelling shot: the eye turns first, the camera follows, easing back to take in the floor and coming in again as it lands.
     const slide={v:0},pull2={v:0},gaze={v:0},ease2={v:0};let look=at.x,away=0,aim=at.x,settle=.5;
-    const lastSeen={p:new THREE.Vector3(),q:new THREE.Quaternion()};let chatter=null;const frame=now=>{
+    const lastSeen={p:new THREE.Vector3(),q:new THREE.Quaternion()};const frame=now=>{
       raf=requestAnimationFrame(frame);if(live.current.paused||document.hidden){if(!mediaPaused)pauseMedia();last=now;pacer.pause(now);return}
       if(mediaPaused){mediaPaused=false;if(screenId!=null&&video.paused)video.play().catch(()=>{})}
       const dt=pacer.tick(now);if(!dt)return;pace(now-last);last=now;renderer.info.reset();if(!still)t+=dt;rebuild();
@@ -525,19 +527,19 @@ const held=()=>live.current.wide||live.current.tower!=null;
       if(mouse&&beat%5===0)hold(under(mouse));
       if(live.current.data)signs.update(live.current.data,tally.counts,tally.next);
       sun.position.set(at.x-4,12+height,9);sun.target.position.set(at.x,height,0);accent.position.set(at.x-2.6,2.6+height,1.6);accent2.position.set(at.x+2.8,2.4+height,-2.6);
-      const filming=tally.filming;
+      const freshReport=!live.current.stale&&Number.isFinite(live.current.data?.receivedAt)&&Date.now()-live.current.data.receivedAt<15000;
+      const filming=freshReport&&tally.filming;
       beltMaterial.uniforms.time.value=t;beltMaterial.uniforms.speed.value=filming?1:.35;
       const reach=open?99:camera.aspect*7+4+away*2;
-      const active=tally.busy;
-      if(!chatter||now-chatter.at>2000)chatter={at:now,list:topics(live.current.data)};
+      const active=freshReport?tally.busy:STATIONS.map(()=>false);
       const act={t,dt:still?0:dt,busy:active,glad:bin.glad,sad:bin.sad,x:at.x,reach,far:far>.5};
-      crew.update({...act,topics:travel<1?[]:chatter.list,here:open||goal===1});robots.update({...act,here:open||goal===0});
+      crew.update({...act,topics:[],here:open||goal===1});robots.update({...act,here:open||goal===0});
       rings.forEach((r,i)=>{const on=hover?.type==='station'&&hover.index===i;const s=r.scale.x+((on?1.35:1)-r.scale.x)*Math.min(1,dt*10);r.scale.setScalar(s);});
       for(const p of phones.values()){if(p.mark){p.mark.gem.rotation.y=t*1.6;p.mark.gem.position.y=1.2+Math.sin(t*2.6)*.05}p.x+=(p.target-p.x)*(1-Math.exp(-dt*1.6));p.g.visible=Math.abs(p.x-at.x)<reach;if(!p.g.visible){p.film&&!p.film.paused&&p.film.pause();continue}
         // Point at a card and it lifts, turns to you and lights up; press it and it pops.
         const chosen=(hover?.type==='episode'&&hover.id===p.id)||live.current.selected===p.id;p.glow+=((chosen?1:0)-p.glow)*(1-Math.exp(-dt*11));p.pop=Math.max(0,p.pop-dt*3.2);const kick=Math.sin(Math.PI*p.pop)*.16;
-        p.g.position.set(p.x,1.68+p.lift+(p.busy?Math.sin(t*4)*.04:0)+p.glow*.1,.9+p.glow*.42);p.g.rotation.y=p.lean*(1-p.glow)+Math.sin(t*.7+p.target)*(p.lean?.03:.14)*(1-p.glow);p.g.scale.setScalar(p.size*(1+p.glow*.1+kick));
-        const light=Math.min(1,p.glow*.85+p.pop+(p.busy?.22+.12*Math.sin(t*3):0));p.halo.visible=light>.02;p.halo.material.opacity=light*.9;p.halo.scale.setScalar(1+p.pop*.35+.03*Math.sin(t*4));p.front.material.color.setScalar(.89+p.glow*.11);
+        p.g.position.set(p.x,1.68+p.lift+(freshReport&&p.busy?Math.sin(t*4)*.04:0)+p.glow*.1,.9+p.glow*.42);p.g.rotation.y=p.lean*(1-p.glow)+Math.sin(t*.7+p.target)*(p.lean?.03:.14)*(1-p.glow);p.g.scale.setScalar(p.size*(1+p.glow*.1+kick));
+        const light=Math.min(1,p.glow*.85+p.pop+(freshReport&&p.busy?.22+.12*Math.sin(t*3):0));p.halo.visible=light>.02;p.halo.material.opacity=light*.9;p.halo.scale.setScalar(1+p.pop*.35+.03*Math.sin(t*4));p.front.material.color.setScalar(.89+p.glow*.11);
         // Only the phones in front of you play, a few pictures a second.
         const near=Math.abs(p.x-at.x)<3.2;if(p.film&&!still){if(near&&p.film.paused&&!p.asked){p.asked=true;p.film.play().catch(()=>{}).finally(()=>{p.asked=false})}else if(!near&&!p.film.paused)p.film.pause()}
         if(near&&p.paint&&now-(p.last||0)>(level<2?110:200)){const view=p.film?(p.film.readyState>1?p.film:null):rough(p.e);if(view&&(view===p.film||view!==p.photo)){p.last=now;p.photo=view;p.paint()}}}
@@ -620,7 +622,7 @@ export default function Factory({onDecide,crew,visit:asked,onGo}){
   useEffect(()=>{document.body.classList.toggle('factory-full',full);return()=>document.body.classList.remove('factory-full')},[full]);
   useEffect(()=>{const off=()=>{if(!document.fullscreenElement)setFull(false)},key=e=>{if(walking||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||editor)return;if(tower!=null&&mode==='floor'&&e.key.startsWith('Arrow')){if(e.key==='ArrowUp')enter(tower+1);else if(e.key==='ArrowDown')enter(tower-1);else if(tower===1)setReel(n=>n+(e.key==='ArrowRight'?1:-1));else dispatchEvent(new CustomEvent('storyline-spin',{detail:{x:e.key==='ArrowRight'?-.9:.9}}));e.preventDefault();return}if(tower!=null&&e.key==='Escape'&&!open){setTower(null);return}const turn={ArrowRight:[-.9,0],ArrowLeft:[.9,0],ArrowUp:[0,.6],ArrowDown:[0,-.6]}[e.key];if(turn&&wide&&mode==='floor')dispatchEvent(new CustomEvent('storyline-spin',{detail:{x:turn[0],y:turn[1]}}));else if(e.key==='ArrowRight')move(1);else if(e.key==='ArrowLeft')move(-1);else if(e.key==='ArrowUp')ride(1);else if(e.key==='ArrowDown')ride(0);else if(e.key==='Escape')open?setOpen(null):setFull(false);else if(e.key==='f'&&!e.ctrlKey&&!e.metaKey)fill(!full);else return;e.preventDefault()};document.addEventListener('fullscreenchange',off);addEventListener('keydown',key);return()=>{document.removeEventListener('fullscreenchange',off);removeEventListener('keydown',key)}});
   const ride=to=>{if(to===floor&&mode==='floor'&&tower==null)return;setTower(null);setOpen(null);setList(false);setMore(false);setMode('floor');setWide(false);setFloor(to)};
-  const load=async()=>{try{const r=await fetch('/api/factory',{credentials:'same-origin',cache:'no-store'});if(!r.ok)throw new Error('The studio returned '+r.status);setData(await r.json());setError('')}catch(x){setError(x.message)}};
+  const load=async()=>{try{const r=await fetch('/api/factory',{credentials:'same-origin',cache:'no-store'});if(!r.ok)throw new Error('The studio returned '+r.status);const data=await r.json();setData({...data,receivedAt:Date.now()});setError('')}catch(x){setError(x.message)}};
   useEffect(()=>{load();const t=setInterval(load,5000);return()=>clearInterval(t)},[]);
   const go=i=>{setTower(null);setWide(false);setMode('floor');setFocus(Math.max(0,Math.min(STATIONS.length-1,i)))};
   const move=by=>{setOpen(null);go(focus+by)};
@@ -654,7 +656,7 @@ export default function Factory({onDecide,crew,visit:asked,onGo}){
   return <div className={'factory3d'+(full?' full':'')+(walking?' walking':'')}>
     {walking&&<Walk data={data} stations={STATIONS} words={words} next={nextUp} blocked={!!open||!!editor} onLeave={()=>{history.replaceState(null,'',location.pathname);setOpen(null);setWalking(false)}}
       onStation={i=>{setFocus(i);setOpen({type:'station',index:i})}} onEpisode={id=>{const e=data?.episodes.find(x=>x.id===id);if(e)visit(e)}} onNext={()=>job&&next(job)}/>}
-    {!walking&&!sceneError&&<Scene data={data} crew={crew} focus={focus} floor={floor} wide={wide} paused={!!editor||mode==='board'||walking} selected={episode?.id} tower={tower} reel={reel} playing={playing} loud={loud} kit={kit} onPick={pick} onReady={()=>setReady(true)} onError={message=>{setReady(false);setSceneError(message)}}/>}
+    {!walking&&!sceneError&&<Scene data={data} stale={!!error} crew={crew} focus={focus} floor={floor} wide={wide} paused={!!editor||mode==='board'||walking} selected={episode?.id} tower={tower} reel={reel} playing={playing} loud={loud} kit={kit} onPick={pick} onReady={()=>setReady(true)} onError={message=>{setReady(false);setSceneError(message)}}/>}
     {!ready&&!walking&&mode!=='board'&&<div className="factory-wait" aria-live="polite">{sceneError?<><p role="alert">{sceneError}</p><button className="btn primary" onClick={()=>{setSceneError('');setReady(false);setMode('floor')}}>Retry 3D</button><button className="btn outline" onClick={()=>setMode('board')}>Open production board</button></>:<><i/>Opening the factory</>}</div>}
     {tower!=null?<div className="factory-lift" role="group" aria-label="Rooms in the tower">{TOWER.map((r,i)=>[r,i]).reverse().map(([r,i])=><button key={r.key} aria-pressed={tower===i&&mode==='floor'} onClick={()=>enter(i)} aria-label={r.title}><b>{i+1}</b><span>{['Hall','Films','Cast','Deck'][i]}</span></button>)}<button className="factory-fill" onClick={()=>setTower(null)} aria-label="Leave the tower"><LogOut size={20}/></button></div>:<div className="factory-lift" role="group" aria-label="Floors"><button onClick={()=>enter(0)}><b>T</b><span>Tower</span></button><button aria-pressed={floor===1&&mode==='floor'} onClick={()=>ride(1)}><b>1</b><span>Studio</span></button><button aria-pressed={floor===0&&mode==='floor'} onClick={()=>ride(0)}><b>G</b><span>Factory</span></button><button className="factory-fill" aria-pressed={full} onClick={()=>fill(!full)} aria-label={full?'Leave full screen':'Full screen'}>{full?<Minimize2 size={20}/>:<Maximize2 size={20}/>}</button></div>}
     {mode==='board'&&data&&<Board data={data} onOpen={e=>e.video&&!e.approval?setEditor(e.id):setOpen({type:'episode',id:e.id})}/>}
@@ -679,7 +681,7 @@ export default function Factory({onDecide,crew,visit:asked,onGo}){
       return <div className="factory-card room-card film-card" style={{'--c':'#ff3d9a'}}><button className="round" onClick={()=>setReel(n=>n-1)} aria-label="Film before"><ChevronLeft size={20}/></button><span className="factory-words"><small>{status(e)}</small><b>{short(e.title)}</b></span><button className="round" onClick={()=>setPlaying(v=>!v)} aria-label={playing?'Pause':'Play'}>{playing?<Pause size={19}/>:<Play size={19}/>}</button><button className="round" onClick={()=>setLoud(v=>!v)} aria-label={loud?'Mute':'Sound on'}>{loud?<Volume2 size={19}/>:<VolumeX size={19}/>}</button><button className="round" onClick={()=>setReel(n=>n+1)} aria-label="Next film"><ChevronRight size={20}/></button>
         <button className={'btn '+(wait?'primary':'outline')} onClick={()=>{setPlaying(false);wait?setEditor(e.id):setOpen({type:'episode',id:e.id})}}>{wait?'Decide':'Open'}</button></div>})()}
     {!open&&!list&&!more&&mode==='floor'&&tower===2&&kit&&(()=>{const w=kit.filter(i=>i.status!=='approved'&&i.status!=='rejected');return w.length?<button className="factory-card room-card" style={{'--c':'#7cf29a'}} onClick={()=>setOpen({type:'kitItem',id:w[0].id})}><Ring part={1-w.length/kit.length} size={60}>{w.length}</Ring><span className="factory-words"><small>Waiting for your yes</small><b>{w[0].name}</b></span><ChevronRight size={20} className="go"/></button>:null})()}
-    {!open&&!list&&!more&&mode==='floor'&&tower==null&&!wide&&floor===1&&(()=>{const r=ROOMS[focus],a=crew?.agents?.find(x=>x.name===r.key),live=data?.desk?.[r.key]?.doing,run=r.key==='renderer'&&filmingNow[0],job=run&&run.render_job,part=job?.frames_total?(job.frames_rendered||0)/job.frames_total:null;
+    {!open&&!list&&!more&&mode==='floor'&&tower==null&&!wide&&floor===1&&(()=>{const r=ROOMS[focus],a=crew?.agents?.find(x=>x.name===r.key),live=data?.worker_last_seen_seconds!=null&&data.worker_last_seen_seconds<120&&data.desk?.[r.key]?.seconds<120?data.desk[r.key].doing:null,run=r.key==='renderer'&&filmingNow.find(x=>x.render_job?.work_active===true),job=run&&run.render_job,part=job?.frames_total?(job.frames_rendered||0)/job.frames_total:null;
       return <button key={'room'+focus} className="factory-card room-card" style={{'--c':r.color}} onClick={()=>setOpen({type:'room',index:focus})}>
         {part!=null?<Ring part={part} size={72}>{Math.round(part*100)}<small>%</small></Ring>:<Ring part={(a?.level_xp||0)/100} size={72}>{a?.level||1}</Ring>}
         <span className="factory-words"><small className={live||run?'live':''}>{called(r)}{live||run?', working now':', level '+(a?.level||1)}</small><b>{run?'Filming '+short(run.title):live||(data&&doing(data,key))||ABOUT[key]}</b><small>{run?(job.stage||'Waiting for your PC'):(100-(a?.level_xp||0))+' XP to level '+((a?.level||1)+1)}</small></span><ChevronRight size={20} className="go"/></button>})()}
