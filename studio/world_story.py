@@ -609,10 +609,10 @@ class Pipeline:
         if online and not renderer:blockers.append("Set up the free browser renderer and voice dependencies on the PC.")
         if wardrobe_wait:blockers.append("Update the PC worker to film selected wardrobes or the shared studio set.")
         if queued_briefs and online and not briefs_ready:blockers.append("Update the connected PC worker to process queued owner World Story briefs; older workers cannot consume them.")
-        if online and writer and not topics_ready:blockers.append("Update the PC worker for ten-idea shortlist generation; this worker uses the earlier writing workflow.")
+        if online and writer and not topics_ready:blockers.append("Update the PC worker for the master ten-idea workflow. New autonomous scripts wait for the update; existing approved films can still render.")
         if missing:blockers.append(f"{missing} registered video file(s) are missing or changed. Check the backup manifest.")
         daily=self.daily(episodes)
-        return {**self.latest_topics(),"daily":daily,"writer_history":self.history(),"batch":{"running":bool((writer and writer_claimed) or running>0),"requested":daily["scripted"],"target":daily["target"],"remaining":daily["remaining"]},"enabled":enabled,"format":"world" if enabled else "clay","ready":bool(enabled and writer and renderer),"worker":{"online":online,"writer":writer,"renderer":renderer,"wardrobe":bool(renderer and wardrobe_ready),"briefs":briefs_ready,"topics":topics_ready},"queued_scripts":queued,"awaiting_approval":waiting,"in_render":running,"completed":done,"paused":paused,"failed":failed,"interrupted":interrupted,"queued_briefs":queued_briefs,"research":research_context(self.store),"awaiting_video_review":review,"missing_artifacts":missing,"preview_ready":previews,"blockers":blockers,"target":{"min":5,"max":10},"recent":list(reversed(recent))[:recent_limit]}
+        return {**self.latest_topics(),"daily":daily,"writer_history":self.history(),"batch":{"running":bool((writer and writer_claimed) or running>0),"requested":daily["scripted"],"target":daily["target"],"remaining":daily["remaining"]},"enabled":enabled,"format":"world" if enabled else "clay","ready":bool(enabled and writer and renderer and topics_ready),"worker":{"online":online,"writer":writer,"renderer":renderer,"wardrobe":bool(renderer and wardrobe_ready),"briefs":briefs_ready,"topics":topics_ready},"queued_scripts":queued,"awaiting_approval":waiting,"in_render":running,"completed":done,"paused":paused,"failed":failed,"interrupted":interrupted,"queued_briefs":queued_briefs,"research":research_context(self.store),"awaiting_video_review":review,"missing_artifacts":missing,"preview_ready":previews,"blockers":blockers,"target":{"min":5,"max":10},"recent":list(reversed(recent))[:recent_limit]}
     @staticmethod
     def _brief_item(row):
         item={k:row[k] for k in ("id","title","text","state","attempts","error","episode_id","created_at","updated_at")}
@@ -724,7 +724,7 @@ class Pipeline:
                       (token,time.time(),episode_id,instruction,json.dumps(targets),json.dumps(note_ids or [])))
         self.store.log("owner","world_story_edit","complete",instruction[:250],episode_id)
         return token
-    def claim(self,writer,renderer,briefs=False,topics=False):
+    def claim(self,writer,renderer,briefs=False,topics=False,*,require_topics=False):
         self.heartbeat(writer,renderer,briefs,topics)
         if not (writer is True and renderer is True):return None
         now=time.time(); brief=None; resume=None
@@ -759,6 +759,10 @@ class Pipeline:
             return {"token":token,"lease_id":lease,"brief":{"id":brief["id"],"title":brief["title"],"text":brief["text"]},
                     "recent":[{"title":e["title"],"premise":e["premise"]} for e in episodes][-20:],"learning":self.learning(episodes),"research":research_context(self.store)}
         if not self.style.read().get("world_story_enabled"):return None
+        # The owner made the ten-topic master workflow the default. Older
+        # workers can still render existing approved videos and handle revisions,
+        # but the deployed API refuses new autonomous old-format writer jobs.
+        if require_topics and topics is not True:return None
         if self.daily()["goal_met"]:return None
         episodes=self.store.state()["episodes"]; existing=[e for e in episodes if plan_for(e)]
         with self.store.connect() as c:

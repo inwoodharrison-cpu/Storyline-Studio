@@ -17,7 +17,7 @@ This release improves the existing Storyline app without replacing its interface
 
 ### Creative production
 
-- **Actual ten-idea shortlist:** the updated free local model generates exactly ten distinct original topics with rule, narrator exception, climax and hook. Its selected topic and reason are persisted; the owner can choose another as a brief. Older workers are clearly flagged.
+- **Actual ten-idea shortlist:** the updated free local model generates exactly ten distinct original topics with rule, narrator exception, climax and hook. Its selected topic and reason are persisted; the owner can choose another as a brief. Older workers are clearly flagged and cannot create new autonomous episodes under the outdated prompt. Existing previously approved clips may still render.
 - **Owner brief queue:** submit a specific original rule, premise or direction. This creates a durable writing request, not a placeholder video.
 - **Prioritisation:** exact revisions first, requested owner briefs next, autonomous work last. Legacy workers cannot accidentally pick up a brief they cannot interpret.
 - **Idempotent requests:** retries of the same form submission do not create duplicate briefs.

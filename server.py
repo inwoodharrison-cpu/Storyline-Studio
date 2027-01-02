@@ -676,7 +676,7 @@ def world_heartbeat(payload:dict):
 @app.post("/api/worker/world-story/claim")
 def world_claim(payload:dict):
     if payload.get("protocol")!=2:return {"enabled":False,"task":None,"upgrade_required":True}
-    with lock:return {"enabled":style.read()["world_story_enabled"],"task":world_pipeline.claim(payload.get("writer"),payload.get("renderer"),briefs=payload.get("briefs") is True,topics=payload.get("topics") is True)}
+    with lock:return {"enabled":style.read()["world_story_enabled"],"task":world_pipeline.claim(payload.get("writer"),payload.get("renderer"),briefs=payload.get("briefs") is True,topics=payload.get("topics") is True,require_topics=True)}
 
 @app.post("/api/worker/world-story/{token}/renew")
 def world_renew(token:str,payload:dict):
