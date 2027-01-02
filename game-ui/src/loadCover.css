@@ -1,0 +1,17 @@
+.lc{position:absolute;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;overflow:hidden;background:#080b20;color:#f3f1ec;font-family:'Mona Sans Variable',system-ui,sans-serif;text-align:center;transition:opacity .45s,transform .45s}
+.lc.out{opacity:0;transform:scale(1.08);pointer-events:none}
+.lc-sky{position:absolute;inset:-20px;background:radial-gradient(1.5px 1.5px at 20% 30%,#fff,#0000),radial-gradient(1px 1px at 70% 15%,#bfe4ff,#0000),radial-gradient(1.5px 1.5px at 85% 70%,#fff,#0000),radial-gradient(1px 1px at 40% 80%,#ffd9a8,#0000),radial-gradient(ellipse at 50% 115%,#1e7bff66,#0000 60%),radial-gradient(ellipse at 10% -10%,#ff7a1a40,#0000 50%),#080b20;background-size:260px 260px,190px 190px,310px 310px,230px 230px,100% 100%,100% 100%,auto;animation:lc-drift 14s ease-in-out infinite alternate}
+.lc-beam{position:absolute;left:50%;top:-40%;width:70vmax;height:120vmax;translate:-50% 0;transform-origin:50% 0;background:conic-gradient(from 160deg at 50% 0,#0000,#46b4ff30 20deg,#0000 40deg);animation:lc-sweep 4.5s ease-in-out infinite alternate}
+.lc-stage{position:relative;display:flex;align-items:center;width:min(620px,88vw)}
+.lc-reel{position:relative;z-index:1;width:36%;aspect-ratio:1;filter:drop-shadow(0 18px 22px #000b) drop-shadow(0 0 18px #46b4ff55);animation:lc-spin 2.6s linear infinite}
+.lc-reel svg{display:block;width:100%;height:100%}.lc-b{animation-duration:1.9s}
+.lc-film{flex:1;height:62px;margin:0 -6%;overflow:hidden;background:#15101a;box-shadow:inset 0 0 14px #000,0 8px 20px #000a}
+.lc-film i{display:block;height:100%;width:calc(100% + 120px);background:repeating-linear-gradient(90deg,#f3f1ec 0 9px,#0000 9px 20px) 0 5px/100% 8px no-repeat,repeating-linear-gradient(90deg,#f3f1ec 0 9px,#0000 9px 20px) 0 49px/100% 8px no-repeat,repeating-linear-gradient(90deg,#0000 0 6px,#1e7bff 6px 34px,#0000 34px 46px,#ff7a1a 46px 54px,#0000 54px 60px) 0 18px/100% 26px no-repeat;animation:lc-run .7s linear infinite}
+.lc h2{position:relative;margin:18px 0 0;font:850 clamp(30px,6vw,58px)/1 'Mona Sans Variable',system-ui,sans-serif;font-stretch:125%;text-shadow:0 2px 0 #8d92a8,0 4px 0 #4b5068,0 0 28px #1e7bff}
+.lc-line{position:relative;margin:0;font-size:15px;font-weight:600;color:#b9c6ee;min-height:20px;padding:0 20px}
+.lc-bar{position:relative;width:min(420px,76vw);height:14px;border-radius:9px;overflow:hidden;background:#0d1230;box-shadow:inset 0 2px 6px #000,0 0 0 2px #d7a854}
+.lc-bar u{position:absolute;inset:0;transform-origin:0 50%;transform:scaleX(var(--p,.04));background:linear-gradient(#fff6,#0000 45%),linear-gradient(90deg,#1e7bff,#46b4ff 60%,#ff7a1a);transition:transform .4s}
+.lc-bar::after{content:'';position:absolute;top:0;bottom:0;width:30%;background:linear-gradient(90deg,#0000,#ffffff80,#0000);animation:lc-shine 1.3s linear infinite}
+@keyframes lc-spin{to{transform:rotate(360deg)}}@keyframes lc-run{to{transform:translateX(-60px)}}@keyframes lc-shine{from{transform:translateX(-120%)}to{transform:translateX(450%)}}@keyframes lc-sweep{from{transform:rotate(-16deg)}to{transform:rotate(16deg)}}@keyframes lc-drift{to{transform:translate(16px,-12px)}}
+@media (max-height:480px){.lc-stage{width:min(420px,60vw)}.lc h2{margin-top:4px}}
+@media (prefers-reduced-motion:reduce){.lc-sky,.lc-beam,.lc-reel,.lc-film i,.lc-bar::after{animation:none}}

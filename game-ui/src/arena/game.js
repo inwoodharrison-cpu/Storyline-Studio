@@ -7,6 +7,7 @@ import {Reflector} from 'three/addons/objects/Reflector.js';
 import {makeToy,TOYS} from '../walkToys.js';
 import {animate} from '../walkAnim.js';
 import {createMoves,TAC,ledge,OPEN} from '../walkMoves.js';
+import {cover} from '../loadCover.js';
 import {GUNS,CAMOS,CLASSES,SPECIALIST_LEVEL,levelOf,canPlay,load,save,unlocked,loadGuns,makeGun,PERKS,LETHAL,TACTICAL,specFor,usable,applyClass,useChar,weapon} from './weapons.js';
 import {KNIVES} from './knives.js';
 import {createLoadout} from './loadout.js';
@@ -606,7 +607,11 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
   const menus={who:()=>whoName(who()),card:myCard,tag(v){S.tag=v.slice(0,14);save(S)},knifeCamo(k){sfx.ui();S.kcamo={...S.kcamo,[S.knife]:k};save(S)},wear(k,v){sfx.ui();S[k]=v;save(S)},loadout:()=>{sfx.ui();openLoadout()},set(k,v){sfx.ui();S[k]=v;save(S);if(k==='map')preview();hud.lobby(S,menus)},start:()=>startMatch(),practice:()=>startMatch(true),leave:()=>onExit()};
   // The menu shows the chosen map turning behind it, with your gun in front.
   let fresh=null; // a map already built and waiting, so the lobby opens on it at once
-  async function preview(){const mine=++token;await loadGuns();if(mine!==token||!open||state!=='lobby')return;if(fresh!==S.map)makeWorld(S.map);fresh=null;orbit=0;previewGun()}
+  async function preview(){const mine=++token;let c=null;
+    if(fresh!==S.map){host.querySelector(':scope>.lc')?.remove();c=document.createElement('div');c.className='lc';c.innerHTML=cover('Storyline Arena','Building the map. The first time takes longest.');host.append(c)}
+    try{await loadGuns();if(mine!==token||!open||state!=='lobby'){c?.remove();return}
+      if(fresh!==S.map){c?.querySelector('.lc-bar').style.setProperty('--p',.6);await new Promise(r=>setTimeout(r,60));if(mine!==token){c?.remove();return}makeWorld(S.map)}fresh=null;orbit=0;previewGun();if(c){c.classList.add('out');setTimeout(()=>c.remove(),500)}}
+    catch(e){console.error(e);if(c)c.querySelector('.lc-line').textContent='The Arena could not load: '+(e?.message||e)}}
   // Called while the game is still loading: the guns, the map and its shaders.
   async function prepare(){await loadGuns();if(open)return;makeWorld(S.map);camera.position.set(map.X,14,map.Z*.75);camera.lookAt(0,0,0);composer.setSize(renderer.domElement.width,renderer.domElement.height,false);warm(scene,()=>composer.render(.016));sized[0]=sized[1]=0;fresh=S.map}
   let showcase=null;

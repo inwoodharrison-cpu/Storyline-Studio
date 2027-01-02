@@ -150,7 +150,7 @@ def game_asset(asset_path:str,request:Request):
         return Response(_squeezed(str(path),path.stat().st_mtime_ns),media_type=content_type,headers={"Content-Security-Policy":FLOOR_CSP,"Content-Encoding":"gzip","Vary":"Accept-Encoding"})
     return FileResponse(path,media_type=content_type,headers={"Content-Security-Policy":FLOOR_CSP})
 
-@lru_cache(maxsize=24)
+@lru_cache(maxsize=600)
 def _squeezed(path,_changed):
     """Built files, packed once and kept: the 3D models travel at under half their size."""
     return gzip.compress(Path(path).read_bytes(),6)

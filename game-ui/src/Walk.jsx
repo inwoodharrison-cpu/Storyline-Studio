@@ -44,6 +44,7 @@ const WALK=4.6,SPRINT=8.6,RADIUS=.5,OPEN_GROUND=['factory','backlot','arena'];
 const join=(a,b)=>{if(!b)return a;const levels={};for(const k of new Set([...Object.keys(a.levels),...Object.keys(b.levels)])){const x=a.levels[k]||b.levels[k],y=b.levels[k]||a.levels[k];levels[k]={stars:x.stars|y.stars,best:Math.min(x.best,y.best)}}
   const all=k=>[...new Set([...(a[k]||[]),...(b[k]||[])])],quick=[a.race,b.race].filter(t=>t>0);return{...blank(),coins:Math.max(a.coins,b.coins),goals:Math.max(a.goals,b.goals),squashed:Math.max(a.squashed,b.squashed),race:quick.length?Math.min(...quick):0,trail:a.trail||b.trail||'',board:a.board||b.board||'',levels,own:all('own'),trophies:all('trophies'),cast:all('cast')}};
 
+import LoadScreen from './LoadScreen.jsx';
 export default function Walk({data,stations,next,words,blocked,onStation,onEpisode,onNext,onLeave}){
   const box=useRef(),map=useRef(),arrow=useRef(),stick=useRef(),knob=useRef();
   const [opts,setOpts]=useState(()=>({...DEFAULTS,...load('opts',{})})),[menu,setMenu]=useState(false),[prompt,setPrompt]=useState(null),[reels,setReels]=useState(()=>load(REELS,[])),[toast,setToast]=useState(''),[ready,setReady]=useState(false),[run,setRun]=useState(false),[locked,setLocked]=useState(false),[touch]=useState(()=>matchMedia('(pointer:coarse)').matches),[failed,setFailed]=useState(''),[phase,setPhase]=useState('pick'),[who,setWho]=useState(()=>{const w=load('who',0);return w>=0&&w<6?w:0});
@@ -93,6 +94,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
     if(!models)return;
     const host=box.current;let renderer;
     try{renderer=new THREE.WebGLRenderer({antialias:false,stencil:false,powerPreference:'high-performance'})}catch{setFailed('This device could not open the 3D factory.');return}
+    renderer.domElement.addEventListener('webglcontextlost',()=>setFailed('The graphics card ran out of memory. Refresh the page, and set graphics to Low if it happens again.'));
     let auto=autoLevel(),ratio=0;host.appendChild(renderer.domElement);
     const scene=new THREE.Scene();scene.background=new THREE.Color('#2a1d55');scene.fog=new THREE.Fog('#3a2a6b',38,90);
     const pmrem=new THREE.PMREMGenerator(renderer);scene.environment=pmrem.fromScene(new RoomEnvironment(),.04).texture;scene.environmentIntensity=.42;pmrem.dispose();
@@ -519,7 +521,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
     <div className="walk-view" ref={box}/>
     {ready&&phase==='pick'&&!blocked&&<CharacterSelect outfits={OUTFITS} worn={outfits} onOutfit={(i,n)=>api.current.outfit(i,n)} who={who} onPick={pickOne} onHover={i=>api.current.hover?.(i)} onSpawn={()=>api.current.spawn()} onLeave={onLeave}/>}
     <div className="select-tag" ref={tag} aria-hidden="true" hidden={phase!=='pick'}/>
-    {!ready&&<div className="factory-wait" aria-live="polite"><i/>Walking in</div>}
+    <LoadScreen done={ready}/>
     <div className="walk-hud" hidden={phase!=='play'}>
     {hud.place==='factory'?<>
     <div className="walk-top">
