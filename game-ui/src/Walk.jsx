@@ -113,7 +113,12 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
     const camera=new THREE.PerspectiveCamera(60,1,.08,900);camera.layers.enable(1);
     const scenery=()=>scene.add(indoors);const look_=createLook(renderer,scene,camera,HALL),indoors=new THREE.Group(),world=createWorld(indoors,stations,scene),sound=noises(()=>live.current.opts.sound,()=>live.current.opts.music);
     // A phone has far less memory than a computer: it only loads what is on screen, and the rest when you get there.
-    const lite=matchMedia('(pointer:coarse)').matches;let dressed=false;const dress=()=>{if(dressed)return;dressed=true;world.dress().catch(e=>console.error('dress',e))};if(!lite)dress();else renderer.capabilities.maxTextureSize=512;
+    const lite=matchMedia('(pointer:coarse)').matches;
+    // A phone that closes the page says nothing. A note of how far it got is left behind, and sent on the next visit.
+    const mark=at=>{if(!lite)return;try{at?localStorage.setItem('storyline-walk-at',at):localStorage.removeItem('storyline-walk-at')}catch{}};
+    try{const at=lite&&localStorage.getItem('storyline-walk-at');if(at)fetch('/walk-stopped?at='+encodeURIComponent(at)).catch(()=>{})}catch{}
+    mark('loading');addEventListener('pagehide',()=>mark(''));
+    let dressed=false;const dress=()=>{if(dressed)return;dressed=true;world.dress().catch(e=>console.error('dress',e))};if(!lite)dress();else renderer.capabilities.maxTextureSize=512;
     scene.add(camera);const fx=createFx(scene),hands=createHands(camera),board_=createBoard(),boardMesh=board_.g,ride_=createRide();let climb=0,nitro=1,onRail=false,dry=false;const ahead={p:new THREE.Vector3(),t:new THREE.Vector3(),up:new THREE.Vector3(),side:new THREE.Vector3()},tilt=new THREE.Quaternion(),yawQ=new THREE.Quaternion(),Y=new THREE.Vector3(0,1,0);boardMesh.visible=false;board_.light.intensity=0;scene.add(board_.light,boardMesh,board_.ribbon);
         const player={x:0,z:2.5,y:0,vy:0,vx:0,vz:0,face:Math.PI,phase:0,stride:0,coyote:0,buffer:0,air:0,squash:0,held:false,grounded:true,on:null,board:false,boing:false};scenery();
     const cam={yaw:0,pitch:.3,dist:6.2,arm:6.2};
@@ -179,7 +184,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
       heading:()=>Math.hypot(player.vx,player.vz)>1?Math.atan2(player.vx,player.vz):live.current.opts.first?cam.yaw+Math.PI:player.face,aimYaw:()=>cam.yaw+Math.PI,shake:k=>{trauma=Math.min(1,trauma+k)},kick:k=>{kick=k},hitch:k=>{hit=Math.max(hit,k)},damp,say:setToast,
       blast:(...v)=>game.blast(...v),stun:(...v)=>game.stun(...v),drag:(...v)=>game.drag(...v),floorAt:(x,y,z)=>game.under(x,y,z).top,foeNear:(...v)=>game.foeNear(...v),used:(w,i)=>{dance='';setHud(h=>h.used?h:{...h,used:true})}};
     const powers=game.powers=createPowers(g);
-    game.changed=p=>{const home=p.key==='factory';if(home&&mode!=='pick')dress();if(lite&&!home){indoors.traverse(o=>o.geometry?.dispose());compact(p.group)}if(mode==='spawn'){mode='play';stage.fade(0);camera.clearViewOffset()}if(!home)game.places.made.backlot?.quiet?.();
+    game.changed=p=>{mark('in-'+p.key);const home=p.key==='factory';if(home&&mode!=='pick')dress();if(lite&&!home){indoors.traverse(o=>o.geometry?.dispose());compact(p.group)}if(mode==='spawn'){mode='play';stage.fade(0);camera.clearViewOffset()}if(!home)game.places.made.backlot?.quiet?.();
       // Out in town the cast are in its buildings; back home they return to the floor.
       cast.forEach((c,i)=>{const r=p.residents?.[i];c.g.visible=home||!!r;c.shade.visible=c.g.visible;c.call=c.due=c.wave=0;c.smooth=0;if(r){c.g.position.set(r.x,0,r.z);c.g.rotation.y=r.ry;c.shade.position.y=.09}else if(home){const at=ROAM[(i*2+1)%ROAM.length];c.g.position.set(at[0],0,at[1])}});look_.mood(home?null:p.look);saddle(p);setReelsShown(home);nearKey='';setPrompt(null)};
     const setReelsShown=()=>{};
@@ -226,7 +231,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
     let warming=true;
     (lite?Promise.reject(null):Promise.all([world.dress(),game.places.load('backlot')])).catch(e=>e&&console.warn('load',e)).then(async()=>{const frame_=()=>new Promise(r=>setTimeout(r,30));
       try{if(solo){setScreen('arena')}else if(lite){await frame_();game.warm()}else{game.places.get('backlot');await frame_();game.warm();const m=theMap();m.show({place:'factory',x:0,z:2.5});m.settle();m.frame(.016,0);m.render(.016);m.hide();look_.mood(null);}}catch(e){console.warn('warm-up',e)}
-      warming=false});
+      warming=false;mark(solo?'arena':'loaded')});
     window.__walk={portrait:o=>portrait(renderer,null,{...o,build:buildDirector}),map:()=>theMap(),arena:()=>theArena(),openArena:()=>setScreen('arena'),openMap:()=>setScreen('map'),outfit:(i,n)=>api.current.outfit(i,n),studio:()=>studio,renderer,scene,camera,load:()=>Promise.all([game.places.loadAll(),world.dress()]),info:()=>{renderer.info.autoReset=false;renderer.info.reset();look_.render(.016);const r={...renderer.info.render};renderer.info.autoReset=true;return r},player,cam,world,all,spawn,stage,game,powers,keys,act,near:()=>near,teleport:(x,z,yaw,y=0)=>{Object.assign(player,{x,z,y,vx:0,vz:0,vy:0,on:null});focus.set(x,y+1,z);if(yaw!=null)cam.yaw=yaw},
       // Runs the game forward without drawing, so a whole level can be checked in seconds.
       run:(n,dt=1/60)=>{for(let i=0;i<n;i++){T+=dt;since+=dt;padTick(dt);step(dt,T,live.current,live.current.opts)}}};
