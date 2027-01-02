@@ -36,5 +36,5 @@ export function buildShop(p){
   for(const[lx,lz]of[[-3,-.5],[3,-.5]]){q.with({rough:.3,metal:.6}).cyl('#2b2f3a',.015,.015,.9,x+lx,H-.45,z+lz);q.cone(PINK,.45,.4,x+lx,H-1,z+lz);const bulb=new THREE.Mesh(new THREE.SphereGeometry(.13,18,14),new THREE.MeshBasicMaterial({color:'#fff2cf',toneMapped:false}));bulb.position.set(x+lx,H-1.18,z+lz);const l=new THREE.PointLight('#ffd9a0',9,9,1.8);l.position.copy(bulb.position);p.group.add(bulb,l)}
   // Roof and shop sign come off while you are inside.
   const name=sign(6.4,1,120);name.position.set(x,H+1,z0-1.2);name.rotation.y=Math.PI;name.userData.write(['STORYLINE SUPPLY'],GLOW);lid.add(name);
-  p.ticks.push(t=>{const f=shared.feet.value;lid.visible=!(f.x>x0-.6&&f.x<x1+.6&&f.z>z0-3.2&&f.z<z1+.6&&f.y<H);shown.forEach((b,i)=>{b.flip.rotation.z=Math.sin(t*.8+i)*.22;b.glow(t,.15)})});
+  lid.traverse(o=>o.castShadow=false);(p.rooms||=[]).push({x0,x1,z0,z1:z1-.2,h:H});p.ticks.push(t=>{shown.forEach((b,i)=>{b.flip.rotation.z=Math.sin(t*.8+i)*.22;b.glow(t,.15)})});
 }

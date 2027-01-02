@@ -71,3 +71,6 @@
 .select-outfits button{padding:7px 8px;border-radius:10px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.07);color:#fff;font:inherit;font-size:13px;cursor:pointer}
 .select-outfits button[aria-checked="true"]{border-color:var(--c);background:color-mix(in srgb,var(--c) 30%,transparent);box-shadow:0 0 14px color-mix(in srgb,var(--c) 55%,transparent)}
 @media (max-height:640px){.select-outfits{grid-template-columns:repeat(4,1fr)}.select-outfits button{font-size:11px;padding:5px 4px}}
+
+/* A phone on its side: everything fits above the fold, the spawn button included. */
+@media (max-height:520px){.select-panel{padding:10px 12px 14px;gap:7px}.select-top{min-height:62px}.select-who p,.select-tip{display:none}.select h1{font-size:23px}.select-hero img{height:100px;width:76px}.select-roster{gap:6px}.select-outfits{margin:2px 0}.select .select-go{min-height:44px;margin-top:0;font-size:16px!important}.select-wrap{max-height:calc(100% - 12px)}}

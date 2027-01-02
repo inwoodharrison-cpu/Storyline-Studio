@@ -10,7 +10,13 @@ const damp=(a,b,r,dt)=>a+(b-a)*(1-Math.exp(-r*dt));
 export function createRail(path){
   const pos=new THREE.Vector3(),basis=new THREE.Matrix4(),quat=new THREE.Quaternion(),left=new THREE.Vector3();
   let f=path.frame(0,{p:new THREE.Vector3(),t:new THREE.Vector3(),up:new THREE.Vector3(),side:new THREE.Vector3()});
-  const r={on:false,s:0,lat:0,v:0,hop:0,hv:0,push:0,wait:0,pos,quat,get f(){return f},path,
+  const cells=new Map(),CELL=4;
+  for(const s of path.S){if(s.air||s.loop&&s.p.y>1)continue;const k=Math.floor(s.p.x/CELL)+','+Math.floor(s.p.z/CELL);(cells.get(k)||cells.set(k,[]).get(k)).push(s)}
+  const r={on:false,
+    // The height of the deck under a point, or nothing: lets you walk and ride the track like any other ground.
+    floorAt(x,y,z){let top=-Infinity;const cx=Math.floor(x/CELL),cz=Math.floor(z/CELL);
+      for(let i=cx-1;i<=cx+1;i++)for(let j=cz-1;j<=cz+1;j++)for(const s of cells.get(i+','+j)||[]){const h=s.p.y+DECK;if(h<=y+.9&&h>top&&(s.p.x-x)**2+(s.p.z-z)**2<HALF*HALF)top=h}return top},
+    s:0,lat:0,v:0,hop:0,hv:0,push:0,wait:0,pos,quat,get f(){return f},path,
     // Takes hold if you are on the deck and heading the right way along it.
     try(player){
       if(r.wait>0)return false;const speed=Math.hypot(player.vx,player.vz);if(speed<3)return false;

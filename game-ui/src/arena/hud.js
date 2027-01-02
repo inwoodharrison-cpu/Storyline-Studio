@@ -29,7 +29,7 @@ export function createHud(host,act){
   const menu=el('div','ar-menu');
   const touch=el('div','ar-touch',play);
   const stick=el('div','ar-stick',touch,'<i></i>');
-  const tb={};for(const[k,label]of[['fire','Fire'],['ads','Aim'],['jump','Jump'],['crouch','Slide'],['reload','Reload'],['swap','Swap'],['nade','Nade'],['melee','Knife'],['inspect','Flip'],['score','Score'],['flash','Tac'],['class','Class'],['pause','II']]){const b=el('button','ar-tbtn ar-'+(k==='score'?'tab':k==='flash'?'flashbtn':k),touch);b.textContent=label;tb[k]=b;
+  const tb={};for(const[k,label]of[['fire','Fire'],['ads','Aim'],['jump','Jump'],['crouch','Slide'],['reload','Reload'],['swap','Swap'],['nade','Nade'],['melee','Knife'],['inspect','Flip'],['drop','Drop'],['score','Score'],['flash','Tac'],['class','Class'],['pause','II']]){const b=el('button','ar-tbtn ar-'+(k==='score'?'tab':k==='flash'?'flashbtn':k),touch);b.textContent=label;tb[k]=b;
     b.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();try{b.setPointerCapture(e.pointerId)}catch{}b.classList.add('down');act.touch(k,true,e)});
     b.addEventListener('pointermove',e=>{if(k==='fire'&&b.classList.contains('down'))act.drag(e)});
     for(const t of['pointerup','pointercancel'])b.addEventListener(t,e=>{b.classList.remove('down');act.touch(k,false,e)})}

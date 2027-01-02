@@ -1,4 +1,5 @@
 import {gate} from './walkPortal.js';
+import {signs} from './walkSigns.js';
 import {buildArena,ARENA} from './walkArena.js';
 // Every world outside the factory: the Backlot you roam, five levels and the boss.
 // Each doubles as a film set, so nothing here relies on being played.
@@ -270,6 +271,7 @@ function backlot(){
   }
   // The way back to the factory, and the film studio.
   p.home=door(p,'factory',0,42,Math.PI,'#8f7bff','The factory');p.home.allow(true);
+  signs(p.group);
   p.splash=['#46b4ff','#ffffff'];return p.end();
 }
 

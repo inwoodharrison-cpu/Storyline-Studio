@@ -140,7 +140,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
       deck.frame(dt,t,{who:w,speed:sp,stance:st_,air:!player.grounded,vy:player.vy,phase:player.phase,turn,tac:m.tacLeft/TAC,hearts:game.hearts,full:game.full,coins:game.wallet,pad:pad.state.on,look:OUTFITS[w][worn[w]||0],env:scene.environment,
         powers:[0,1].map(i=>({name:POWERS[w][i].name,ready:powers.ready[i],cool:POWERS[w][i].cool}))});deck.render()};
     let deckYaw=0;
-    let arena=null;const theArena=()=>arena||(arena=createArena(renderer,arenaEl.current,{toys:models,pad,who:()=>live.current.who,whoName:i=>NAMES[i],level:()=>{const g=live.current.opts.graphics;return(g==='auto'?auto:g)==='low'?'low':'high'},onExit:()=>setScreen('')}));
+    let arena=null;const theArena=()=>arena||(arena=createArena(renderer,arenaEl.current,{toys:models,pad,who:()=>live.current.who,whoName:i=>NAMES[i],level:()=>'low',onExit:()=>setScreen('')}));
     const moves=createMoves(),pad=createPad();let padSprint=false,navWait=0,proneK=0,wasSprint=false,tacPose=0;
     // The same sliding along things for you, in whichever world you are in. If something has moved into you, you can always walk out.
     const glide=(dx,dz)=>{const r=RADIUS,h=player.tall*moves.m.body,hit=(x,z)=>!game.inside(x,z,r)||game.blocked(x,z,r,player.y,h),stuck=game.blocked(player.x,player.z,r,player.y,h),ok=(x,z)=>game.inside(x,z,r)&&(stuck||!game.blocked(x,z,r,player.y,h));if(ok(player.x+dx,player.z))player.x+=dx;if(ok(player.x,player.z+dz))player.z+=dz};
@@ -211,7 +211,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
     // The factory and the city are built and warmed before the game is shown, so neither stops the game later.
     let warming=true;
     Promise.all([world.dress(),game.places.load('backlot')]).catch(e=>console.warn('load',e)).then(async()=>{const frame_=()=>new Promise(r=>setTimeout(r,30));
-      try{game.places.get('backlot');await frame_();game.warm();const m=theMap();m.show({place:'factory',x:0,z:2.5});m.settle();m.frame(.016,0);m.render(.016);m.hide();look_.mood(null)}catch(e){console.warn('warm-up',e)}
+      try{game.places.get('backlot');await frame_();game.warm();const m=theMap();m.show({place:'factory',x:0,z:2.5});m.settle();m.frame(.016,0);m.render(.016);m.hide();look_.mood(null);}catch(e){console.warn('warm-up',e)}
       warming=false});
     window.__walk={portrait:o=>portrait(renderer,null,{...o,build:buildDirector}),map:()=>theMap(),arena:()=>theArena(),openArena:()=>setScreen('arena'),openMap:()=>setScreen('map'),outfit:(i,n)=>api.current.outfit(i,n),studio:()=>studio,renderer,scene,camera,load:()=>Promise.all([game.places.loadAll(),world.dress()]),info:()=>{renderer.info.autoReset=false;renderer.info.reset();look_.render(.016);const r={...renderer.info.render};renderer.info.autoReset=true;return r},player,cam,world,all,spawn,stage,game,powers,keys,act,near:()=>near,teleport:(x,z,yaw,y=0)=>{Object.assign(player,{x,z,y,vx:0,vz:0,vy:0,on:null});focus.set(x,y+1,z);if(yaw!=null)cam.yaw=yaw},
       // Runs the game forward without drawing, so a whole level can be checked in seconds.
@@ -225,7 +225,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
       keys.add(e.code);if(e.repeat)return;sound.wake();
       // On the board, Alt plus a key is a trick. It needs air under you.
       if(player.board&&(e.altKey||e.key==='Alt')){e.preventDefault();if(e.key==='Alt')return;const k=ride_.start(e.code,!player.grounded&&mode==='play');if(k){sound.trick();setTrick({name:k.name,n:Date.now()})}else if(TRICKS[e.code]&&player.grounded)setToast('Jump first: tricks need air');return}
-      if(e.code==='Space')jump();if(e.code==='KeyE'||e.code==='Enter')act();if(e.code==='KeyQ')call();if(e.code==='KeyF')wave();if(e.code==='KeyV')view();if(e.code==='KeyR'||e.code==='Digit1')power(0);if(e.code==='KeyT'||e.code==='Digit2')power(1);if(e.code==='KeyC')crouch();if(e.code==='KeyZ')prone();if(e.code==='ShiftLeft'||e.code==='ShiftRight')moves.tapSprint();if(e.code==='KeyH')ride();if(e.code==='KeyG')boogie();if(e.code==='KeyP')photo=true;if(e.code==='KeyM'||e.code==='Tab'){e.preventDefault();setScreen('map')}};
+      if(e.code==='Space')jump();if(e.code==='KeyE'||e.code==='Enter')act();if(e.code==='KeyB')api.current.travel('arena');if(e.code==='KeyQ')call();if(e.code==='KeyF')wave();if(e.code==='KeyV')view();if(e.code==='KeyR'||e.code==='Digit1')power(0);if(e.code==='KeyT'||e.code==='Digit2')power(1);if(e.code==='KeyC')crouch();if(e.code==='KeyZ')prone();if(e.code==='ShiftLeft'||e.code==='ShiftRight')moves.tapSprint();if(e.code==='KeyH')ride();if(e.code==='KeyG')boogie();if(e.code==='KeyP')photo=true;if(e.code==='KeyM'||e.code==='Tab'){e.preventDefault();setScreen('map')}};
     const up=e=>{if(e.key==='Alt'&&player.board)e.preventDefault();keys.delete(e.code);if(e.code==='Space')player.held=false;if(e.code==='KeyC')uncrouch()};
     // Mouse to look once clicked; on touch the left thumb walks and the right thumb looks.
     const pads=new Map(),canvas=renderer.domElement;
@@ -275,6 +275,9 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
     // The controller is read every frame, including while a menu is open.
     function padTick(dt){const ps=pad.poll(dt,padDown,padUp);if(ps.on&&covered()&&!arena?.playing&&live.current.screen!=='map'){navWait-=dt;const d=ps.ly<-.6?'up':ps.ly>.6?'down':ps.lx<-.6?'left':ps.lx>.6?'right':null;if(!d)navWait=0;else if(navWait<=0){navigate(d);navWait=.22}}}
     window.__deck=(who)=>drawDeck(1/60,T,{...live.current,who:who??live.current.who},live.current.opts);
+    // The Arena needs the graphics memory the town is using. It all comes back by itself when you return.
+    let shed=false;const unload=()=>{const seen=new Set(),drop=t=>{if(t?.isTexture&&!t.isRenderTargetTexture&&!t.isVideoTexture&&!seen.has(t)){seen.add(t);t.dispose()}};
+      scene.traverse(o=>{o.geometry?.dispose();for(const m of [].concat(o.material||[])){for(const v of Object.values(m))drop(v);m.dispose()}if(o.isLight&&o.shadow?.map){o.shadow.map.dispose();o.shadow.map=null}})};
     function frame(now){
       raf=requestAnimationFrame(frame);const dt=Math.min(.05,(now-last)/1000);last=now;if(studio.rolling||warming)return;
       padTick(dt);T+=dt;const t=T,l=live.current,o=l.opts;
@@ -290,8 +293,8 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
         if(!shown){shown=true;setReady(true)}
         return}
       // The Arena takes the whole screen and runs on its own.
-      if(l.screen==='arena'){const a=theArena();if(!a.open)a.show();a.muted=!o.sound;a.frame(dt,t);a.render(dt);if(!shown){shown=true;setReady(true)}return}
-      if(arena?.open){arena.hide();ratio=0;size()}
+      if(l.screen==='arena'){if(!shed){shed=true;unload()}const a=theArena();if(!a.open)a.show();a.muted=!o.sound;a.frame(dt,t);a.render(dt);if(!shown){shown=true;setReady(true)}return}
+      shed=false;if(arena?.open){arena.hide();ratio=0;size()}
       step(dt,t,l,o);
       const target=l.next?.index??-1;if(game.place.key==='factory'&&frames%4===0)draw(target);frames++;
       // Keep it smooth on slower machines by drawing slightly fewer pixels. Changed before drawing, never after, or that frame would be blank.
@@ -324,7 +327,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
       if(player.board)moves.stand();player.slide=mm.slide;
       const sliding=mm.stance==='slide'&&player.grounded,diving=mm.stance==='dive';
       // Nitrous: hold X on the board. Its own tank, which fills again when you let go.
-      const rail=game.place.rail;if(rail){rail.tick(dt);if(!player.board&&rail.on)rail.off();if(player.board&&!rail.on&&!busy&&mode==='play')rail.try(player)}
+      const rail=game.place.rail;if(rail){rail.tick(dt);if(!player.board&&rail.on)rail.off();if(player.board&&!rail.on&&!busy&&mode==='play'&&(keys.has('ShiftLeft')||keys.has('ShiftRight')||touchOnly||pad.state.on&&moves.m.sprinting))rail.try(player)}
       if(nitro<=.02)dry=true;else if(nitro>.2)dry=false;const burn=player.board&&!busy&&keys.has('KeyX')&&!dry;nitro=Math.max(0,Math.min(1,nitro+(burn?-.33:.12)*dt));
       const top=(player.board?(burn?27:ride_.boosting?20:12.5):pace_.top)*st.fast;
       // On a phone, pushing the stick forward and sideways also steers the view, so one thumb can drive.
@@ -483,7 +486,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
         let tip=cam.pitch;clear=room(tip);for(const up of[.75,1.1,1.45]){if(clear>=2.4)break;const t2=Math.max(cam.pitch,up),c2=room(t2);if(c2>clear){clear=c2;tip=t2}}
         climb=damp(climb,tip-cam.pitch,8,real);const pitch=cam.pitch+climb,cq=Math.cos(pitch);
         cam.arm=clear<cam.arm?damp(cam.arm,clear,25,real):damp(cam.arm,clear,4,real);
-        camera.position.set(focus.x+bk*cq*cam.arm,Math.max(out?-1e3:.4,focus.y+Math.sin(pitch)*cam.arm),focus.z+bz2*cq*cam.arm);camera.position.y+=sway*.022;camera.lookAt(focus.x,focus.y+.25,focus.z)}
+        camera.position.set(focus.x+bk*cq*cam.arm,Math.max(out?-1e3:.4,focus.y+Math.sin(pitch)*cam.arm),focus.z+bz2*cq*cam.arm);camera.position.y+=sway*.022;const within=game.place.rooms?.find(r=>player.x>r.x0&&player.x<r.x1&&player.z>r.z0&&player.z<r.z1&&player.y<r.h-1);if(within){const c_=camera.position;c_.x=Math.min(within.x1-.5,Math.max(within.x0+.5,c_.x));c_.z=Math.min(within.z1,Math.max(within.z0+.7,c_.z));c_.y=Math.min(c_.y,within.h-.6)}camera.lookAt(focus.x,focus.y+.25,focus.z)}
       shared.arm.value=cam.arm;
       // A slight bank into sideways steps, more in a slide; shakes come from every direction and die away fast.
       roll=damp(roll,o.motion&&mode==='play'?-side*Math.min(1,speed/SPRINT)*(player.board?.07:.028)+(sliding?o.first?.09:.05:0)+(mm.mantle&&o.first?Math.sin(Math.PI*mm.mantle.t/mm.mantle.dur)*.07:0):0,8,real);camera.rotateZ(roll);
@@ -535,6 +538,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
     <div className="walk-arrow" ref={arrow} aria-hidden="true"><ArrowUp size={34} strokeWidth={3}/></div>
     {gain&&<div className="walk-gain" key={gain.n} role="status" style={{'--c':gain.color}}><b>+{gain.xp} XP</b><span>{gain.say}</span></div>}
     <div className="walk-side">
+      <button className="walk-arena" onClick={()=>api.current.travel('arena')} aria-label="Play the Arena (B)">Arena<kbd>B</kbd></button>
       <button onClick={onLeave} aria-label="Leave the game"><DoorOpen size={20}/></button>
       <button onClick={()=>setMenu(m=>!m)} aria-expanded={menu} aria-label="Game settings"><Settings size={20}/></button>
       <button onClick={()=>set('sound',!opts.sound)} aria-label={opts.sound?'Mute':'Sound on'}>{opts.sound?<Volume2 size={20}/>:<VolumeX size={20}/>}</button>

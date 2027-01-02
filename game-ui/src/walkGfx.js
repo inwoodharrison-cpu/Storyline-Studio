@@ -15,7 +15,7 @@ export const LEVEL={
   medium:{ratio:1.35,shadow:2048,rays:false,blur:true,ao:true,mirror:false,smaa:SMAAPreset.MEDIUM},
   low:{ratio:1.35,shadow:1024,ao:false,mirror:false,smaa:SMAAPreset.LOW}
 };
-export const autoLevel=()=>matchMedia('(pointer:coarse)').matches||(navigator.hardwareConcurrency||8)<6?'low':'high';
+export const autoLevel=()=>matchMedia('(pointer:coarse)').matches||(navigator.hardwareConcurrency||8)<6?'low':'medium';
 
 // A thin bright edge on the side facing away, so characters stand out from what is behind them.
 export function rimLight(root,color='#bfd8ff',strength=.5){

@@ -3,8 +3,8 @@
 const{max,min,hypot}=Math;
 
 // Open ground runs at Call of Duty speeds. Platform levels keep the faster pace their jumps were built around.
-export const OPEN={walk:4.8,sprint:6.9,tac:8.6,jump:6.6,gravity:[20,26,32]};   // gravity: held, falling, let go early
-export const LEVELS={walk:4.6,sprint:8.6,tac:10.6,jump:7.4,gravity:[18,25,34]};
+export const OPEN={walk:6.2,sprint:9.2,tac:11,jump:6.6,gravity:[20,26,32]};   // gravity: held, falling, let go early
+export const LEVELS={walk:6.2,sprint:11,tac:13,jump:7.4,gravity:[18,25,34]};
 export const SLIDE=.72,TAC=2.4;
 export const EYE={stand:.88,crouch:.6,slide:.46,dive:.42,prone:.26};
 export const BODY={stand:.9,crouch:.62,slide:.5,dive:.45,prone:.34};

@@ -38,8 +38,8 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
   let actors=[],me=null,moves=null,score=[0,0],time=LENGTH,clock=0,paused=false,locked=false,wantBoard=false,endData=null,token=0,acc=0;
   let fx=null,view={third:false,fov:78,shake:0,recoil:0,roll:0},match=null,lastLook=[0,0],orbit=0,ready=false;
 
-  const hud=createHud(host,{loadout:()=>openLoadout(),touch:(k,down,e)=>{if(k==='fire'){touch.fire=down;if(down){touch.lx=e.clientX;touch.ly=e.clientY}}else if(k==='ads'){if(down)touch.ads=!touch.ads}else if(down)press(k);else release(k)},
-    drag:e=>{turn((e.clientX-touch.lx)*.006,(e.clientY-touch.ly)*.006);touch.lx=e.clientX;touch.ly=e.clientY}});
+  const hud=createHud(host,{loadout:()=>openLoadout(),touch:(k,down,e)=>{if(k==='fire'){touch.fire=down;if(down){touch.lx=e.clientX;touch.ly=e.clientY}}else if(k==='ads'){if(me?.gun.spec.akimbo)touch.ads=down;else if(down)touch.ads=!touch.ads}else if(k==='drop'){if(down)press('left');else release('left')}else if(down)press(k);else release(k)},
+    drag:e=>{turn((e.clientX-touch.lx)*.006*flick(e.clientX-touch.lx),(e.clientY-touch.ly)*.006);touch.lx=e.clientX;touch.ly=e.clientY}});
 
   // ---------- the world ----------
   function clear(){
@@ -71,7 +71,7 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
     class Rush extends Effect{constructor(){super('ArenaRush','uniform float amt;void mainImage(const in vec4 i,const in vec2 uv,out vec4 o){if(amt<.002){o=i;return;}vec2 d=(uv-.5)*amt;vec4 s=i;for(int k=1;k<8;k++)s+=texture2D(inputBuffer,uv-d*float(k)/7.*smoothstep(.1,.7,length(uv-.5)));o=s/8.;}',{uniforms:new Map([['amt',new THREE.Uniform(0)]]),attributes:2})}}
     class Grade extends Effect{constructor(){super('ArenaGrade','uniform float seed;uniform float flash;void mainImage(const in vec4 i,const in vec2 uv,out vec4 o){vec3 c=i.rgb;float l=dot(c,vec3(.3,.59,.11));c=mix(vec3(l),c,1.14);c*=mix(vec3(.94,.98,1.09),vec3(1.06,1.,.93),smoothstep(.15,.8,l));c=mix(c,c*c*(3.-2.*c),.2);c+=(fract(sin(dot(uv,vec2(12.9898,78.233))+seed)*43758.5453)-.5)*.012;o=vec4(c+flash,i.a);}',{uniforms:new Map([['seed',new THREE.Uniform(0)],['flash',new THREE.Uniform(0)]])})}}
     rush=new Rush();const grade=new Grade();
-    composer=new EffectComposer(renderer,{frameBufferType:THREE.HalfFloatType,multisampling:low?0:4});
+    composer=new EffectComposer(renderer,{frameBufferType:THREE.HalfFloatType,multisampling:0});
     composer.addPass(new RenderPass(scene,camera));
     ao=null;if(!low){ao=new N8AOPostPass(scene,camera,1,1);Object.assign(ao.configuration,{aoRadius:.9,distanceFalloff:1,intensity:2.6,halfRes:true,transparencyAware:false});ao.configuration.color=new THREE.Color('#070a1e');ao.setQualityMode('Medium');composer.addPass(ao)}
     const wipe=new ClearPass(false,true,false),hands=new RenderPass(vm.scene,vm.camera);hands.clearPass.enabled=false;composer.addPass(wipe);composer.addPass(hands);
@@ -610,7 +610,7 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
   async function preview(){const mine=++token;let c=null;
     if(fresh!==S.map){host.querySelector(':scope>.lc')?.remove();c=document.createElement('div');c.className='lc';c.innerHTML=cover('Storyline Arena','Building the map. The first time takes longest.');host.append(c)}
     try{await loadGuns();if(mine!==token||!open||state!=='lobby'){c?.remove();return}
-      if(fresh!==S.map){c?.querySelector('.lc-bar').style.setProperty('--p',.6);await new Promise(r=>setTimeout(r,60));if(mine!==token){c?.remove();return}makeWorld(S.map)}fresh=null;orbit=0;previewGun();if(c){c.classList.add('out');setTimeout(()=>c.remove(),500)}}
+      if(fresh!==S.map){c?.querySelector('.lc-bar').style.setProperty('--p',.6);await new Promise(r=>setTimeout(r,60));if(mine!==token){c?.remove();return}makeWorld(S.map);const rt=new THREE.WebGLRenderTarget(4,4,{type:THREE.HalfFloatType}),was=renderer.getRenderTarget();renderer.setRenderTarget(rt);const built=renderer.compileAsync(scene,camera);renderer.setRenderTarget(was);await built.catch(()=>{});rt.dispose();if(mine!==token){c?.remove();return}}fresh=null;orbit=0;previewGun();if(c){c.classList.add('out');setTimeout(()=>c.remove(),500)}}
     catch(e){console.error(e);if(c)c.querySelector('.lc-line').textContent='The Arena could not load: '+(e?.message||e)}}
   // Called while the game is still loading: the guns, the map and its shaders.
   async function prepare(){await loadGuns();if(open)return;makeWorld(S.map);camera.position.set(map.X,14,map.Z*.75);camera.lookAt(0,0,0);composer.setSize(renderer.domElement.width,renderer.domElement.height,false);warm(scene,()=>composer.render(.016));sized[0]=sized[1]=0;fresh=S.map}
@@ -649,13 +649,15 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
     if(state!=='play'||paused)return;if(/^(Key[WASDCRGVFTZQLE]|Arrow|Shift|Space|Tab|Digit)/.test(e.code))e.preventDefault();keys.add(e.code);if(e.repeat)return;sfx.wake();
     if(e.code==='Space')press('jump');if(e.code==='KeyC'||e.code==='ControlLeft')press('crouch');if(e.code==='KeyZ')press('down');if(e.code==='KeyR')press('reload');if(e.code==='Digit1'||e.code==='Digit2')swapPress();if(e.code==='Digit3')swap(2);if(e.code==='KeyG')press('nade');if(e.code==='KeyQ')press('flash');if(e.code==='KeyV')knife();if(e.code==='KeyF')press('left');if(e.code==='KeyE')press('inspect');if(e.code==='KeyT')view.third=!view.third;if(e.code==='Tab')wantBoard=true;if(e.code==='ShiftLeft'||e.code==='ShiftRight')moves.tapSprint()};
   const ku=e=>{keys.delete(e.code);if(!open||!me)return;if(e.code==='Space')release('jump');if(e.code==='KeyC'||e.code==='ControlLeft')release('crouch');if(e.code==='KeyG')release('nade');if(e.code==='KeyQ')release('flash');if(e.code==='KeyR')release('reload');if(e.code==='KeyF')release('left');if(e.code==='KeyE')release('inspect');if(e.code==='Tab')wantBoard=false};
+  // A quick flick turns further than a slow drag, so a thumb can spin all the way round in mid air.
+  function flick(d){return 1+Math.min(2.2,Math.max(0,Math.abs(d)-7)/9)}
   const md=e=>{e.stopPropagation();if(state!=='play'||paused)return;sfx.wake();
     if(e.pointerType==='mouse'){if(document.pointerLockElement!==hud.look)lock();if(e.button===0)me.mouseFire=true;if(e.button===2)me.mouseAds=true;return}
     const r=host.getBoundingClientRect(),left=e.clientX-r.left<r.width*.45;try{hud.look.setPointerCapture(e.pointerId)}catch{}
     if(left&&touch.id==null){touch.id=e.pointerId;touch.ox=e.clientX;touch.oy=e.clientY;Object.assign(hud.stick.style,{opacity:1,left:e.clientX-r.left+'px',top:e.clientY-r.top+'px'})}else if(touch.lid==null){touch.lid=e.pointerId;touch.lx=e.clientX;touch.ly=e.clientY}};
   const mv=e=>{if(document.pointerLockElement===hud.look){if(Math.abs(e.movementX)+Math.abs(e.movementY)<500)turn(e.movementX*.0022,e.movementY*.0022);return}
     if(e.pointerId===touch.id){let dx=e.clientX-touch.ox,dy=e.clientY-touch.oy;const d=hypot(dx,dy),k=55;if(d>k){dx*=k/d;dy*=k/d}touch.mx=dx/k;touch.my=dy/k;hud.stick.firstChild.style.transform=`translate(${dx}px,${dy}px)`}
-    else if(e.pointerId===touch.lid){turn((e.clientX-touch.lx)*.0062,(e.clientY-touch.ly)*.0062);touch.lx=e.clientX;touch.ly=e.clientY}};
+    else if(e.pointerId===touch.lid){turn((e.clientX-touch.lx)*.0062*flick(e.clientX-touch.lx),(e.clientY-touch.ly)*.0062);touch.lx=e.clientX;touch.ly=e.clientY}};
   const mu=e=>{if(e.pointerType==='mouse'){if(me){if(e.button===0)me.mouseFire=false;if(e.button===2)me.mouseAds=false}return}if(e.pointerId===touch.id){touch.id=null;touch.mx=touch.my=0;hud.stick.style.opacity=0;hud.stick.firstChild.style.transform=''}if(e.pointerId===touch.lid)touch.lid=null};
   const wheel=e=>{e.preventDefault();if(state==='play'&&!paused&&!match.count)swapPress()};
   const plc=()=>{if(document.pointerLockElement===hud.look)locked=true;else{if(locked&&open&&state==='play')pause();locked=false}};

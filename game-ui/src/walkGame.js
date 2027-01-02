@@ -94,7 +94,7 @@ export function createGame({scene,factory,player,fx,sound,hud,store,who,tall,say
     get hearts(){return hearts},get full(){return full()},get wallet(){return wallet(s())},get invul(){return invul},get run(){return run},travel,enter,
     inside:(x,z,r)=>place.inside(x,z,r),
     // What is underfoot at this height, and which piece it is.
-    under(x,y,z,r=.3){let top=place.floor(x,z),on=null;for(const b of place.boxes)if(b.step&&b.h<=y+.1&&b.h>top&&x>b.x0-r&&x<b.x1+r&&z>b.z0-r&&z<b.z1+r){top=b.h;on=b}return{top,on}},
+    under(x,y,z,r=.3){let top=place.floor(x,z),on=null;if(place.rail&&!place.rail.on)top=Math.max(top,place.rail.floorAt(x,y,z));for(const b of place.boxes)if(b.step&&b.h<=y+.1&&b.h>top&&x>b.x0-r&&x<b.x1+r&&z>b.z0-r&&z<b.z1+r){top=b.h;on=b}return{top,on}},
     blocked(x,z,r,y,h){for(const b of place.boxes)if(x>b.x0-r&&x<b.x1+r&&z>b.z0-r&&z<b.z1+r&&y<b.h-(b.step?.08:.35)&&y+h>(b.y0??0))return true;return false},
     roof(x,y,z,h){for(const b of place.boxes)if((b.y0??0)>0&&x>b.x0&&x<b.x1&&z>b.z0&&z<b.z1&&y+h>b.y0&&y<b.y0)return true;return false},
     air:()=>1+(s().own.includes('triple')?1:0),

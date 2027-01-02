@@ -257,3 +257,9 @@
 
 /* The scores move to the right on narrower screens so the minimap never covers them. */
 @media (max-width:860px){.ar-mini{width:112px;height:112px}.ar-score{left:auto;right:10px;transform:none}.ar-feed{top:64px}}
+
+/* Phones: menus scroll under a thumb, Start match stays in reach, nothing sits on anything else. */
+.arena .ar-menu{touch-action:pan-y;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+@media (pointer:coarse){.arena .ar-drop{right:286px;bottom:12px;width:46px;height:46px}.arena .ar-flashbtn{right:232px;bottom:74px}}
+@media (pointer:coarse) and (max-height:520px){.arena .ar-ammo{top:auto;bottom:6px;left:calc(50% - 44px);right:auto;translate:-50% 0;zoom:.8}}
+@media (max-height:520px){.ar-menu.lobby header p,.ar-menu.lobby .who{display:none}.ar-menu.lobby .cols{flex:none}.arena .ar-menu.lobby .ar-go{position:sticky;bottom:0;z-index:5;flex-shrink:0}.arena .ar-menu.lobby .ar-alt.range{flex-shrink:0}}

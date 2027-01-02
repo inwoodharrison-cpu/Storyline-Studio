@@ -132,7 +132,7 @@
 @keyframes belt{from{background-position:100% 0}to{background-position:0 0}}
 @keyframes rise{from{transform:translateY(28px);opacity:0}}
 @keyframes slide{from{transform:translateX(36px);opacity:0}}
-.factory3d.full,.factory3d.walking{position:fixed;inset:0;z-index:60;height:100dvh!important;margin:0!important;border-radius:0}
+.factory3d.full,.factory3d.walking{position:fixed;inset:0;z-index:60;height:100dvh!important;min-height:0!important;margin:0!important;border-radius:0}
 .factory-full{overflow:hidden}
 .factory-full .topbar,.factory-full .mobile-nav,.factory-full .sidenav,.factory-full footer{display:none}
 .factory-full .main,.factory-full .shell{transform:none!important;opacity:1!important}

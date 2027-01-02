@@ -53,7 +53,7 @@ function house(p,{x,z,w,d=11,name,kind,trim,roof,floor='#b9875a',style=0,lane=3.
   q.flat(accent,.07,.02,d+1.2,x-1.5,.08,z+.6,0,true);q.flat(accent,.07,.02,d+1.2,x+1.5,.08,z+.6,0,true);q.ring(GLOW,1.25,.03,x,.085,z,Math.PI/2,0,true);
   const name_=board(p,name,accent,x,H+.9,z1+1.25,Math.min(w-2,8),1.15);lid.attach(name_);
   for(const s of[-1,1])lamp(p,x+s*w*.24,H-.9,z,roof);
-  p.ticks.push(()=>{const f=shared.feet.value;lid.visible=!(f.x>x0-.6&&f.x<x1+.6&&f.z>z0-.6&&f.z<z1+3.4&&f.y<H)});
+  lid.traverse(o=>o.castShadow=false);(p.rooms||=[]).push({x0,x1,z0,z1:z1+3,h:H});
   return{x,z,w,d,x0,x1,z0,z1};
 }
 
