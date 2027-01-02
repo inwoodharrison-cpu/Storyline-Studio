@@ -31,6 +31,8 @@ def stand_in(scene):
 def as_filmed(episode):
     """The scenes with the place, thing and staging the film really used, so changing one line leaves the others exactly as they were."""
     scenes = (episode.get("storyboard") or {}).get("scenes") or []
+    from studio.world_story import plan_for
+    if plan_for(episode):return scenes
     if not scenes or DEX_ASSET.is_file() or str(episode.get("idempotency_key") or "").startswith("auto-edit-"):
         return scenes
     from studio.gags import choose

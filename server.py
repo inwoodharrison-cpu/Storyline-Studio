@@ -43,7 +43,7 @@ lock=threading.RLock()
 remote_queue=remote_render.Queue(STORE,DATA,jobs,lock) if remote_render.enabled() else None
 
 def narration_providers():
-    if remote_queue:return remote_queue.providers()
+    if remote_queue:return [p for p in remote_queue.providers() if p!="world_edge"]
     tools_ready,local_voice=_local_renderer_tools()
     return [p for p,ok in (("pocket",tools_ready and pocket_status().get("configured")),("kokoro",tools_ready and kokoro_status().get("configured")),("local",tools_ready and local_voice)) if ok]
 daily_lock=threading.Lock()
@@ -129,7 +129,7 @@ def favicon():return FileResponse(ROOT/"assets"/"brand"/"favicon.ico",media_type
 
 @app.get("/manifest.webmanifest")
 def manifest():
-    icon=lambda n,s,**k:{"src":f"/game-assets/real/ui/smack-{s}.png","sizes":f"{s}x{s}","type":"image/png",**k}
+    icon=lambda n,s,**k:{"src":"/"+n+".png","sizes":f"{s}x{s}","type":"image/png",**k}
     return JSONResponse({"name":"Storyline","short_name":"Storyline","description":"Your AI video studio","start_url":"/game","scope":"/","display":"standalone","background_color":"#2a0d78","theme_color":"#2a0d78",
         "icons":[icon("icon-192",192),icon("icon-512",512),icon("icon-maskable-512",512,purpose="maskable")]},media_type="application/manifest+json")
 
@@ -307,6 +307,8 @@ def _local_renderer_tools():
 edit_queue=jarvis.Edits(DATA)
 from studio.style import Style
 style=Style(DATA)
+from studio import world_story
+world_pipeline=world_story.Pipeline(STORE,style)
 from studio.idea_bank import Bank
 bank=Bank(edit_queue.folder.parent)
 edit_queue.rewrite_old(STORE.state()["episodes"])
@@ -326,6 +328,7 @@ def _learned(orders=False,skip=None):
     return {"liked":liked[-6:],"binned":binned[-6:],"best":kit.best_lines(STORE),"recent":[[s["narration"] for s in e["storyboard"]["scenes"]] for e in STORE.state()["episodes"] if e.get("storyboard") and e["id"]!=skip and not production.stand_in(e) and (e.get("approval") or {}).get("decision")!="rejected"][-16:],**({"orders":notes.for_prompts(STORE)} if orders else {}),"style":style.for_agents()}
 
 def _awaiting_writer(episode):
+    if world_story.plan_for(episode):return False  # detailed plan is already written and structurally reviewed
     # An idea without a written script is never filmed from the stand-in template.
     if _own(episode):return not edit_queue.polished(episode["id"]) or production.stand_in(episode)
     # While the PC writer is connected, let it improve a draft before it is filmed.
@@ -338,7 +341,7 @@ def _worker_online():
 
 @app.post("/api/jarvis/command")
 def jarvis_command(payload:dict):
-    with lock:return jarvis.handle(STORE,edit_queue,payload.get("text"),payload.get("episode_id"),_worker_online(),_facts(),only_answer=payload.get("only_answer") is True)
+    with lock:return jarvis.handle(STORE,edit_queue,payload.get("text"),payload.get("episode_id"),_worker_online(),_facts(),only_answer=payload.get("only_answer") is True,world_edit=world_pipeline.request_revision)
 
 def _facts():
     from studio import knowledge
@@ -420,7 +423,7 @@ def _next_edit(writer:int=0):
     spec=edit_queue.next()
     if not spec and writer:
         busy=remote_queue.busy_episodes() if remote_queue else set()
-        ident=edit_queue.candidate(STORE.state()["episodes"],busy)
+        ident=edit_queue.candidate([e for e in STORE.state()["episodes"] if not world_story.plan_for(e)],busy)
         if ident:
             e=STORE.get_episode(ident)
             spec_out={"id":f"polish-{ident}","episode_id":ident,"request":jarvis.POLISH,"title":e["title"],"scenes":e["storyboard"]["scenes"]}
@@ -429,7 +432,7 @@ def _next_edit(writer:int=0):
     if not spec:
         state=STORE.state()
         used=[x["title"] for x in state["episodes"]][-60:]
-        if writer and production.ahead(state["episodes"],edit_queue.stuck)<production.READY and (production.agents_write() or not STORE.generate_ideas([],1)["ideas"]):
+        if writer and not style.read().get("world_story_enabled") and production.ahead(state["episodes"],edit_queue.stuck)<production.READY and (production.agents_write() or not STORE.generate_ideas([],1)["ideas"]):
             return {"edit":{"id":"ideas","used":used,"learned":_learned(writer>1),"bank":bank.fresh(used)[:8]}}
         # Everything is written: have another go at the script that has waited longest, and keep it only if it is better.
         unread=sum(1 for x in state["episodes"] if x.get("storyboard") and _own(x) and edit_queue.polished(x["id"]) and not production.stand_in(x) and style.needs_ok(x))
@@ -439,6 +442,7 @@ def _next_edit(writer:int=0):
             return {"edit":{"id":f"sharpen-{e['id']}","episode_id":e["id"],"request":"Try to beat this script","title":e["title"],"idea":e["premise"][:600],"scenes":e["storyboard"]["scenes"],"learned":_learned(writer>1,e["id"])}}
         return {"edit":None}
     e=STORE.get_episode(spec["episode_id"])
+    if world_story.plan_for(e):return {"edit":None}  # old clay editor cannot silently discard the word-timed plan
     from studio.render_job import as_filmed
     return {"edit":{**spec,"title":e["title"],"scenes":as_filmed(e)}}
 
@@ -474,7 +478,8 @@ def film_it(episode_id:int):
         e=STORE.get_episode(episode_id)
         if not e.get("storyboard") or e.get("approval"):raise WorkflowError("There is no script here to film.")
         if _awaiting_writer(e):raise WorkflowError("Wren is still writing this one.")
-        style.green(episode_id);STORE.log("owner","script_approved","complete","Read the script and said film it.",episode_id)
+        if world_story.plan_for(e) and not (e.get("render_handoff") and (e.get("review") or {}).get("passed")):raise WorkflowError("World Story has not passed its script review.")
+        style.green(episode_id,e);STORE.log("owner","script_approved","complete","Read the script and said film it.",episode_id)
     return {"ok":True}
 
 @app.post("/api/episodes/{episode_id}/again")
@@ -484,10 +489,47 @@ def film_again(episode_id:int):
         e=STORE.get_episode(episode_id)
         if not e.get("render"):raise WorkflowError("This one has not been filmed yet.")
         if e.get("approval"):raise WorkflowError("This version is finished with. Open the newest one.")
+        world=world_story.plan_for(e)
+        if world:
+            sc=world_story.scenes(world)
+            episode=STORE.create_episode({"title":e["title"],"premise":e["premise"],"idempotency_key":"world-remake-"+secrets.token_hex(12),"script":{"scenes":sc},"storyboard":{"scenes":sc,"world_plan":world}})
+            for stage in ("research","script","storyboard","review","render_handoff"):episode=STORE.advance(episode["id"],stage)
+            style.green(episode["id"],episode)
+            STORE.log("owner","script_approved","complete","Owner requested the same World Story be filmed again.",episode["id"])
+            return {"episode_id":episode["id"],"say":"The same World Story is queued for your updated PC worker."}
         scenes=[{k:v for k,v in s.items() if k not in ("beats","move")} for s in e["storyboard"]["scenes"]]
         new=jarvis.apply_edit(STORE,episode_id,e["title"],scenes,"Film it again, same script")
         style.green(new)
     return {"episode_id":new,"say":"It's in line to be filmed again. Same script, new pictures."}
+
+@app.get("/api/world-story/status")
+def world_status():return world_pipeline.status()
+
+@app.post("/api/world-story/{episode_id}/revise")
+def world_revise(episode_id:int,payload:dict):
+    with lock:
+        token=world_pipeline.request_revision(episode_id,payload.get("text"),moments=[payload["at"]] if "at" in payload else None)
+        return {"status":"sent","token":token,"say":"Revision queued. The original is preserved and the new script needs your approval."}
+
+@app.post("/api/world-story/settings")
+def world_settings(payload:dict):
+    with lock:
+        if type(payload.get("enabled")) is not bool:raise WorkflowError("Choose on or off.")
+        style.choose({"world_story_enabled":payload["enabled"]})
+        return world_pipeline.status()
+
+@app.post("/api/worker/world-story/heartbeat")
+def world_heartbeat(payload:dict):
+    world_pipeline.heartbeat(payload.get("writer"),payload.get("renderer"))
+    return {"ok":True}
+
+@app.post("/api/worker/world-story/claim")
+def world_claim(payload:dict):
+    with lock:return {"enabled":style.read()["world_story_enabled"],"task":world_pipeline.claim(payload.get("writer"),payload.get("renderer"))}
+
+@app.post("/api/worker/world-story/{token}")
+def world_submit(token:str,payload:dict):
+    with lock:return world_pipeline.submit(token,payload)
 
 @app.get("/api/style")
 def get_style():return style.read()
@@ -580,7 +622,7 @@ def episode_retry(episode_id:int):
         e=STORE.get_episode(episode_id);out=kit.retry(STORE,episode_id)
         if remote_queue and (remote_queue.jobs.get(episode_id) or {}).get("status")=="failed":remote_queue.jobs.pop(episode_id,None)
         if _awaiting_writer(e):return {**out,"say":"Wren is writing this one again first. It comes back to you to read."}
-        style.green(episode_id)
+        style.green(episode_id,e)
         busy=remote_queue.busy_episodes() if remote_queue else set()
         return {**out,"say":"It's next. Your PC will film it when it finishes the one it is on." if busy else "On it. Your PC starts filming it in a minute." if _worker_online() else "Your PC will film it as soon as it is on."}
 
@@ -593,12 +635,29 @@ def note_add(episode_id:int,payload:dict):
 
 @app.post("/api/episodes/{episode_id}/send-back")
 def note_send(episode_id:int):
-    with lock:return notes.send_back(STORE,edit_queue,episode_id,jarvis.apply_edit)
+    with lock:
+        ep=STORE.get_episode(episode_id)
+        if world_story.plan_for(ep):
+            notes.init(STORE)
+            rows=[n for n in notes.rows(STORE,notes.family(STORE,episode_id)[0]) if n["status"]=="open" and n["episode_id"]==episode_id]
+            if not rows:raise WorkflowError("Add a note first.")
+            text="; ".join(f"At {n['at']}s: {n['text'] or json.dumps(n['change'])}"+(f" (marked {notes.where(n['marks'])})" if n.get("marks") else "") for n in rows)[:1200]
+            moments=[n["at"] for n in rows] if ep.get("render") else None
+            world_pipeline.request_revision(episode_id,text,moments=moments,note_ids=[n["id"] for n in rows])
+            notes._mark(STORE,rows,"working")
+            return {"status":"sent","notes":len(rows)}
+        return notes.send_back(STORE,edit_queue,episode_id,jarvis.apply_edit)
 
 @app.post("/api/episodes/{episode_id}/tell")
 def tell_jarvis(episode_id:int,payload:dict):
     from studio import point
-    with lock:return point.tell(STORE,edit_queue,jarvis.apply_edit,episode_id,payload,_worker_online())
+    with lock:
+        ep=STORE.get_episode(episode_id)
+        if world_story.plan_for(ep):
+            notes.add(STORE,episode_id,{"at":payload.get("at",0),"text":payload.get("text"),"marks":payload.get("marks",[])})
+            if payload.get("now",True):note_send(episode_id)
+            return {"say":"Saved the exact frame note. A new World Story version will return for your approval.","episode_id":episode_id}
+        return point.tell(STORE,edit_queue,jarvis.apply_edit,episode_id,payload,_worker_online())
 
 @app.post("/api/notes/{note_id}/remove")
 def note_remove(note_id:int):return notes.remove(STORE,note_id)
@@ -639,7 +698,8 @@ def factory_floor(all:bool=False):
         # Old pre-written scripts and ideas the writer gave up on are not work in progress.
         hidden=lambda e:not e["render"] and not e["approval"] and (production.parked(e) or edit_queue.stuck(e["id"])),
         unwritten=lambda e:_own(e) and (not edit_queue.polished(e["id"]) or production.stand_in(e)),needs_ok=style.needs_ok)
-    for e in floor["episodes"]:e["writing_now"]=e["id"]==WRITING["id"] and time.time()-WRITING["at"]<1800
+    for e in floor["episodes"]:
+        e["writing_now"]=e["id"]==WRITING["id"] and time.time()-WRITING["at"]<1800
     return floor|{
         "desk":remote_queue.at_desk() if remote_queue else {},"bank":bank.fresh([x["title"] for x in STORE.state()["episodes"]][-60:])[:12]}
 
@@ -653,6 +713,7 @@ def studio_game_state():
     by_id={e["id"]:e for e in raw.get("episodes",[])}
     for episode in state["episodes"]:
         origin=by_id[episode["id"]]
+        episode["format"]="world" if world_story.plan_for(origin) else "clay"
         episode["premise"]=origin.get("premise")
         from studio.render_techniques import graphics_plan
         if episode.get("storyboard"):
@@ -810,7 +871,7 @@ def do_render(episode_id,preview,voice_provider,attempt_id,style_profile="legacy
         path.mkdir(parents=True,exist_ok=True)
         with lock:job_paths[episode_id]=path
         cast=character_library.cast_for(STORE,episode_id)
-        if cast and style_profile!="low_poly":raise WorkflowError("Pinned cast requires low-poly renderer.")
+        if cast and style_profile not in ("low_poly","world_story"):raise WorkflowError("Pinned cast requires low-poly renderer.")
         video,meta=render_story(kit.dress(STORE,build_story(e,cast,style_profile),episode_id),path,preview=preview,voice_provider=voice_provider,checkpoint_root=STORE.render_root/".checkpoints"/f"episode-{episode_id}",style_profile=style_profile)
         STORE.record_render(episode_id,video,meta)
         STORE.finish_render_job(attempt_id,"complete")
@@ -830,15 +891,22 @@ def render(episode_id:int,payload:dict):
     preview=payload.get("preview",True) is not False
     provider=payload.get("voice_provider","local")
     style_profile=payload.get("style_profile","legacy")
-    if style_profile not in ("legacy","low_poly"):raise WorkflowError("Choose a supported render style.")
-    if provider not in ("local","elevenlabs","kokoro","pocket"):raise WorkflowError("Choose a narration provider.")
+    world=world_story.plan_for(e)
+    if world:
+        if style.needs_ok(e):raise WorkflowError("Read and approve this exact World Story script before filming.")
+        style_profile="world_story";provider="world_edge"
+        if not remote_queue:raise WorkflowError("World Story filming requires the updated PC worker.")
+        if not world_pipeline.status()["worker"]["renderer"]:raise WorkflowError("The free World Story renderer is not connected.")
+    elif style_profile=="world_story" or provider=="world_edge":raise WorkflowError("Choose a World Story script first.")
+    if style_profile not in ("legacy","low_poly","world_story"):raise WorkflowError("Choose a supported render style.")
+    if provider not in ("local","elevenlabs","kokoro","pocket","world_edge"):raise WorkflowError("Choose a narration provider.")
     if remote_queue and provider not in remote_queue.providers():raise WorkflowError("Start the PC render worker with this voice installed first.")
     if provider=="elevenlabs" and not voice_configured():raise WorkflowError("Configure and authorise ElevenLabs first. No credits used.")
     if not remote_queue and provider=="pocket" and not pocket_status().get("configured"):raise WorkflowError("Install local Pocket TTS voice assets first; no paid calls made.")
     if not remote_queue and provider=="kokoro" and not kokoro_status()["configured"]:raise WorkflowError("Install local Kokoro voice assets first; no paid calls made.")
     if e["render"] and (preview or e["approval"] or e["render"].get("metadata",{}).get("quality")!="preview"):raise WorkflowError("This episode already has a render. Create a revised episode to render again.")
     cast=character_library.cast_for(STORE,episode_id)
-    if cast and style_profile!="low_poly":raise WorkflowError("Pinned cast requires low-poly renderer.")
+    if cast and style_profile not in ("low_poly","world_story"):raise WorkflowError("Pinned cast requires low-poly renderer.")
     if style_profile=="low_poly":
         from studio.render import normalise_storyboard
         if not e.get("storyboard"):raise WorkflowError("Plan an episode first.")
@@ -981,7 +1049,12 @@ async def scheduler():
         try:
             await asyncio.to_thread(STORE.run_due)
             # The game's own film studio films new scripts. The old renderer only does it if STUDIO_FILM=worker asks for it.
-            if production.enabled():await asyncio.to_thread(production.tick,STORE,narration_providers() if os.getenv('STUDIO_FILM')=='worker' else [],render,lambda e:_awaiting_writer(e) or style.needs_ok(e))
+            if remote_queue and "world_edge" in remote_queue.providers() and world_pipeline.status()["worker"]["renderer"]:
+                ident=world_story.eligible(STORE,style)
+                if ident:
+                    try:await asyncio.to_thread(render,ident,{"preview":False,"voice_provider":"world_edge","style_profile":"world_story"})
+                    except WorkflowError as exc:STORE.log("renderer","world_story_queue","blocked",str(exc)[:240],ident)
+            if production.enabled():await asyncio.to_thread(production.tick,STORE,narration_providers() if os.getenv('STUDIO_FILM')=='worker' else [],render,lambda e:bool(world_story.plan_for(e)) or _awaiting_writer(e) or style.needs_ok(e))
             else:await asyncio.to_thread(run_daily)
             n+=1
             await asyncio.to_thread(social_queue.run,STORE,poll=n%30==1)

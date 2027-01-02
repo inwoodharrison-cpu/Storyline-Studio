@@ -1,7 +1,7 @@
 """Read model for the factory floor: every recorded step of every episode."""
 import json
 
-from studio import kit, notes, social_queue
+from studio import kit, notes, social_queue, world_story
 
 STATIONS = (("research", "Research"), ("script", "Script"), ("storyboard", "Storyboard"), ("review", "Quality check"),
             ("render", "Render"), ("approval", "Your approval"), ("publish", "Publish"))
@@ -45,7 +45,7 @@ def view(store, jobs, worker_seen=None, limit=25, hidden=lambda e: False, unwrit
             posted = [dict(x) for x in c.execute("SELECT platform,url,views,created_at FROM posted WHERE episode_id=?", (row["id"],))]
             published = bool(c.execute("SELECT 1 FROM social_jobs WHERE episode_id=? AND status='published' UNION SELECT 1 FROM posted WHERE episode_id=?", (row["id"], row["id"])).fetchone())
             episodes.append({
-                "id": row["id"], "title": row["title"], "premise": row["premise"], "created_at": row["created_at"],
+                "id": row["id"], "format": "world" if world_story.plan_for(e) else "clay", "title": row["title"], "premise": row["premise"], "created_at": row["created_at"],
                 "station": "script" if not e["render"] and not e["approval"] and unwritten(row) else _station(e, published),
                 "writing": bool(not e["render"] and not e["approval"] and unwritten(row)),
                 "needs_ok": bool(e["storyboard"] and not unwritten(row) and needs_ok({**row, "render": e["render"], "approval": e["approval"]})),

@@ -1,0 +1,1 @@
+{"name":"roblox-story","version":"1.0.0","private":true,"type":"module","description":"Storyline World Story: local exact-frame original 3D films with existing cast and free Edge narration.","dependencies":{"playwright":"^1.65.1","three":"^0.187.0"}}

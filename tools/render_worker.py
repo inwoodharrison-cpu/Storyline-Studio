@@ -40,7 +40,57 @@ def providers():
     ffmpeg = shutil.which("ffmpeg")
     if ffmpeg and _has_flite(ffmpeg):
         found.append("local")
+    if not shutil.which("blender"):found=[]
+    try:
+        from studio.world_render import available
+        if available():found.append("world_edge")
+    except Exception:pass
     return found
+
+
+def world_capabilities():
+    try:
+        from studio.world_render import available
+        renderer=bool(available())
+    except Exception:renderer=False
+    try:
+        from studio.ollama_edit import model
+        writer=bool(model())
+    except Exception:writer=False
+    return {"writer":writer,"renderer":renderer}
+
+
+def world_heartbeat(url,password):
+    while True:
+        try:request(f"{url}/api/worker/world-story/heartbeat",password,json.dumps(world_capabilities()).encode(),"application/json",timeout=20)
+        except Exception:pass
+        time.sleep(45)
+
+
+def run_world_writer(url,password):
+    caps=world_capabilities()
+    try:info=request(f"{url}/api/worker/world-story/claim",password,json.dumps(caps).encode(),"application/json")
+    except urllib.error.HTTPError as exc:
+        if exc.code==404:return False # older server
+        raise
+    task=info.get("task")
+    if not task:return False
+    try:
+        from studio.world_story import generate,generate_revision
+        from studio.ollama_edit import _generate
+        tell(url,password)("writer","Writing a World Story")
+        writers_log("Writing a new rule-based World Story and word-timed shots.")
+        ask=lambda p:_generate(p,think=True,temperature=.65,num_predict=6500)
+        review=lambda p:_generate(p,think=False,temperature=.2,num_predict=550)
+        plan=generate_revision(ask,task["revision"],review) if task.get("revision") else generate(ask,task.get("recent",[]),review)
+        payload={"plan":plan}
+    except Exception as exc:
+        payload={"error":f"World Story writer: {str(exc)[:190]}"}
+    try:request(f"{url}/api/worker/world-story/{task['token']}",password,json.dumps(payload).encode(),"application/json")
+    except urllib.error.HTTPError as exc:
+        writers_log(f"World Story submission rejected ({exc.code}); no script accepted.")
+    WROTE[0]+=1
+    return True
 
 
 def multipart(meta, video):
@@ -91,13 +141,29 @@ def run_job(url, password, job):
             except Exception:
                 pass
 
-    threading.Thread(target=report, daemon=True).start()
+    if job.get("style_profile")!="world_story":threading.Thread(target=report, daemon=True).start()
     os.environ["STORYLINE_SCENE_STORE"] = str(work / "scene-store")
     os.environ.update(STORYLINE_CREWS=CREWS.get(EFFORT["now"], "1"), STORYLINE_REST=REST.get(EFFORT["now"], "0"), STORYLINE_PAUSE=str(PAUSE), STORYLINE_RENDER_TIMEOUT="172800")
     try:
-        video, meta = render_story(job["story"], out, preview=job["preview"], voice_provider=job["voice_provider"],
-                                   checkpoint_root=work / "checkpoints" / str(job["attempt_id"]),
-                                   style_profile=job["style_profile"])
+        if job.get("style_profile")=="world_story":
+            from studio.world_render import render_world
+            def on_progress(stage,done,total,picture_path=None):
+                send(stage,done,total,thumbnail(Path(picture_path)) if picture_path else None)
+            while True:
+                while PAUSE.exists():
+                    send("Paused while you use your PC");time.sleep(5)
+                try:
+                    video,meta=render_world(job["story"]["world_plan"],out,preview=job["preview"],progress=on_progress,pause=PAUSE)
+                    from studio.world_story import digest
+                    meta["renderer"]["approved_plan_sha256"]=digest(job["story"]["world_plan"])
+                    break
+                except RuntimeError as exc:
+                    if "paused" not in str(exc).lower() and not PAUSE.exists():raise
+                    send("Paused while you use your PC")
+        else:
+            video, meta = render_story(job["story"], out, preview=job["preview"], voice_provider=job["voice_provider"],
+                                       checkpoint_root=work / "checkpoints" / str(job["attempt_id"]),
+                                       style_profile=job["style_profile"])
     except Exception as exc:
         traceback.print_exc()
         body = json.dumps({"error": f"PC render failed: {exc}"[:450]}).encode()
@@ -343,6 +409,7 @@ def opening_line(url, password):
 
 
 def _edit(url, password):
+    if run_world_writer(url,password):return
     from studio import ideas
     ideas.note, ideas.at = writers_log, tell(url, password)
     try:
@@ -416,10 +483,11 @@ def run_preview(url, password):
 def main(once=False):
     url, password, extra = load_config()
     os.environ["PATH"] = os.pathsep.join([*extra, os.environ.get("PATH", "")])
-    missing = [t for t in ("blender", "ffmpeg", "ffprobe") if not shutil.which(t)]
+    missing = [t for t in ("ffmpeg", "ffprobe") if not shutil.which(t)]
     if missing:
         raise SystemExit("Missing on this PC: " + ", ".join(missing) + ". Run Setup-Render-Worker.bat again.")
     voices = ",".join(providers())
+    if not shutil.which("blender") and "world_edge" not in voices:raise SystemExit("No configured renderer. Install Blender or run Setup-World-Story.bat.")
     if not voices:
         raise SystemExit("No narration voice is installed. Run Setup-Render-Worker.bat again.")
     print(f"Connected worker for {url} (voices: {voices}). Leave this window open.", flush=True)
@@ -430,8 +498,10 @@ def main(once=False):
         time.sleep(4)
         threading.Thread(target=office, args=(url, password), daemon=True).start()
         threading.Thread(target=answer_questions, args=(url, password), daemon=True).start()
+        threading.Thread(target=world_heartbeat,args=(url,password),daemon=True).start()
     while True:
         try:
+            voices=",".join(providers())
             job = request(f"{url}/api/worker/job?providers={voices}&look={LOOK}", password)["job"]
             if job and PAUSE.exists():
                 job = None  # it keeps its place; the PC is being used
@@ -445,7 +515,7 @@ def main(once=False):
                 writers_turn()
             else:
                 try:
-                    if CARD.acquire(blocking=False):
+                    if shutil.which("blender") and CARD.acquire(blocking=False):
                         try:
                             run_preview(url, password)
                         finally:

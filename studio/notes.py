@@ -63,7 +63,19 @@ def family(store, episode_id):
 def timings(episode):
     """Where each line starts in the finished video, falling back to the planned lengths."""
     scenes = (episode.get("storyboard") or {}).get("scenes") or []
-    filmed = ((episode.get("render") or {}).get("metadata") or {}).get("scenes") or []
+    meta=(episode.get("render") or {}).get("metadata") or {}
+    from studio.world_story import plan_for
+    p=plan_for(episode); shots=meta.get("renderer",{}).get("shot_timing",[])
+    if p and shots and scenes:
+        N=len(p["lines"]);g=len(scenes);cuts=[]
+        for i in range(g):
+            low=i*N//g+1; high=(i+1)*N//g
+            group=[s for s in shots if low<=int(s["line"])<=high]
+            if not group:break
+            start=min(float(s["start"]) for s in group);end=max(float(s["end"]) for s in group)
+            cuts.append({"start":round(start,3),"seconds":round(end-start,3)})
+        if len(cuts)==g:return cuts
+    filmed = meta.get("scenes") or []
     out, start = [], 0.0
     for i, s in enumerate(scenes):
         real = filmed[i] if len(filmed) == len(scenes) and isinstance(filmed[i], dict) else {}
