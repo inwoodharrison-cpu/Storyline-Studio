@@ -1,5 +1,5 @@
 from __future__ import annotations
-import asyncio, gzip, hashlib, hmac, json, os, re, secrets, threading, time, shutil
+import asyncio, gzip, hashlib, hmac, json, math, os, re, secrets, subprocess, threading, time, shutil
 from functools import lru_cache
 from datetime import datetime, timezone
 from pathlib import Path
@@ -49,10 +49,14 @@ def narration_providers():
     return [p for p,ok in (("pocket",tools_ready and pocket_status().get("configured")),("kokoro",tools_ready and kokoro_status().get("configured")),("local",tools_ready and local_voice)) if ok]
 daily_lock=threading.Lock()
 scheduler_task=None
+push_task=None
+from studio import push,runtime_health
+push_store=push.PushStore(DATA)
+runtime_checks=runtime_health.RuntimeChecks()
 FINGERPRINTED=re.compile(r"/game-assets/assets/[A-Za-z0-9_.-]+-[A-Za-z0-9_-]{8}[.][a-z0-9]+")
 KEEPS=re.compile(r"/api/(?:episodes/\d+/(?:poster[.]jpg|clip[.]mp4)|reference/[a-z-]+[.]jpg)")
 # The logo files, and nothing else, load before sign-in: phones fetch an app icon without the password.
-BRAND={"/"+n for n in ("icon-48.png","icon-192.png","icon-512.png","icon-maskable-512.png","apple-touch-icon.png","favicon.ico","manifest.webmanifest")}
+BRAND={"/"+n for n in ("icon-48.png","icon-192.png","icon-512.png","icon-maskable-512.png","apple-touch-icon.png","favicon.ico","manifest.webmanifest","storyline-push.js")}
 # Live publishing requires explicit opt-in, approved artifacts and authenticated accounts.
 @app.middleware("http")
 async def security(request:Request,call_next):
@@ -138,8 +142,40 @@ def favicon():return FileResponse(ROOT/"assets"/"brand"/"favicon.ico",media_type
 @app.get("/manifest.webmanifest")
 def manifest():
     icon=lambda n,s,**k:{"src":"/"+n+".png","sizes":f"{s}x{s}","type":"image/png",**k}
-    return JSONResponse({"name":"Storyline","short_name":"Storyline","description":"Your AI video studio","start_url":"/game","scope":"/","display":"standalone","background_color":"#2a0d78","theme_color":"#2a0d78",
+    return JSONResponse({"id":"/game","name":"Storyline","short_name":"Storyline","description":"Your AI video studio","start_url":"/game","scope":"/","display":"standalone","background_color":"#2a0d78","theme_color":"#2a0d78",
         "icons":[icon("icon-192",192),icon("icon-512",512),icon("icon-maskable-512",512,purpose="maskable")]},media_type="application/manifest+json")
+
+@app.get("/storyline-push.js")
+def push_service_worker():
+    return FileResponse(WEB/"storyline-push.js",media_type="application/javascript",headers={"Cache-Control":"no-store","Service-Worker-Allowed":"/game"})
+
+def _push_owner():
+    if not SECRET:raise HTTPException(403,"Configure the studio owner password to use phone notifications.")
+    if not push.available():raise HTTPException(503,"Phone notifications are not available on this server.")
+
+@app.get("/api/push/key")
+def push_key():
+    _push_owner()
+    return {"public_key":push_store.public_key()}
+
+@app.post("/api/push/status")
+def push_status(payload:dict):
+    _push_owner();return push_store.status(payload.get("endpoint"))
+
+@app.post("/api/push/subscribe")
+def push_subscribe(payload:dict):
+    _push_owner()
+    with STORE.connect() as c:cursor=c.execute("SELECT COALESCE(MAX(id),0) FROM events").fetchone()[0]
+    return push_store.subscribe(payload,cursor)
+
+@app.post("/api/push/unsubscribe")
+def push_unsubscribe(payload:dict):
+    _push_owner();return push_store.unsubscribe(payload.get("endpoint"))
+
+@app.post("/api/push/test")
+def push_test(payload:dict):
+    _push_owner();return push_store.test(payload.get("endpoint"))
+
 
 @app.get("/game")
 def studio_game():
@@ -194,7 +230,7 @@ def _squeezed(path,_changed):
     return gzip.compress(Path(path).read_bytes(),6)
 
 @app.get("/health")
-def health():return {"ok":True,"version":"0.8.0","world_story_version":3,"build":str(os.getenv("RAILWAY_GIT_COMMIT_SHA","local"))[:40],"posting":"authorized_queue" if social_queue.enabled() else "locked","real_metrics":False}
+def health():return {"ok":True,"version":"0.8.0","world_story_version":4,"build":str(os.getenv("RAILWAY_GIT_COMMIT_SHA","local"))[:40],"posting":"authorized_queue" if social_queue.enabled() else "locked","real_metrics":False}
 
 def _workflow_state(*,floor_only=False):
     s=STORE.state()
@@ -563,6 +599,49 @@ def studio_backup_export():
 def world_status():
     with lock:return world_pipeline.status(dict(jobs),wardrobe_ready=not remote_queue or remote_queue.look()>=remote_render.WARDROBE_LOOK)
 
+@app.get("/api/world-story/episodes")
+def world_episodes():
+    with lock:
+        return {"episodes":world_pipeline.status(dict(jobs),wardrobe_ready=not remote_queue or remote_queue.look()>=remote_render.WARDROBE_LOOK,recent_limit=500)["recent"]}
+
+@app.get("/api/world-story/diagnostics")
+def world_diagnostics():
+    from studio.world_story import plan_for
+    eps=[e for e in STORE.state()["episodes"] if plan_for(e)]
+    return {"checks":runtime_checks.snapshot(),"scheduler_running":bool(scheduler_task and not scheduler_task.done()),"storage":runtime_health.storage(DATA),"throughput":runtime_health.throughput(eps,STORE.render_root),"publishing_locked":not social_queue.enabled()}
+
+@app.get("/api/world-story/briefs")
+def world_briefs():return world_pipeline.briefs()
+
+@app.post("/api/world-story/brief")
+def world_brief(payload:dict):
+    with lock:return world_pipeline.enqueue_brief(payload)
+
+@app.post("/api/world-story/briefs/{brief_id}/retry")
+def world_brief_retry(brief_id:int):
+    with lock:return world_pipeline.retry_brief(brief_id)
+
+@app.post("/api/world-story/briefs/{brief_id}/cancel")
+def world_brief_cancel(brief_id:int):
+    with lock:return world_pipeline.cancel_brief(brief_id)
+
+@app.post("/api/world-story/{episode_id}/retry")
+def world_render_retry(episode_id:int,payload:dict):
+    with lock:
+        ep=STORE.get_episode(episode_id)
+        if not world_story.plan_for(ep) or style.needs_ok(ep) or ep.get("approval"):
+            raise WorkflowError("Only an approved unfinalised World Story can be retried.")
+        if (ep.get("render") or {}).get("metadata",{}).get("quality")=="full":
+            raise WorkflowError("A full render is already registered.")
+        latest=STORE.render_job_state().get(str(episode_id),{})
+        if latest.get("status") not in ("failed","interrupted"):
+            raise WorkflowError("This render has no failed or interrupted attempt to retry.")
+        # Preserve previous attempt; use the same reviewed source and issue a new durable attempt.
+        result=render(episode_id,{"preview":False,"style_profile":"world_story","voice_provider":"world_edge"})
+        STORE.log("owner","world_story_retry","complete","Explicit retry of the same approved script.",episode_id)
+        return {**result,"say":"New render attempt queued; previous attempt kept."}
+
+
 @app.get("/api/world-story/{episode_id}/plan")
 def world_plan_view(episode_id:int):
     ep=STORE.get_episode(episode_id);plan=world_story.plan_for(ep)
@@ -591,13 +670,13 @@ def world_settings(payload:dict):
 @app.post("/api/worker/world-story/heartbeat")
 def world_heartbeat(payload:dict):
     if payload.get("protocol")!=2:return {"ok":False,"upgrade_required":True}
-    world_pipeline.heartbeat(payload.get("writer"),payload.get("renderer"))
+    world_pipeline.heartbeat(payload.get("writer"),payload.get("renderer"),briefs=payload.get("briefs") is True,topics=payload.get("topics") is True)
     return {"ok":True}
 
 @app.post("/api/worker/world-story/claim")
 def world_claim(payload:dict):
     if payload.get("protocol")!=2:return {"enabled":False,"task":None,"upgrade_required":True}
-    with lock:return {"enabled":style.read()["world_story_enabled"],"task":world_pipeline.claim(payload.get("writer"),payload.get("renderer"))}
+    with lock:return {"enabled":style.read()["world_story_enabled"],"task":world_pipeline.claim(payload.get("writer"),payload.get("renderer"),briefs=payload.get("briefs") is True,topics=payload.get("topics") is True)}
 
 @app.post("/api/worker/world-story/{token}/renew")
 def world_renew(token:str,payload:dict):
@@ -684,10 +763,25 @@ def walk_done(payload:dict):return walk.finish(STORE,payload.get("character"),pa
 def walk_save(payload:dict):return walk.save(STORE,payload.get("save"))
 
 @app.post("/api/ideas/own")
-def idea_own(payload:dict):return kit.own_idea(STORE,payload.get("idea"))
+def idea_own(payload:dict):
+    if style.read().get("world_story_enabled"):
+        with lock:
+            item=world_pipeline.enqueue_brief({"text":payload.get("idea"),"request_id":payload.get("request_id")})
+            return {"brief_id":item["id"],"queued":True,"say":item["say"]}
+    return kit.own_idea(STORE,payload.get("idea"))
 
 @app.get("/api/episodes/{episode_id}/post")
 def post_info(episode_id:int):return kit.post_view(STORE,episode_id)
+
+@app.post("/api/episodes/{episode_id}/caption")
+def post_caption(episode_id:int,payload:dict):return kit.save_caption(STORE,episode_id,payload)
+
+@app.get("/api/episodes/{episode_id}/delivery.zip")
+def delivery_packet(episode_id:int):
+    from studio import delivery
+    packet=delivery.create_packet(STORE,episode_id)
+    return Response(packet,media_type="application/zip",headers={"Content-Disposition":f'attachment; filename="storyline-{episode_id}-delivery.zip"',"Cache-Control":"no-store"})
+
 
 @app.post("/api/episodes/{episode_id}/posted")
 def post_done(episode_id:int,payload:dict):return kit.mark_posted(STORE,episode_id,payload.get("platform"),payload.get("url"),payload.get("views"))
@@ -695,7 +789,9 @@ def post_done(episode_id:int,payload:dict):return kit.mark_posted(STORE,episode_
 @app.post("/api/episodes/{episode_id}/retry")
 def episode_retry(episode_id:int):
     with lock:
-        e=STORE.get_episode(episode_id);out=kit.retry(STORE,episode_id)
+        e=STORE.get_episode(episode_id)
+        if world_story.plan_for(e):return world_render_retry(episode_id,{})
+        out=kit.retry(STORE,episode_id)
         if remote_queue and (remote_queue.jobs.get(episode_id) or {}).get("status")=="failed":remote_queue.jobs.pop(episode_id,None)
         if _awaiting_writer(e):return {**out,"say":"Wren is writing this one again first. It comes back to you to read."}
         style.green(episode_id,e)
@@ -1016,51 +1112,74 @@ def video(episode_id:int):
     if not path.is_relative_to(STORE.render_root) or not path.is_file() or path.stat().st_size!=r["bytes"]:raise HTTPException(404,"Render unavailable.")
     return FileResponse(path,media_type="video/mp4")
 
+media_derivative_slots=threading.BoundedSemaphore(2)
+media_derivative_lock=threading.RLock()
+media_derivative_active=set()
+
+def _video_duration(episode_id):
+    r=STORE.get_episode(episode_id).get("render") or {}
+    duration=(r.get("video_probe") or {}).get("duration_seconds")
+    if type(duration) not in (int,float) or not math.isfinite(duration) or not 0<duration<=600:
+        raise HTTPException(404,"Verified video duration unavailable.")
+    return float(duration)
+
 def _made_from(episode_id,name,*options):
-    """A small file made once from a finished video and kept beside it."""
+    """Verified video derivatives, bounded native threads, exact artifact cache and duplicate-request protection."""
     e=STORE.get_episode(episode_id);r=e.get("render")
     if not r:raise HTTPException(404,"No rendered video.")
     path=(STORE.render_root/r["path"]).resolve()
-    if not path.is_relative_to(STORE.render_root) or not path.is_file():raise HTTPException(404,"Render unavailable.")
-    out=path.with_name(name)
-    if not out.is_file():
-        import subprocess
-        part=path.with_name(f"part-{secrets.token_hex(4)}-{name}")
-        try:
-            subprocess.run(["ffmpeg","-nostdin","-v","error","-y","-i",str(path),*options,str(part)],timeout=90,check=True)
-            part.replace(out)
-        except (OSError,subprocess.SubprocessError):
-            part.unlink(missing_ok=True)
-            raise HTTPException(404,"Not available for this video.") from None
-    return out
+    if not path.is_relative_to(STORE.render_root) or not path.is_file() or path.stat().st_size!=r["bytes"]:raise HTTPException(404,"Render unavailable.")
+    sha=str(r.get("sha256",""))
+    if not re.fullmatch(r"[a-f0-9]{64}",sha):raise HTTPException(404,"Video verification receipt unavailable.")
+    out=path.with_name(sha[:16]+"-"+name)
+    if out.is_file() and out.stat().st_size>0:return out
+    key=str(out)
+    with media_derivative_lock:
+        if key in media_derivative_active:raise HTTPException(503,"This video preview is being prepared.",headers={"Retry-After":"2"})
+        media_derivative_active.add(key)
+    acquired=False;part=path.with_name(f"part-{secrets.token_hex(4)}-{name}")
+    try:
+        acquired=media_derivative_slots.acquire(timeout=3)
+        if not acquired:raise HTTPException(503,"Video preview processor busy.",headers={"Retry-After":"3"})
+        if out.is_file() and out.stat().st_size>0:return out
+        fmt=["-pix_fmt","yuvj420p"] if name.endswith(".jpg") else []
+        subprocess.run(["ffmpeg","-nostdin","-v","error","-y","-threads","1","-filter_threads","1","-filter_complex_threads","1","-i",str(path),*options,*fmt,"-threads","1",str(part)],timeout=90,check=True,capture_output=True)
+        if not part.is_file() or not part.stat().st_size:raise OSError("No preview bytes generated.")
+        part.replace(out);return out
+    except (OSError,subprocess.SubprocessError):
+        raise HTTPException(404,"Not available for this video.") from None
+    finally:
+        part.unlink(missing_ok=True)
+        if acquired:media_derivative_slots.release()
+        with media_derivative_lock:media_derivative_active.discard(key)
+
+def _derived(path,media_type):
+    # The URL may remain the same when a preview is replaced by a full version.
+    return FileResponse(path,media_type=media_type,headers={"Cache-Control":"private, max-age=60"})
 
 @app.get("/api/episodes/{episode_id}/poster.jpg")
 def poster(episode_id:int):
-    """One clear frame of a finished video for the phone screens."""
-    return FileResponse(_made_from(episode_id,"poster.jpg","-ss","1","-frames:v","1","-vf","scale=360:-2","-q:v","4"),media_type="image/jpeg",headers={"Cache-Control":"private, max-age=86400"})
+    duration=_video_duration(episode_id)
+    return _derived(_made_from(episode_id,"poster.jpg","-ss",f"{min(1.,duration*.3):.3f}","-frames:v","1","-vf","scale=360:-2","-q:v","4"),"image/jpeg")
 
 @app.get("/api/episodes/{episode_id}/clip.mp4")
 def clip(episode_id:int):
-    """The whole video, tiny and silent, so thumbnails can play without using much data."""
-    return FileResponse(_made_from(episode_id,"clip.mp4","-an","-vf","fps=12,scale=240:-2","-c:v","libx264","-preset","veryfast","-crf","30","-pix_fmt","yuv420p","-movflags","+faststart"),media_type="video/mp4",headers={"Cache-Control":"private, max-age=86400"})
+    return _derived(_made_from(episode_id,"clip.mp4","-an","-vf","fps=12,scale=240:-2","-c:v","libx264","-preset","veryfast","-crf","30","-pix_fmt","yuv420p","-movflags","+faststart"),"video/mp4")
 
 @app.get("/api/episodes/{episode_id}/strip.jpg")
 def filmstrip(episode_id:int):
-    """Twenty evenly spaced pictures in a row, for the edit timeline."""
-    r=STORE.get_episode(episode_id).get("render") or {};length=float((r.get("metadata") or {}).get("duration_seconds") or 30)
-    return FileResponse(_made_from(episode_id,"strip.jpg","-vf",f"fps={20/length:.5f},scale=72:-2,tile=20x1","-frames:v","1","-q:v","5"),media_type="image/jpeg",headers={"Cache-Control":"private, max-age=86400"})
+    length=_video_duration(episode_id)
+    return _derived(_made_from(episode_id,"strip.jpg","-vf",f"fps={20/length:.5f},scale=72:-2,tile=20x1","-frames:v","1","-q:v","5"),"image/jpeg")
 
 @app.get("/api/episodes/{episode_id}/still.jpg")
 def still(episode_id:int,at:float=0):
-    """One frame at a moment, for the before and after pictures."""
-    r=STORE.get_episode(episode_id).get("render") or {};length=float((r.get("metadata") or {}).get("duration_seconds") or 30)
-    tenth=int(max(0,min(length-.2,at if at==at else 0))*2)*5
-    return FileResponse(_made_from(episode_id,f"still-{tenth}.jpg","-ss",f"{tenth/10:.1f}","-frames:v","1","-vf","scale=300:-2","-q:v","4"),media_type="image/jpeg",headers={"Cache-Control":"private, max-age=86400"})
+    length=_video_duration(episode_id)
+    tenth=int(max(0,min(max(0,length-.05),at if math.isfinite(at) else 0))*2)*5
+    return _derived(_made_from(episode_id,f"still-{tenth}.jpg","-ss",f"{tenth/10:.1f}","-frames:v","1","-vf","scale=300:-2","-q:v","4"),"image/jpeg")
 
 @app.get("/api/episodes/{episode_id}/wave.png")
 def waveform(episode_id:int):
-    """The sound of the whole video, drawn as a strip."""
-    return FileResponse(_made_from(episode_id,"wave.png","-filter_complex","aformat=channel_layouts=mono,showwavespic=s=1440x72:colors=#ff3d9a:scale=sqrt","-frames:v","1"),media_type="image/png",headers={"Cache-Control":"private, max-age=86400"})
+    return _derived(_made_from(episode_id,"wave.png","-filter_complex","[0:a]aformat=channel_layouts=mono,showwavespic=s=1440x72:colors=#ff3d9a:scale=sqrt[out]","-map","[out]","-frames:v","1"),"image/png")
 
 @app.post("/api/episodes/{episode_id}/approve")
 def approve(episode_id:int,payload:dict):return STORE.approve(episode_id,payload.get("decision"),payload.get("notes",""))
@@ -1085,6 +1204,8 @@ def metrics(payload:dict):
 def autopilot_settings(payload:dict):return autopilot.configure(STORE,payload)
 
 def run_daily(force=False):
+    if style.read().get("world_story_enabled"):
+        return {"status":"world_story_selected","say":"World Story uses the PC writer and approved scripts. No clay draft was created."}
     with daily_lock:
         result=autopilot.run(STORE,force)
     if result and result.get("status")=="ready":
@@ -1121,39 +1242,63 @@ def publication_plan(episode_id:int):return publishing.plan(STORE.get_episode(ep
 @app.post("/api/run-due")
 def run_due():return STORE.run_due()
 
+def _dispatch_world():
+    if not remote_queue or "world_edge" not in remote_queue.providers() or not world_pipeline.status()["worker"]["renderer"]:
+        return "Waiting for the free PC renderer."
+    ident=world_story.eligible(STORE,style,wardrobe_ready=remote_queue.look()>=remote_render.WARDROBE_LOOK)
+    if not ident:return "No approved World Story is waiting for the render slot."
+    try:render(ident,{"preview":False,"voice_provider":"world_edge","style_profile":"world_story"})
+    except WorkflowError as exc:
+        STORE.log("renderer","world_story_queue","blocked",str(exc)[:240],ident)
+        raise
+    return "Approved World Story queued."
+
+def _legacy_production():
+    if style.read().get("world_story_enabled"):
+        return "Clay automation paused while World Story is selected; existing records preserved."
+    if production.enabled():
+        return production.tick(STORE,narration_providers() if os.getenv("STUDIO_FILM")=="worker" else [],render,lambda e:bool(world_story.plan_for(e)) or _awaiting_writer(e) or style.needs_ok(e))
+    run_daily()
+    return "Clay daily workflow checked."
+
 async def scheduler():
     n=0
     while True:
-        try:
-            await asyncio.to_thread(STORE.run_due)
-            await asyncio.to_thread(world_pipeline.goal_receipt)
-            # The game's own film studio films new scripts. The old renderer only does it if STUDIO_FILM=worker asks for it.
-            if remote_queue and "world_edge" in remote_queue.providers() and world_pipeline.status()["worker"]["renderer"]:
-                ident=world_story.eligible(STORE,style,wardrobe_ready=remote_queue.look()>=remote_render.WARDROBE_LOOK)
-                if ident:
-                    try:await asyncio.to_thread(render,ident,{"preview":False,"voice_provider":"world_edge","style_profile":"world_story"})
-                    except WorkflowError as exc:STORE.log("renderer","world_story_queue","blocked",str(exc)[:240],ident)
-            if production.enabled():await asyncio.to_thread(production.tick,STORE,narration_providers() if os.getenv('STUDIO_FILM')=='worker' else [],render,lambda e:bool(world_story.plan_for(e)) or _awaiting_writer(e) or style.needs_ok(e))
-            else:await asyncio.to_thread(run_daily)
-            n+=1
-            await asyncio.to_thread(social_queue.run,STORE,poll=n%30==1)
-        except Exception:pass # individual due-job failures are captured by Store
+        # A failed research/render step must not suppress unrelated checks.
+        for name,work in (("due",STORE.run_due),("goal",world_pipeline.goal_receipt),
+                          ("world_dispatch",_dispatch_world),("legacy_production",_legacy_production),
+                          ("publishing",lambda:social_queue.run(STORE,poll=n%30==1))):
+            await asyncio.to_thread(runtime_checks.call,name,work)
+        n+=1
         await asyncio.sleep(30)
 
 if remote_queue:remote_queue.mount(app)
 
+def _push_tick():
+    if not SECRET or not push.available():return "Phone notifications unavailable."
+    if not push_store.has_devices():return "No opted-in notification device."
+    push_store.tick(world_pipeline.alerts())
+    return "Notification queue checked."
+
+async def push_loop():
+    while True:
+        await asyncio.to_thread(runtime_checks.call,"phone_push",_push_tick)
+        await asyncio.sleep(30)
+
 @app.on_event("startup")
 async def start():
-    global scheduler_task
+    global scheduler_task,push_task
     # One local Storyline host owns the render slot. Persisted unfinished work
     # is an interrupted attempt unless its artifact was already registered.
     if not any(j.get("status")=="running" for j in jobs.values()):
         await asyncio.to_thread(remote_queue.restore if remote_queue else STORE.recover_render_jobs)
     scheduler_task=asyncio.create_task(scheduler())
+    if SECRET:push_task=asyncio.create_task(push_loop())
 
 @app.on_event("shutdown")
 async def stop():
     if scheduler_task:scheduler_task.cancel()
+    if push_task:push_task.cancel()
 
 if __name__=="__main__":
     import uvicorn
