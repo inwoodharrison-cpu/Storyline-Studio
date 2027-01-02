@@ -607,4 +607,4 @@ def main():
         print(key, title, tris, 'tris', os.path.getsize(os.path.join(out, key + '.glb'))//1024, 'KB', flush=True)
         if do: render(os.path.join(out, key + (('_' + tag + str(stage)) if tag else '') + '.png'))
 
-main()
+if __name__ == "__main__": main()
