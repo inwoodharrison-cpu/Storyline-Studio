@@ -1,6 +1,7 @@
 import Factory from './Factory.jsx';
+import WorldStoryPanel from './WorldStoryPanel.jsx';
 import React,{useEffect,useRef,useState} from 'react';
-import {Award,Bell,CalendarDays,ChartNoAxesCombined,Factory as Plant,Film,Lightbulb,Menu,ScrollText,Settings,Target,Users,VenetianMask,Wrench,X} from 'lucide-react';
+import {Award,Bell,CalendarDays,Globe,ChartNoAxesCombined,Factory as Plant,Film,Lightbulb,Menu,ScrollText,Settings,Target,Users,VenetianMask,Wrench,X} from 'lucide-react';
 import {ROOMS,called} from './studioFloor.js';
 import Jarvis from './Jarvis.jsx';
 import {Agents,Awards,Backstage,Calendar,Cast,Face,Missions,Research,Results,Scripts,SettingsPage,Videos,deed,num} from './Pages.jsx';
@@ -8,24 +9,24 @@ import SNAPSHOT from './snapshot.json';
 
 // Four short groups instead of one long list. Each place keeps its own colour everywhere it appears.
 const NAV=[['',[['factory','Factory',Plant,'#37d6ff']]],
- ['Make',[['workshop','Videos',Film,'#ff7a45'],['editor','Scripts',ScrollText,'#ff3d9a'],['research','Research',Lightbulb,'#37d6ff'],['characters','Cast and sets',VenetianMask,'#b085ff']]],
+ ['Make',[...(/\/smackops\/?$/.test(location.pathname)?[]:[['world-story','World Story',Globe,'#37d6ff']]),['workshop','Videos',Film,'#ff7a45'],['editor','Scripts',ScrollText,'#ff3d9a'],['research','Research',Lightbulb,'#37d6ff'],['characters','Cast and sets',VenetianMask,'#b085ff']]],
  ['Post',[['schedule','Calendar',CalendarDays,'#5f9bff'],['analytics','Results',ChartNoAxesCombined,'#48e0c2']]],
  ['Team',[['agents','Agents',Users,'#ffc24b'],['missions','Missions',Target,'#7cf29a'],['upgrades','Awards',Award,'#ffc24b']]],
  ['Studio',[['admin','Backstage',Wrench,'#aeb9dc'],['settings','Settings',Settings,'#aeb9dc']]]];
 // The big light behind each page. Yellows and oranges go brown when they are dimmed, so those pages glow pink or red instead.
-const GLOW={factory:'#0084dc',workshop:'#ff1f5a',editor:'#ff1aa3',research:'#0084dc',characters:'#a02bff',schedule:'#2f6bff',analytics:'#00958a',agents:'#ff2476',missions:'#009a72',upgrades:'#ff2b8f',admin:'#5a4bff',settings:'#5a4bff'};
+const GLOW={'world-story':'#0084dc',factory:'#0084dc',workshop:'#ff1f5a',editor:'#ff1aa3',research:'#0084dc',characters:'#a02bff',schedule:'#2f6bff',analytics:'#00958a',agents:'#ff2476',missions:'#009a72',upgrades:'#ff2b8f',admin:'#5a4bff',settings:'#5a4bff'};
 const PLACES=Object.fromEntries(NAV.flatMap(g=>g[1]).map(x=>[x[0],x]));
 const say=s=>String(s||'').replaceAll('_',' ').replace(/^./,c=>c.toUpperCase());
 const ago=v=>{const m=Math.max(0,Math.round((Date.now()-new Date(v))/6e4));return m<1?'just now':m<60?m+' min ago':m<1440?Math.round(m/60)+' h ago':new Date(v).toLocaleDateString('en-GB',{day:'numeric',month:'short'})};
 const who=k=>{const r=ROOMS.find(x=>x.key===k);return r?called(r):k==='owner'?'You':say(k)};
 function App(){
- const [data,setData]=useState(SNAPSHOT),[live,setLive]=useState(false),[stale,setStale]=useState(false),[page,setPage]=useState('factory'),[asked,setAsked]=useState(null),[epID,setEpID]=useState(SNAPSHOT.episodes[0]?.id),[menu,setMenu]=useState(false),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[events,setEvents]=useState(false);
+ const [data,setData]=useState(SNAPSHOT),[live,setLive]=useState(false),[stale,setStale]=useState(false),[page,setPage]=useState(()=>location.hash==='#world-story'?'world-story':'factory'),[reading,setReading]=useState(null),[asked,setAsked]=useState(null),[epID,setEpID]=useState(SNAPSHOT.episodes[0]?.id),[menu,setMenu]=useState(false),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[events,setEvents]=useState(false);
  const hasLive=useRef(false),main=useRef();
  const refresh=async signal=>{try{const r=await fetch('/api/game-state',{signal,credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});if(r.status===401){location.reload();return}if(!r.ok||!r.headers.get('content-type')?.includes('application/json'))throw Error('Local API unavailable');let s=await r.json();if(s.source!=='local_store'||!s.progression?.studio||!Array.isArray(s.agents))throw Error('Invalid workspace');setData(s);setLive(true);setStale(false);hasLive.current=true}catch(e){if(e.name!=='AbortError'&&hasLive.current){setStale(true);setLive(false)}}};
  useEffect(()=>{if(!/\/(game|smackops)\/?$/.test(location.pathname))return;let c=new AbortController();refresh(c.signal);const interval=setInterval(()=>{c.abort();c=new AbortController();refresh(c.signal)},3000);return()=>{clearInterval(interval);c.abort()}},[]);
  useEffect(()=>{if(!notice)return;const t=setTimeout(()=>setNotice(''),4500);return()=>clearTimeout(t)},[notice]);
  const P=data.progression,studio=P.studio,ep=data.episodes.find(e=>e.id===epID)||data.episodes[0];
- const go=p=>{if(p==='campaign')p='missions';if(p==='studio'){p='factory';setAsked({floor:1,room:-1,n:Date.now()})}setPage(p);setEvents(false);setMenu(false);setNotice('');window.scrollTo(0,0)};
+ const go=p=>{if(p==='campaign')p='missions';if(p==='studio'){p='factory';setAsked({floor:1,room:-1,n:Date.now()})}setPage(p);if(p==='world-story')history.replaceState(null,'',location.pathname+location.search+'#world-story');else if(location.hash==='#world-story')history.replaceState(null,'',location.pathname+location.search);setEvents(false);setMenu(false);setNotice('');window.scrollTo(0,0)};
  const selectEpisode=id=>setEpID(id);
  const choose=i=>{setPage('factory');setMenu(false);setAsked({floor:1,room:i,n:Date.now()})};
  const action=async(path,payload={},msg='Saved.',throwError=false)=>{if(!live||busy)return;setBusy(true);setNotice('');try{const r=await fetch(path,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const response=await r.json();if(!r.ok)throw Error(response.error||response.detail||'Request failed');await refresh();setNotice(msg);return response}catch(e){setNotice(String(e.message||'Request failed').slice(0,250));if(throwError)throw e}finally{setBusy(false)}};
@@ -54,7 +55,8 @@ function App(){
  {!live&&page!=='factory'&&<p className="say">{stale?'The studio stopped answering. This is the last thing it said, and it reconnects by itself.':'Connecting to your studio…'}</p>}
  {page==='factory'&&<Factory crew={data} visit={asked} onDecide={decide} onGo={go}/>}
  {page==='workshop'&&<Videos onDecide={decide}/>}
- {page==='editor'&&<Scripts state={data} live={live} busy={busy} onSave={saveScript}/>}
+ {page==='world-story'&&<WorldStoryPanel onRead={id=>{setReading(Number(id));go('editor')}}/>}
+ {page==='editor'&&<Scripts state={data} live={live} busy={busy} onSave={saveScript} initialId={reading}/>}
  {page==='research'&&<Research state={data} live={live} busy={busy} onSave={saveLink}/>}
  {page==='characters'&&<Cast/>}
  {page==='schedule'&&<Calendar onDecide={decide}/>}

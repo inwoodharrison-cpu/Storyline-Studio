@@ -14,7 +14,7 @@ from studio import character_library
 from studio.engine import WorkflowError
 from studio.render_job import build_story
 
-PROVIDERS = ("pocket", "kokoro", "local")
+PROVIDERS = ("pocket", "kokoro", "local", "world_edge")
 MAX_VIDEO = 300 * 1024 * 1024
 RESULT_PATH = re.compile(r"/api/worker/job/\d+/result")
 
@@ -114,6 +114,7 @@ class Queue:
                 return {"job": None}  # this PC still films the old way; wait until it has been updated
             from studio import production
             for spec in self.pending():
+                if spec["voice_provider"] not in providers.split(","):continue
                 episode = self.store.get_episode(spec["episode_id"])
                 if not production.parked(episode) and not production.stand_in(episode):
                     if style.Style(self.folder.parent).needs_ok(episode):
@@ -122,6 +123,11 @@ class Queue:
                 self._done(spec, "failed", "Skipped: this was only a placeholder script. The agents write it properly first.")
             else:
                 return {"job": None}
+            from studio.world_story import plan_for
+            world=plan_for(episode)
+            if world:
+                if spec["style_profile"]!="world_story":raise WorkflowError("World Story cannot be filmed with the legacy renderer.")
+                return {"job":{**spec,"story":{"title":episode["title"],"world_plan":world,"scenes":episode["storyboard"]["scenes"]}}}
             cast = character_library.cast_for(self.store, spec["episode_id"])
             story = build_story(episode, cast, spec["style_profile"])
             story = kit.dress(self.store, story, spec["episode_id"])
@@ -142,6 +148,21 @@ class Queue:
             details = json.loads(meta)
             if not isinstance(details, dict) or details.get("quality") != ("preview" if spec["preview"] else "full"):
                 raise WorkflowError("Uploaded render does not match the requested quality.")
+            if spec["style_profile"]=="world_story":
+                from studio.world_story import plan_for,digest,CAST
+                episode=self.store.get_episode(spec["episode_id"]);plan=plan_for(episode)
+                report=details.get("renderer",{})
+                shots=sum(len(l["shots"]) for l in plan["lines"]) if plan else 0
+                if (not plan or style.Style(self.folder.parent).needs_ok(episode) or details.get("voice_provider")!="world_edge"
+                    or not isinstance(report,dict) or report.get("name")!="world-story" or report.get("approved_plan_sha256")!=digest(plan)
+                    or report.get("qa",{}).get("status")!="passed" or report.get("qa",{}).get("issues")!=0
+                    or report.get("shots")!=shots or len(report.get("shot_timing",[]))!=shots
+                    or report.get("voice",{}).get("timing")!="provider-aligned" or set(report.get("cast",[]))!=set(CAST)
+                    or report.get("music") is not False or report.get("cut_sounds") is not False):
+                    raise WorkflowError("World Story evidence is missing or does not match the approved script.")
+                loud=report.get("loudness",{})
+                if not (-13<=float(loud.get("integrated_lufs",-99))<=-5 and float(loud.get("true_peak_dbfs",99))<=-.5):
+                    raise WorkflowError("World Story master did not pass the audio quality gate.")
             where = details.pop("where", None)
             folder = self.store.render_root / f"episode-{spec['episode_id']}-{secrets.token_hex(6)}"
             folder.mkdir(parents=True, exist_ok=True)
@@ -153,6 +174,11 @@ class Queue:
                         if size > MAX_VIDEO:
                             raise WorkflowError("Uploaded video is too large.")
                         out.write(chunk)
+                if spec["style_profile"]=="world_story":
+                    from studio.reference import ffprobe
+                    info=ffprobe(target); expected=(360,640) if spec["preview"] else (1080,1920)
+                    if (info["width"],info["height"])!=expected or not info["audio_present"] or not 30<=info["duration_seconds"]<=75:
+                        raise WorkflowError("World Story output failed actual vertical video, audio or runtime check.")
                 if isinstance(where, list) and len(where) <= 12:
                     (folder / "where.json").write_text(json.dumps(where))
                 self.store.record_render(spec["episode_id"], target, details)

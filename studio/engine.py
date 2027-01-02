@@ -544,6 +544,19 @@ class Store:
         if board_changed and board is not None:
             scenes=self._validate_scenes(board.get("scenes") if isinstance(board,dict) else board)
             board={"scenes":scenes,"duration_seconds":sum(s["seconds"] for s in scenes),"format":"9:16","generation_mode":"creator_supplied"}
+            if isinstance(payload.get("storyboard"),dict) and "world_plan" in payload["storyboard"]:
+                from studio import world_story
+                plan=world_story.validate(payload["storyboard"]["world_plan"])
+                expected=world_story.scenes(plan)
+                if " ".join(x["narration"] for x in expected)!=" ".join(x["narration"] for x in scenes):
+                    raise WorkflowError("World Story shot plan must match the approved narration.")
+                board["world_plan"]=plan
+                board["generation_mode"]="world_story"
+            elif (existing.get("creator_storyboard") or {}).get("world_plan"):
+                prior=existing["creator_storyboard"]; prior_scenes=prior["scenes"]
+                if scenes!=prior_scenes:
+                    raise WorkflowError("World Story revisions require an updated word-timed shot plan. Original saved.")
+                board=prior
         if value and board and " ".join(value["narration"].split())!=" ".join(" ".join(s["narration"] for s in board["scenes"]).split()):
             raise WorkflowError("Creator storyboard narration must match the creator script.")
         return value,board
