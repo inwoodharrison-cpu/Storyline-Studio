@@ -48,6 +48,8 @@ const join=(a,b)=>{if(!b)return a;const levels={};for(const k of new Set([...Obj
 import LoadScreen from './LoadScreen.jsx';
 export default function Walk({data,stations,next,words,blocked,onStation,onEpisode,onNext,onLeave}){
   const box=useRef(),map=useRef(),arrow=useRef(),stick=useRef(),knob=useRef();
+  // On a phone the Arena runs on a page of its own, with none of the town in memory behind it.
+  const [solo]=useState(()=>matchMedia('(pointer:coarse)').matches&&location.hash==='#arena');useEffect(()=>{if(solo)history.replaceState(null,'','#walk')},[solo]);
   const [tray,setTray]=useState(false);const full=()=>{const d=document.documentElement,go=d.requestFullscreen||d.webkitRequestFullscreen;
     if(!go){setToast('For full screen on iPhone: tap Share, then Add to Home Screen, and open it from there');return}
     if(document.fullscreenElement||document.webkitFullscreenElement)(document.exitFullscreen||document.webkitExitFullscreen).call(document);
@@ -147,7 +149,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
       deck.frame(dt,t,{who:w,speed:sp,stance:st_,air:!player.grounded,vy:player.vy,phase:player.phase,turn,tac:m.tacLeft/TAC,hearts:game.hearts,full:game.full,coins:game.wallet,pad:pad.state.on,look:OUTFITS[w][worn[w]||0],env:scene.environment,
         powers:[0,1].map(i=>({name:POWERS[w][i].name,ready:powers.ready[i],cool:POWERS[w][i].cool}))});deck.render()};
     let deckYaw=0;
-    let arena=null;const theArena=()=>arena||(arena=createArena(renderer,arenaEl.current,{toys:models,pad,who:()=>live.current.who,whoName:i=>NAMES[i],level:()=>'low',onExit:()=>setScreen('')}));
+    let arena=null;const theArena=()=>arena||(arena=createArena(renderer,arenaEl.current,{toys:models,pad,who:()=>live.current.who,whoName:i=>NAMES[i],level:()=>'low',onExit:()=>{if(solo){history.replaceState(null,'','#walk');location.reload();return}setScreen('')}}));
     const moves=createMoves(),pad=createPad();let padSprint=false,navWait=0,proneK=0,wasSprint=false,tacPose=0;
     // The same sliding along things for you, in whichever world you are in. If something has moved into you, you can always walk out.
     const glide=(dx,dz)=>{const r=RADIUS,h=player.tall*moves.m.body,hit=(x,z)=>!game.inside(x,z,r)||game.blocked(x,z,r,player.y,h),stuck=game.blocked(player.x,player.z,r,player.y,h),ok=(x,z)=>game.inside(x,z,r)&&(stuck||!game.blocked(x,z,r,player.y,h));if(ok(player.x+dx,player.z))player.x+=dx;if(ok(player.x,player.z+dz))player.z+=dz};
@@ -214,11 +216,11 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
     // Only what is on screen, plus the board, has its shaders built. Drawing everything at once ran graphics memory out.
     const warmUp=()=>{const rt=new THREE.WebGLRenderTarget(4,4,{type:THREE.HalfFloatType}),was=renderer.getRenderTarget(),shown=[boardMesh,board_.ribbon].map(o=>[o,o.visible]);
       for(const[o]of shown)o.visible=true;camera.updateMatrixWorld();renderer.setRenderTarget(rt);renderer.compile(scene,camera);renderer.setRenderTarget(was);rt.dispose();for(const[o,v]of shown)o.visible=v};
-    game.warm=()=>{try{warmUp()}catch(e){console.warn('warm-up',e)}};game.onArena=()=>{release();setScreen('arena')};
+    game.warm=()=>{try{warmUp()}catch(e){console.warn('warm-up',e)}};game.onArena=()=>{release();if(lite&&!solo){history.replaceState(null,'','#arena');location.reload();return}setScreen('arena')};
     // The factory and the city are built and warmed before the game is shown, so neither stops the game later.
     let warming=true;
     (lite?Promise.reject(null):Promise.all([world.dress(),game.places.load('backlot')])).catch(e=>e&&console.warn('load',e)).then(async()=>{const frame_=()=>new Promise(r=>setTimeout(r,30));
-      try{if(lite){await frame_();game.warm()}else{game.places.get('backlot');await frame_();game.warm();const m=theMap();m.show({place:'factory',x:0,z:2.5});m.settle();m.frame(.016,0);m.render(.016);m.hide();look_.mood(null);}}catch(e){console.warn('warm-up',e)}
+      try{if(solo){setScreen('arena')}else if(lite){await frame_();game.warm()}else{game.places.get('backlot');await frame_();game.warm();const m=theMap();m.show({place:'factory',x:0,z:2.5});m.settle();m.frame(.016,0);m.render(.016);m.hide();look_.mood(null);}}catch(e){console.warn('warm-up',e)}
       warming=false});
     window.__walk={portrait:o=>portrait(renderer,null,{...o,build:buildDirector}),map:()=>theMap(),arena:()=>theArena(),openArena:()=>setScreen('arena'),openMap:()=>setScreen('map'),outfit:(i,n)=>api.current.outfit(i,n),studio:()=>studio,renderer,scene,camera,load:()=>Promise.all([game.places.loadAll(),world.dress()]),info:()=>{renderer.info.autoReset=false;renderer.info.reset();look_.render(.016);const r={...renderer.info.render};renderer.info.autoReset=true;return r},player,cam,world,all,spawn,stage,game,powers,keys,act,near:()=>near,teleport:(x,z,yaw,y=0)=>{Object.assign(player,{x,z,y,vx:0,vz:0,vy:0,on:null});focus.set(x,y+1,z);if(yaw!=null)cam.yaw=yaw},
       // Runs the game forward without drawing, so a whole level can be checked in seconds.
@@ -290,7 +292,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
       padTick(dt);T+=dt;const t=T,l=live.current,o=l.opts;
       if(l.data&&l.data!==dataAt){dataAt=l.data;world.update(l.data,l.words)}
       since+=dt;
-      if(mode==='pick'){
+      if(mode==='pick'&&l.screen!=='arena'){
         stage.frame(t,dt,host.clientWidth,host.clientHeight);
         for(const r of world.reels)r.g.visible=false;hands.tick(0,false,{});boardMesh.visible=board_.ribbon.visible=false;board_.light.intensity=0;sound.hum(0);shared.arm.value=0;
         const name=tag.current,over=stage.tag(host.clientWidth,host.clientHeight);
@@ -529,7 +531,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
   if(failed)return <div className="walk"><p className="walk-fail">{failed}</p><button className="walk-leave" onClick={onLeave}><DoorOpen size={18}/>Leave</button></div>;
   return <div className="walk">
     <div className="walk-view" ref={box}/>
-    {ready&&phase==='pick'&&!blocked&&<CharacterSelect outfits={OUTFITS} worn={outfits} onOutfit={(i,n)=>api.current.outfit(i,n)} who={who} onPick={pickOne} onHover={i=>api.current.hover?.(i)} onSpawn={()=>{const d=document.documentElement;if(matchMedia('(pointer:coarse)').matches&&(d.requestFullscreen||d.webkitRequestFullscreen)&&!document.fullscreenElement)full();api.current.spawn()}} onLeave={onLeave}/>}
+    {ready&&phase==='pick'&&!blocked&&!solo&&<CharacterSelect outfits={OUTFITS} worn={outfits} onOutfit={(i,n)=>api.current.outfit(i,n)} who={who} onPick={pickOne} onHover={i=>api.current.hover?.(i)} onSpawn={()=>{const d=document.documentElement;if(matchMedia('(pointer:coarse)').matches&&(d.requestFullscreen||d.webkitRequestFullscreen)&&!document.fullscreenElement)full();api.current.spawn()}} onLeave={onLeave}/>}
     <div className="select-tag" ref={tag} aria-hidden="true" hidden={phase!=='pick'}/>
     <LoadScreen done={ready}/>
     <div className="walk-hud" hidden={phase!=='play'}>

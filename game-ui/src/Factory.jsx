@@ -601,7 +601,7 @@ function KitItem({id,items,onChange}){
     <div className="ep-act">{i.status!=='approved'&&<button className="btn primary" disabled={busy} onClick={()=>decide('approved')}>Approve</button>}<button className="btn outline" disabled={busy} onClick={()=>decide('rejected')}>Remove</button></div></section>;
 }
 export default function Factory({onDecide,crew,visit:asked,onGo}){
-  const [walking,setWalking]=useState(()=>/walk/.test(location.hash)),[tower,setTower]=useState(null),[reel,setReel]=useState(0),[playing,setPlaying]=useState(true),[loud,setLoud]=useState(false),[kit,setKit]=useState(null);
+  const [walking,setWalking]=useState(()=>/walk|arena/.test(location.hash)),[tower,setTower]=useState(null),[reel,setReel]=useState(0),[playing,setPlaying]=useState(true),[loud,setLoud]=useState(false),[kit,setKit]=useState(null);
   const loadKit=()=>fetch('/api/kit',{credentials:'same-origin'}).then(r=>r.json()).then(j=>setKit(j.items)).catch(()=>{});
   useEffect(()=>{if(tower!==2)return;loadKit();const t=setInterval(loadKit,8000);return()=>clearInterval(t)},[tower]);
   const enter=n=>{setOpen(null);setList(false);setMore(false);setMode('floor');setTower(Math.max(0,Math.min(3,n)))};
@@ -638,13 +638,13 @@ export default function Factory({onDecide,crew,visit:asked,onGo}){
   const decide=async(id,d)=>{if(tower!=null){setEditor(null);setOpen(null);await onDecide(id,d);await load();return}const e=data.episodes.find(x=>x.id===id),i=STATIONS.findIndex(s=>s[0]===e?.station);setEditor(null);setMode('floor');setFloor(0);setWide(false);if(i>=0)setFocus(i);setOpen(null);await onDecide(id,d);await load();if(d==='approved')setTimeout(()=>setOpen(o=>o||{type:'episode',id}),3200)};
   const next=m=>{const e=data.episodes.find(x=>x.id===m.id);if(e)m.go==='editor'?(setList(false),setEditor(e.id)):show(e)};
   // On foot the factory takes the whole window; the same panels open over it.
-  useEffect(()=>{if(!walking)return;setOpen(null);setList(false);setMore(false);setMode('floor');setTower(null);fill(true);return()=>fill(false)},[walking]);
+  useEffect(()=>{if(!walking)return;if(location.hash!=='#arena')history.replaceState(null,'','#walk');setOpen(null);setList(false);setMore(false);setMode('floor');setTower(null);fill(true);return()=>fill(false)},[walking]);
   const words=(key,title)=>{const here=(data?.episodes||[]).filter(e=>e.station===key&&e.approval!=='rejected'),n=here.length+(key==='research'?data?.bank?.length||0:0);
     return[n+' '+(key==='research'?(n===1?'idea':'ideas'):n===1?'video':'videos'),(data&&doing(data,key))||WRITERS_ROOM[key]||'']};
   const job=mine[0],jobEp=job&&data.episodes.find(x=>x.id===job.id),jobAt=jobEp?STATIONS.findIndex(s=>s[0]===jobEp.station):-1;
   const nextUp=jobAt>=0?{index:jobAt,say:job.say,title:short(jobEp.title),place:STATIONS[jobAt][1],color:STATIONS[jobAt][3]}:null;
   return <div className={'factory3d'+(full?' full':'')+(walking?' walking':'')}>
-    {walking&&<Walk data={data} stations={STATIONS} words={words} next={nextUp} blocked={!!open||!!editor} onLeave={()=>{setOpen(null);setWalking(false)}}
+    {walking&&<Walk data={data} stations={STATIONS} words={words} next={nextUp} blocked={!!open||!!editor} onLeave={()=>{history.replaceState(null,'',location.pathname);setOpen(null);setWalking(false)}}
       onStation={i=>{setFocus(i);setOpen({type:'station',index:i})}} onEpisode={id=>{const e=data?.episodes.find(x=>x.id===id);if(e)visit(e)}} onNext={()=>job&&next(job)}/>}
     {!walking&&<Scene data={data} crew={crew} focus={focus} floor={floor} wide={wide} paused={!!editor||mode==='board'||walking} selected={episode?.id} tower={tower} reel={reel} playing={playing} loud={loud} kit={kit} onPick={pick} onReady={()=>setReady(true)}/>}
     {!ready&&!walking&&<div className="factory-wait" aria-live="polite"><i/>Opening the factory</div>}
