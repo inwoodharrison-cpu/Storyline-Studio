@@ -55,8 +55,11 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
   const box=useRef(),map=useRef(),arrow=useRef(),stick=useRef(),knob=useRef();
   // On a phone the Arena runs on a page of its own, with none of the town in memory behind it.
   // Smack Ops 2 has its own address. There the town is never built, on any device.
-  const [smack]=useState(()=>/\/smackops\/?$/.test(location.pathname)),[solo]=useState(()=>smack||matchMedia('(pointer:coarse)').matches&&location.hash==='#arena');
+  const [smack]=useState(()=>/\/smackops\/?$/.test(location.pathname)),[solo]=useState(()=>smack);
   useEffect(()=>{if(smack)document.title='Smack Ops 2';else if(solo)history.replaceState(null,'','#walk')},[solo]);
+  // Browsers only allow full screen after a touch or a key, so Smack Ops takes it on the first one.
+  useEffect(()=>{if(!smack)return;const go=()=>{const d=document.documentElement;if(document.fullscreenElement||document.webkitFullscreenElement)return;try{Promise.resolve((d.requestFullscreen||d.webkitRequestFullscreen)?.call(d,{navigationUI:'hide'})).then(()=>screen.orientation?.lock?.('landscape')).catch(()=>{})}catch{}};
+    document.body.classList.add('smackops');addEventListener('pointerup',go,true);addEventListener('keydown',go,true);return()=>{removeEventListener('pointerup',go,true);removeEventListener('keydown',go,true)}},[]);
   const [tray,setTray]=useState(false);const full=()=>{const d=document.documentElement,go=d.requestFullscreen||d.webkitRequestFullscreen;
     if(!go){setToast('For full screen on iPhone: tap Share, then Add to Home Screen, and open it from there');return}
     if(document.fullscreenElement||document.webkitFullscreenElement)(document.exitFullscreen||document.webkitExitFullscreen).call(document);
@@ -248,7 +251,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
       keys.add(e.code);if(e.repeat)return;sound.wake();
       // On the board, Alt plus a key is a trick. It needs air under you.
       if(player.board&&(e.altKey||e.key==='Alt')){e.preventDefault();if(e.key==='Alt')return;const k=ride_.start(e.code,!player.grounded&&mode==='play');if(k){sound.trick();setTrick({name:k.name,n:Date.now()})}else if(TRICKS[e.code]&&player.grounded)setToast('Jump first: tricks need air');return}
-      if(e.code==='Space')jump();if(e.code==='KeyE'||e.code==='Enter')act();if(e.code==='KeyB')api.current.travel('arena');if(e.code==='KeyQ')call();if(e.code==='KeyF')wave();if(e.code==='KeyV')view();if(e.code==='KeyR'||e.code==='Digit1')power(0);if(e.code==='KeyT'||e.code==='Digit2')power(1);if(e.code==='KeyC')crouch();if(e.code==='KeyZ')prone();if(e.code==='ShiftLeft'||e.code==='ShiftRight')moves.tapSprint();if(e.code==='KeyH')ride();if(e.code==='KeyG')boogie();if(e.code==='KeyP')photo=true;if(e.code==='KeyM'||e.code==='Tab'){e.preventDefault();setScreen('map')}};
+      if(e.code==='Space')jump();if(e.code==='KeyE'||e.code==='Enter')act();if(e.code==='KeyQ')call();if(e.code==='KeyF')wave();if(e.code==='KeyV')view();if(e.code==='KeyR'||e.code==='Digit1')power(0);if(e.code==='KeyT'||e.code==='Digit2')power(1);if(e.code==='KeyC')crouch();if(e.code==='KeyZ')prone();if(e.code==='ShiftLeft'||e.code==='ShiftRight')moves.tapSprint();if(e.code==='KeyH')ride();if(e.code==='KeyG')boogie();if(e.code==='KeyP')photo=true;if(e.code==='KeyM'||e.code==='Tab'){e.preventDefault();setScreen('map')}};
     const up=e=>{if(e.key==='Alt'&&player.board)e.preventDefault();keys.delete(e.code);if(e.code==='Space')player.held=false;if(e.code==='KeyC')uncrouch()};
     // Mouse to look once clicked; on touch the left thumb walks and the right thumb looks.
     const pads=new Map(),canvas=renderer.domElement;
@@ -562,7 +565,6 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
     <div className="walk-arrow" ref={arrow} aria-hidden="true"><ArrowUp size={34} strokeWidth={3}/></div>
     {gain&&<div className="walk-gain" key={gain.n} role="status" style={{'--c':gain.color}}><b>+{gain.xp} XP</b><span>{gain.say}</span></div>}
     <div className={'walk-side'+(tray?' open':'')}>
-      <button className="walk-arena" onClick={()=>api.current.travel('arena')} aria-label="Play the Arena (B)">Arena<kbd>B</kbd></button>
       <button className="walk-more" onClick={()=>setTray(v=>!v)} aria-expanded={tray} aria-label="More buttons">{tray?'✕':'☰'}</button>
       <button className="walk-full" onClick={full} aria-label="Full screen">⛶</button>
       <button onClick={onLeave} aria-label="Leave the game"><DoorOpen size={20}/></button>

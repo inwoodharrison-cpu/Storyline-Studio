@@ -5,10 +5,11 @@ import {EffectComposer,RenderPass,ClearPass,EffectPass,Effect,BloomEffect,SMAAEf
 import {N8AOPostPass} from 'n8ao';
 import {Reflector} from 'three/addons/objects/Reflector.js';
 import {makeToy,TOYS} from '../walkToys.js';
+import {makeSoldier,loadSoldier,SKINS} from './soldier.js';
 import {animate} from '../walkAnim.js';
 import {createMoves,TAC,ledge,OPEN} from '../walkMoves.js';
 import {cover} from '../loadCover.js';
-import {GUNS,CAMOS,CLASSES,SPECIALIST_LEVEL,levelOf,canPlay,load,save,unlocked,stats,fitted,gunLevel,ATTACH,LONGSHOT,STREAK,loadGuns,makeGun,PERKS,LETHAL,TACTICAL,specFor,usable,applyClass,useChar,weapon} from './weapons.js';
+import {GUNS,CAMOS,CLASSES,SPECIALIST_LEVEL,levelOf,canPlay,load,save,unlocked,stats,fitted,gunLevel,ATTACH,LONGSHOT,STREAK,loadGuns,makeGun,PERKS,LETHAL,TACTICAL,specFor,usable,applyClass,useChar,weapon,base} from './weapons.js';
 import {KNIVES} from './knives.js';
 import {createLoadout} from './loadout.js';
 import {createGear,COUNT,ITEM} from './gear.js';
@@ -16,6 +17,9 @@ import {MOVES,moveName} from './tricks.js';
 import {createArmoury} from './armoury.js';
 import {warm} from '../walkWarm.js';
 import {buildArenaMap,MAPS} from './maps.js';
+import {loadReal,realKit} from './realMaps.js';
+import {createLobby} from './lobby3d.js';
+import {smackNames} from './smackNames.js';
 import {createNav,think,SKILL,NAMES} from './bots.js';
 import {createSfx} from './sfx.js';
 import {createHud,TEAM} from './hud.js';
@@ -33,7 +37,11 @@ function rayBox(o,d,b){let t0=0,t1=1e9,face=0,sign=0;
 function raySphere(o,d,cx,cy,cz,r){const x=o[0]-cx,y=o[1]-cy,z=o[2]-cz,b=x*d[0]+y*d[1]+z*d[2],c=x*x+y*y+z*z-r*r,h=b*b-c;if(h<0)return null;const t=-b-sqrt(h);return t>0?t:c<0?0:null}
 
 export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director',toys,pad,level=()=>'high',smack=false}){
+  if(smack){TEAM[0].name='Sentinels';TEAM[1].name='Marauders';smackNames()}
+  if(smack)who=who||(()=>0);const callsign=i=>smack?'Operator':whoName(i);
   const S=load(),sfx=createSfx(),keys=new Set(),touch={mx:0,my:0,id:null,lid:null,lx:0,ly:0,ox:0,oy:0,fire:false,ads:false};
+  // Smack Ops opens on its realistic map the first time; Storyline's Arena never shows one.
+  if(smack){if(!MAPS[S.map]?.real)S.map='skyline'}else if(MAPS[S.map]?.real)S.map='town';
   let open=false,state='off',map=null,nav=null,scene=null,camera=null,composer=null,rush=null,vm=null,ao=null,M=null;
   let actors=[],me=null,moves=null,score=[0,0],time=LENGTH,clock=0,paused=false,locked=false,wantBoard=false,endData=null,token=0,acc=0;
   let fx=null,view={third:false,fov:78,shake:0,recoil:0,roll:0},match=null,lastLook=[0,0],orbit=0,ready=false;
@@ -53,16 +61,17 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
   function makeWorld(key){
     clear();map=buildArenaMap(key);nav=createNav(map);
     const low=level()==='low';scene=new THREE.Scene();camera=new THREE.PerspectiveCamera(78,1,.08,400);
-    const pm=new THREE.PMREMGenerator(renderer);scene.environment=pm.fromEquirectangular(map.env).texture;pm.dispose();scene.background=map.env;scene.environmentIntensity=.75;scene.backgroundIntensity=.9;
-    scene.fog=new THREE.FogExp2(new THREE.Color(...map.def.sky.hor).multiplyScalar(.55),.0045);
+    const pm=new THREE.PMREMGenerator(renderer);scene.environment=pm.fromEquirectangular(map.env).texture;pm.dispose();scene.background=map.env;scene.environmentIntensity=map.real?.55:.75;scene.backgroundIntensity=map.real?.95:.9;
+    scene.fog=new THREE.FogExp2(new THREE.Color(...map.def.sky.hor).multiplyScalar(map.real?1:.55),map.real?.0062:.0045);
     scene.add(map.group);
-    const sun=new THREE.DirectionalLight(map.def.sunLight,3);sun.position.set(...map.def.sky.sun).normalize().multiplyScalar(60);sun.castShadow=true;sun.shadow.mapSize.setScalar(low?2048:4096);
+    const sun=new THREE.DirectionalLight(map.def.sunLight,map.real?map.def.sunPower:3);sun.position.set(...map.def.sky.sun).normalize().multiplyScalar(60);sun.castShadow=true;sun.shadow.mapSize.setScalar(low?2048:4096);
     const e=max(map.X,map.Z)+4;Object.assign(sun.shadow.camera,{left:-e,right:e,top:e,bottom:-e,near:10,far:140});sun.shadow.bias=-.0002;sun.shadow.normalBias=.035;sun.shadow.radius=3;
-    scene.add(sun,new THREE.HemisphereLight(map.def.fill,'#241a33',.75));
-    for(const s of[-1,1]){const p=new THREE.PointLight(s<0?'#1e7bff':'#ff7a1a',90,30,2);p.position.set(s*(map.X-6),4,0);scene.add(p)}
+    scene.add(sun,new THREE.HemisphereLight(map.def.fill,map.real?'#5a4a38':'#241a33',map.real?.32:.75));
+    for(const s of map.real?[]:[-1,1]){const p=new THREE.PointLight(s<0?'#1e7bff':'#ff7a1a',90,30,2);p.position.set(s*(map.X-6),4,0);scene.add(p)}
     const disposables=[];
     // Water far below, mirroring the whole map.
-    if(!low){const sea=new Reflector(new THREE.PlaneGeometry(320,320),{textureWidth:512,textureHeight:512,color:'#26324f',clipBias:.003});sea.rotation.x=-PI/2;sea.position.y=-6;const m=sea.material;
+    if(map.real){}
+    else if(!low){const sea=new Reflector(new THREE.PlaneGeometry(320,320),{textureWidth:512,textureHeight:512,color:'#26324f',clipBias:.003});sea.rotation.x=-PI/2;sea.position.y=-6;const m=sea.material;
       m.uniforms.time={value:0};m.fragmentShader=m.fragmentShader.replace('uniform sampler2D tDiffuse;','uniform sampler2D tDiffuse;uniform float time;').replace('vec4 base = texture2DProj( tDiffuse, vUv );','vec4 q=vUv;q.x+=sin(q.y*.9+time*1.3)*.006*q.w+sin(q.y*3.1-time*2.)*.002*q.w;q.y+=cos(q.x*1.2+time)*.005*q.w;vec4 base=texture2DProj(tDiffuse,q);');
       m.needsUpdate=true;scene.add(sea);map.ticks.push(t=>m.uniforms.time.value=t);disposables.push(sea.getRenderTarget(),m,sea.geometry)}
     else{const sea=new THREE.Mesh(new THREE.PlaneGeometry(320,320),new THREE.MeshStandardMaterial({color:'#101c3c',metalness:.9,roughness:.15}));sea.rotation.x=-PI/2;sea.position.y=-6;scene.add(sea)}
@@ -71,12 +80,14 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
     class Rush extends Effect{constructor(){super('ArenaRush','uniform float amt;void mainImage(const in vec4 i,const in vec2 uv,out vec4 o){if(amt<.002){o=i;return;}vec2 d=(uv-.5)*amt;vec4 s=i;for(int k=1;k<8;k++)s+=texture2D(inputBuffer,uv-d*float(k)/7.*smoothstep(.1,.7,length(uv-.5)));o=s/8.;}',{uniforms:new Map([['amt',new THREE.Uniform(0)]]),attributes:2})}}
     class Grade extends Effect{constructor(){super('ArenaGrade','uniform float seed;uniform float flash;void mainImage(const in vec4 i,const in vec2 uv,out vec4 o){vec3 c=i.rgb;float l=dot(c,vec3(.3,.59,.11));c=mix(vec3(l),c,1.14);c*=mix(vec3(.94,.98,1.09),vec3(1.06,1.,.93),smoothstep(.15,.8,l));c=mix(c,c*c*(3.-2.*c),.2);c+=(fract(sin(dot(uv,vec2(12.9898,78.233))+seed)*43758.5453)-.5)*.012;o=vec4(c+flash,i.a);}',{uniforms:new Map([['seed',new THREE.Uniform(0)],['flash',new THREE.Uniform(0)]])})}}
     rush=new Rush();const grade=new Grade();
+    // The film look for the real maps: deeper blacks, cool shadows, warm highlights.
+    class Film extends Effect{constructor(){super('ArenaFilm','void mainImage(const in vec4 i,const in vec2 uv,out vec4 o){vec3 c=i.rgb;float l=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(l),c,1.18);c*=mix(vec3(.9,.98,1.1),vec3(1.09,1.01,.9),smoothstep(.05,.6,l));c=mix(c,c*c*(3.-2.*c),.42);vec2 t=uv-.5;c+=(fract(sin(dot(uv,vec2(12.9898,78.233)))*43758.5453)-.5)*.014;o=vec4(max(c,0.),i.a);}')}}
     composer=new EffectComposer(renderer,{frameBufferType:THREE.HalfFloatType,multisampling:0});
     composer.addPass(new RenderPass(scene,camera));
     ao=null;if(!low){ao=new N8AOPostPass(scene,camera,1,1);Object.assign(ao.configuration,{aoRadius:.9,distanceFalloff:1,intensity:2.6,halfRes:true,transparencyAware:false});ao.configuration.color=new THREE.Color('#070a1e');ao.setQualityMode('Medium');composer.addPass(ao)}
     const wipe=new ClearPass(false,true,false),hands=new RenderPass(vm.scene,vm.camera);hands.clearPass.enabled=false;composer.addPass(wipe);composer.addPass(hands);
     composer.addPass(new EffectPass(camera,rush));
-    composer.addPass(new EffectPass(camera,new BloomEffect({mipmapBlur:true,intensity:.75,luminanceThreshold:.95,luminanceSmoothing:.2,radius:.65}),new ToneMappingEffect({mode:ToneMappingMode.NEUTRAL}),grade,new VignetteEffect({darkness:.46,offset:.3})));
+    composer.addPass(new EffectPass(camera,new BloomEffect({mipmapBlur:true,intensity:map.real?.25:.75,luminanceThreshold:.95,luminanceSmoothing:.2,radius:.65}),new ToneMappingEffect({mode:map.real?ToneMappingMode.AGX:ToneMappingMode.NEUTRAL}),map.real?new Film():grade,new VignetteEffect({darkness:.46,offset:.3})));
     composer.addPass(new EffectPass(camera,new SMAAEffect()));
     const passes={wipe,hands};
     fx=makeFx(scene,disposables,vm.flare);fx.passes=passes;fx.grade=grade;sized[0]=sized[1]=0;
@@ -123,12 +134,14 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
   function botCard(name,team){const level=1+floor(random()*40),open=set=>{const l=Object.keys(set).filter(k=>set[k].lvl<=level);return l[floor(random()*l.length)]};return{name,level,emblem:open(EMBLEMS),card:open(CARDS),color:TEAM[team].color}}
   function makeActor(name,team,toyIndex,you){
     const g=new THREE.Group(),toy=makeToy(toys[toyIndex],toyIndex,you?10:3),k=TALL/TOYS[toyIndex].height;toy.scale*=k;toy.hip*=toy.rig?k:1;toy.root.scale.setScalar(toy.scale);g.add(toy.root);scene.add(g);
+    // Smack Ops fields real soldiers in place of the cast.
+    let soldier=null;if(smack){const names=Object.keys(SKINS);soldier=makeSoldier('bot',you?(S.skin||'wraith'):team===0?'nightops':(toyIndex%2?'desert':'woodland'));if(soldier){g.remove(toy.root);toy.root=soldier.root;g.add(soldier.root)}}
     const color=TEAM[team].color,ring=new THREE.Mesh(new THREE.TorusGeometry(.5,.035,8,40),new THREE.MeshBasicMaterial({color:new THREE.Color(color).multiplyScalar(2.6)}));ring.rotation.x=-PI/2;ring.position.y=.04;g.add(ring);
     // A team coloured battle harness, so friend and foe read at a glance.
-    const harness=new THREE.Mesh(new THREE.TorusGeometry(.27,.045,10,32),new THREE.MeshStandardMaterial({color,emissive:color,emissiveIntensity:1.5,roughness:.4,metalness:.5}));harness.rotation.x=PI/2;harness.position.y=.86;harness.scale.set(1.1,.85,1);g.add(harness);
+    const harness=new THREE.Mesh(new THREE.TorusGeometry(.27,.045,10,32),new THREE.MeshStandardMaterial({color,emissive:color,emissiveIntensity:1.5,roughness:.4,metalness:.5}));harness.rotation.x=PI/2;harness.position.y=.86;harness.scale.set(1.1,.85,1);if(!soldier)g.add(harness);
     let label=null;if(!you){label=tag(name,team===0?'#8cc4ff':'#ffb072');label.position.y=TALL+.42;label.visible=team===0;g.add(label)}
     const holder=new THREE.Group();g.add(holder);
-    return{name,team,you,g,toy,ring,label,holder,x:0,y:0,z:0,vx:0,vy:0,vz:0,yaw:0,pitch:0,grounded:true,alive:true,hp:100,safe:0,respawn:0,height:TALL,phase:0,air:0,poseK:1,die:0,firedAt:-9,hurtAt:-9,by:null,helpers:new Map(),streak:0,lastKill:-9,multi:0,nemesis:null,
+    return{name,team,you,g,toy,soldier,ring,label,holder,x:0,y:0,z:0,vx:0,vy:0,vz:0,yaw:0,pitch:0,grounded:true,alive:true,hp:100,safe:0,respawn:0,height:TALL,phase:0,air:0,poseK:1,die:0,firedAt:-9,hurtAt:-9,by:null,helpers:new Map(),streak:0,lastKill:-9,multi:0,nemesis:null,
       stats:{score:0,kills:0,deaths:0,assists:0,heads:0},ai:{target:null,seen:0,scan:random()*.2,path:[],repath:0,strafe:1,strafeT:0,burst:0,check:1,was:null,last:null,lastT:0,errX:0,errY:0},want:{mx:0,mz:0,fire:false},jumpBuf:0,launched:false,gun:null,guns:[],ads:0,cool:0,reload:0,bolt:0,swapT:0};
   }
   function arm(a,key,camo='stock',spare,att=[]){
@@ -155,7 +168,7 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
   // Hand a fighter the class: two guns, their equipment and perks.
   const has=(a,k)=>a.perks?.includes(k);
   function giveClass(a,c){
-    const primary=arm(a,c.gun,c.camo,undefined,c.att),sid=c.second||'pistol',second=arm(a,sid,c.pcamo,undefined,sid==='pistol'?(c.kit==='knife'?['tknife']:c.kit==='akimbo'?['akimbo']:[]):[]);if(c.gun==='premiere')primary.spare=12;
+    const primary=arm(a,c.gun,c.camo,undefined,c.att),sid=c.second||'pistol',second=arm(a,sid,c.pcamo,undefined,base(sid)==='pistol'?(c.kit==='knife'?['tknife']:c.kit==='akimbo'?['akimbo']:[]):[]);if(c.gun==='premiere')primary.spare=12;
     a.guns=[primary,second];a.premiere=false;a.cls=c.gun;a.perks=[...c.perks];a.lethal=c.lethal;a.tac=c.tac;a.nades=COUNT[c.lethal];a.tacs=COUNT[c.tac];
     if(a===me){me.scope=c.scope;moves.m.tacMax=has(me,'longtake')?TAC*2:TAC;moves.m.tacLeft=moves.m.tacMax}
   }
@@ -163,17 +176,17 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
   // The 3D armoury behind the class menu.
   let armoury=null;
   const loadout=createLoadout(hud.menu,sfx);
-  const openArmoury=()=>{armoury||(armoury=createArmoury(renderer,map.env,{low:level()==='low',camoFor,locked:k=>!canPlay(S,k)}))};
+  const openArmoury=()=>{armoury||(armoury=createArmoury(renderer,map?.env||Object.values(realKit().sky)[0]?.tex,{low:level()==='low',camoFor,locked:k=>!canPlay(S,k)}))};
   const shutArmoury=()=>{armoury?.dispose();armoury=null};
   let shut=null;
   function chooseClass(title,back,action){
     openArmoury();hud.playing(false);shut=back;
-    loadout.show(S,{title,action,who:whoName(who()),back,deploy:pickClass,changed:c=>{save(S);armoury?.recamo({gun:c.gun,list:c.att,preview:c.preview,previewGun:c.previewGun})}});
+    loadout.show(S,{title,action,who:callsign(who()),back,deploy:pickClass,changed:c=>{save(S);armoury?.recamo({gun:c.gun,list:c.att,preview:c.preview,previewGun:c.previewGun})}});
   }
   // Open Create a Class from anywhere in the Arena.
   function openLoadout(){
     if(!ready&&state!=='lobby')return;
-    if(state==='lobby'){if(!map)return;chooseClass('Create a Class',()=>{shutArmoury();toLobby()},'Use this class');return}
+    if(state==='lobby'){if(!map&&!smack)return;chooseClass('Create a Class',()=>{shutArmoury();toLobby()},'Use this class');return}
     if(state!=='play')return;
     if(!paused){paused=true;keys.clear();me.mouseFire=me.mouseAds=false;unlock()}
     chooseClass('Create a Class',backToMatch,me.alive&&!match.count?'Use from next life':'Use this class');
@@ -199,7 +212,7 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
     const list=map.spawns[a.team],foes=actors.filter(o=>o.team!==a.team&&o.alive);
     let best=list[floor(random()*list.length)],far=-1;
     if(!first)for(const s of list){const d=min(40,...foes.map(o=>hypot(o.x-s.x,o.z-s.z)))+random()*6;if(d>far){far=d;best=s}}else best=list[actors.filter(o=>o.team===a.team).indexOf(a)%list.length];
-    Object.assign(a,{x:best.x,y:0,z:best.z,vx:0,vy:0,vz:0,yaw:best.yaw,pitch:0,alive:true,hp:100,slow:0,burn:0,windup:null,flourish:null,reverse:0,zoom:false,xDown:null,seq:null,chain:[],throwT:0,melee:0,flip:0,flipHold:null,swapT:0,swapTo:null,safe:first?0:1.6,die:0,grounded:true,launched:false,ads:0,cool:0,by:null,nades:COUNT[a.lethal]??2,tacs:COUNT[a.tac]??2,airSpin:0,offHigh:false,blind:0,sprintOut:0,loaded:false,nadeT:6+random()*18,breath:1});a.helpers.clear();a.g.visible=true;a.g.rotation.set(0,best.yaw+PI,0);a.toy.root.rotation.set(0,0,0);
+    Object.assign(a,{x:best.x,y:0,z:best.z,vx:0,vy:0,vz:0,yaw:best.yaw,pitch:0,alive:true,hp:100,slow:0,burn:0,flame:null,windup:null,flourish:null,reverse:0,inspect:0,zoom:false,xDown:null,seq:null,chain:[],throwT:0,melee:0,flip:0,flipHold:null,swapT:0,swapTo:null,safe:first?0:1.6,die:0,grounded:true,launched:false,ads:0,cool:0,by:null,nades:COUNT[a.lethal]??2,tacs:COUNT[a.tac]??2,airSpin:0,offHigh:false,blind:0,sprintOut:0,loaded:false,nadeT:6+random()*18,breath:1});a.helpers.clear();a.g.visible=true;a.g.rotation.set(0,best.yaw+PI,0);a.toy.root.rotation.set(0,0,0);
     for(const g of a.guns)fill(g);
     if(a.mark){Object.assign(a,{x:a.mark.x,y:a.mark.y,z:a.mark.z,yaw:a.mark.yaw});a.mark=null}
     if(a===me){if(a.nextClass){giveClass(a,myClass());a.nextClass=null}match.cam=null}
@@ -240,16 +253,17 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
   function shoot(a,origin,dir,info){
     const g=a.gun,spec=g.spec,d=[dir.x,dir.y,dir.z],w=trace(origin,d);let list=bodies(origin,d,a,w.t),wall=null,stop=w.t;
     // Thin cover does not stop a bullet; it takes the sting out of it.
-    if(w.hit?.box){const out=exitOf(origin,d,w.hit.box),thick=out-w.t;if(thick<=(PIERCE[g.key]||0)){const from=origin.map((v,i)=>v+d[i]*(out+.02)),next=trace(from,d);wall={at:w.t,face:w.hit,point:V(...origin).addScaledVector(dir,w.t)};stop=out+.02+next.t;list=[...list,...bodies(origin,d,a,stop).filter(h=>h.t>out)]}}
+    if(w.hit?.box){const out=exitOf(origin,d,w.hit.box),thick=out-w.t;if(thick<=((PIERCE[base(g.key)]||0)*(spec.pierce||1))){const from=origin.map((v,i)=>v+d[i]*(out+.02)),next=trace(from,d);wall={at:w.t,face:w.hit,point:V(...origin).addScaledVector(dir,w.t)};stop=out+.02+next.t;list=[...list,...bodies(origin,d,a,stop).filter(h=>h.t>out)]}}
     const muzzle=a===me&&!view.third?V(...origin).addScaledVector(dir,.7).add(V(.12*cos(a.yaw)*(1-a.ads),-.12*(1-a.ads*.8),-.12*sin(a.yaw)*(1-a.ads))):a.holder.localToWorld(V(0,0,.7));
     let end=V(...origin).addScaledVector(dir,stop),kills=0;
-    const victims=g.key==='sniper'?list.slice(0,2):list.slice(0,1),sparks=[];
+    const victims=base(g.key)==='sniper'?list.slice(0,2):list.slice(0,1),sparks=[];
     for(const h of victims){const t=h.t,far=max(0,min(1,(t-14)/26)),dmg=(spec.dmg[0]+(spec.dmg[1]-spec.dmg[0])*far)*(h.head?spec.head:1)*(a.you?1:M.skill.hurt)*(wall&&h.t>wall.at?.6:1);
       const at=V(...origin).addScaledVector(dir,t);sparks.push(()=>fx.burst(at.x,at.y,at.z,h.head?'#ffd23f':'#ff5a4d',h.head?26:14,3,.07,8,.4));
-      if(damage(h.a,dmg,a,{head:h.head,dist:t,gun:spec.name,key:g.key,collateral:kills>0,wallbang:!!wall&&t>wall.at,...info}))kills++}
+      if(damage(h.a,dmg,a,{head:h.head,dist:t,gun:spec.name,key:g.key,collateral:kills>0,wallbang:!!wall&&t>wall.at,...info}))kills++;
+      else if(spec.burn&&h.a.alive)h.a.flame={n:3,t:.5,by:a,gun:spec.name,key:g.key}}
     if(wall){const p=wall.point;sparks.push(()=>{fx.burst(p.x,p.y,p.z,'#ffca7a',10,3,.045,10,.3);fx.puff(p.x,p.y,p.z,'#8890b0',.14,1.2,.45,.4)})}
     if(!victims.length&&w.hit&&!wall){const n=V(w.hit.face===0?w.hit.sign:0,w.hit.face===1?w.hit.sign:0,w.hit.face===2?w.hit.sign:0);const e=end;sparks.push(()=>{fx.hole(e,n);fx.burst(e.x,e.y,e.z,'#ffca7a',8,2.6,.045,10,.3);fx.puff(e.x,e.y,e.z,'#8890b0',.12,1.1,.45,.35)})}
-    else if(victims.length&&g.key!=='sniper')end=V(...origin).addScaledVector(dir,victims[0].t);
+    else if(victims.length&&base(g.key)!=='sniper')end=V(...origin).addScaledVector(dir,victims[0].t);
     const land=()=>{for(const f of sparks)f()},to=end.clone();
     if(g.key==='premiere')fx.bullet(muzzle,to,'#ff7a1a',{speed:70,size:3},()=>{land();explode(to,spec.blast,130,a,spec.name,'#ff7a1a',g.key)});
     else fx.bullet(muzzle,to,a.team===0?'#8fd0ff':'#ffb060',ROUND[spec.sound],land);
@@ -292,9 +306,9 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
     hud.feed(self?v:by,v,self?info.gun||'fell':info.gun||'',info.head);
     if(!self&&by!==me){by.stats.score+=info.head?150:100;by.multi=clock-by.lastKill<4?by.multi+1:1;by.lastKill=clock}
     if(by===me&&!self){
-      const blink=info.ads!=null;sfx.kill();if(info.head)sfx.head();
+      const blink=info.ads!=null;sfx.kill();if(vm?.gun){vm.gun.level?.(me.streak);vm.gun.heat?.(1.6)}if(info.head)sfx.head();
       xp('Kill',100);const medals=[];if(info.head)medals.push(['Headshot',50]);
-      if(info.key==='sniper'){if(info.ads<.2)medals.push(['No scope',100]);else if(info.quick)medals.push(['Quickscope',75])}
+      if(base(info.key)==='sniper'){if(info.ads<.2)medals.push(['No scope',100]);else if(info.quick)medals.push(['Quickscope',75])}
       if(info.spin)medals.push([info.spin+' trick shot',info.spin>=1440?750:info.spin>=1080?500:info.spin>=720?300:150]);if(info.air)medals.push([info.pad?'Pad shot':'Mid-air',50]);if(info.slide)medals.push(['Slide kill',25]);if(info.dist>30&&blink)medals.push(['Longshot',50]);if(info.collateral)medals.push(['Collateral',100]);if(info.wallbang)medals.push(['Wallbang',50]);
       if(has(me,'unit')){for(const w of me.guns)w.spare=min(w.spec.spare,w.spare+w.spec.mag);me.nades=min(2,me.nades+1);me.tacs=min(2,me.tacs+1)}
       if(!match.first){match.first=true;medals.push(['First blood',50])}
@@ -311,13 +325,13 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
         if(got){match.unlocks.push(weapon(key).name+': '+got.name);hud.say('Camo unlocked',got.name+' for the '+weapon(key).name,got.b);sfx.medal()}
         else if(GUNS[key]&&gunLevel(S,key)>lvl){const a=ATTACH.find(x=>x.level===gunLevel(S,key));if(a){match.unlocks.push(weapon(key).name+' level '+a.level+': '+a.name);hud.say(weapon(key).name+' level '+a.level,a.name+' unlocked','#46b4ff')}}}
       if(me.streak===3){me.uav=22;hud.say('UAV online','Enemies show on your map','#46b4ff');sfx.medal()}
-      if(me.streak===5){if(me.cls==='premiere'){me.guns[0].spare+=8;hud.say('Resupply','Eight more rounds.','#ff7a1a')}else{const g=arm(me,'premiere','stock',0);g.camo='stock';me.guns[2]=g;me.premiere=true;equip(me,2);hud.say('The Premiere','Four rounds. Make them count.','#ff7a1a')}sfx.medal()}
-      if(me.streak===7){match.strike=1.6;hud.say('Reshoot incoming','Air strike on every enemy','#46b4ff');sfx.medal()}
+      if(me.streak===5){if(me.cls==='premiere'){me.guns[0].spare+=8;hud.say('Resupply','Eight more rounds.','#ff7a1a')}else{const g=arm(me,'premiere','stock',0);g.camo='stock';me.guns[2]=g;me.premiere=true;equip(me,2);hud.say(smack?'Rocket launcher':'The Premiere','Four rounds. Make them count.','#ff7a1a')}sfx.medal()}
+      if(me.streak===7){match.strike=1.6;hud.say(smack?'Air strike incoming':'Reshoot incoming','Air strike on every enemy','#46b4ff');sfx.medal()}
     }
     if(by===me&&v!==me){const done=(me.chain||[]).filter(c=>clock-c.at<5);if(done.length){xp([...new Set(done.map(c=>moveName(c.key)))].join(' + '),25*done.length);me.chain=[]}
       // A trick shot plays straight back, then the match carries on.
       if(info.spin){const c=makeCam(me,v,info,1.7,'trick');if(c)match.cam=c}}
-    if(v===me){match.life={};cancelReload(me);me.windup=null;if(!self){if(!match.cam?.freeze)match.cam=makeCam(by,me,info,.9);me.respawn=match.cam?4.4:3.2}me.nemesis=by===me?null:by;me.streak=0;me.uav=0;match.killer={by:self?'Yourself':by.name,gun:info.gun||'',card:self?null:by.pc};moves.stand();vm.S.lower=1;touch.fire=false}else v.streak=0;
+    if(v===me){match.life={};cancelReload(me);me.windup=null;if(!self){if(!match.cam?.freeze)match.cam=makeCam(by,me,info,.9);me.respawn=match.cam?4.4:3.2}me.nemesis=by===me?null:by;me.streak=0;me.uav=0;vm?.gun?.level?.(0);match.killer={by:self?'Yourself':by.name,gun:info.gun||'',card:self?null:by.pc};moves.stand();vm.S.lower=1;touch.fire=false}else v.streak=0;
     if(!match.practice&&(score[0]>=GOAL||score[1]>=GOAL)){
       // The last kill is played back before the final screen.
       if(!(match.ending>0)){match.cam=self?null:makeCam(by,v,info,info.spin?1.9:.9,'final');match.ending=match.cam?.6:1}}
@@ -333,7 +347,7 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
   function swap(to){const base=me.swapTo??me.slot,next=to??(base+1)%me.guns.length;if(!me.guns[next]||!me.alive||next===base)return;
     cancelReload(me);me.bolt=0;me.flourish=null;sfx.swap();
     if(next===me.slot){me.swapTo=null;me.swapOut=0;me.swapDraw=me.swapT=.16;return}
-    const q=has(me,'quick')?.6:1,out=OUT[me.gun.key]*q,draw=DRAW[me.guns[next].key]*q;me.swapTo=next;me.swapOut=out;me.swapDraw=draw;me.swapT=out+draw}
+    const q=has(me,'quick')?.6:1,out=OUT[base(me.gun.key)]*q,draw=DRAW[base(me.guns[next].key)]*q;me.swapTo=next;me.swapOut=out;me.swapDraw=draw;me.swapT=out+draw}
   // A move you pulled off: shown on screen, ticked on the range, and paid out if a kill follows.
   function did(key){if(!me)return;me.chain=(me.chain||[]).filter(c=>clock-c.at<5);me.chain.push({key,at:clock});hud.move(moveName(key));sfx.ui();
     if(match?.practice&&!match.done.has(key)){match.done.add(key);hud.range(MOVES,match.done);sfx.medal()}}
@@ -350,7 +364,7 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
     if(me.bolt>.08&&me.bolt<.85&&me.gun.spec.bolt){const skree=now-(me.reloadedAt??-9)<2.5;me.swappedAt=now;snap(other());did(skree?'skree':'boltnac');return}
     const seq=me.seq;me.seq=null;
     if(seq&&now-seq.at<.32){const g=me.guns[seq.from],recent=now-(me.sprintSwapAt??-9)<2.5;snap(seq.from,.14);
-      if(g.key==='shotgun'&&recent){flair('roll',.62);me.swapT=me.swapDraw=0;did('roll');sfx.bolt()}
+      if(base(g.key)==='shotgun'&&recent){flair('roll',.62);me.swapT=me.swapDraw=0;did('roll');sfx.bolt()}
       else if(g.spec.tknife&&seq.sprint){flair('catwalk',.6);me.swapT=me.swapDraw=0;did('catwalk')}
       else if(g.spec.tknife&&recent){flair('flip',.55);me.swapT=me.swapDraw=0;did('flip')}
       else{flair('snap',.22);did('yy')}return}
@@ -364,7 +378,7 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
     if(now-(me.shotAt??-9)<1&&now-(me.swappedAt??-9)<.6){snap(me.swapTo??me.slot,.06);did('moni');me.shotAt=null;return}
     if(g.spec.akimbo&&me.sprinting){const r=now-(me.fireR??-9)<1.6,l=now-(me.fireL??-9)<1.6;if(r||l){flair('twist',.55);did(r&&l?'twist':r?'righty':'lefty')}}
     if(g.ammo>=g.spec.mag&&!me.reload&&!me.swapT){me.reverse=.001;sfx.reload(1.1,false);did('reverse');return}
-    if(g.key==='sniper'&&me.ads>.72)me.zoom=true;
+    if(base(g.key)==='sniper'&&me.ads>.72)me.zoom=true;
     reload(me)}
   function trickState(dt){
     const a=me;if(a.flourish){a.flourish.k+=dt/a.flourish.time;if(a.flourish.k>=1)a.flourish=null}
@@ -375,7 +389,7 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
     windup(dt)}
   // How far the gun is lowered, 0 to 1, while changing weapons.
   const holster=a=>!a.swapT?0:a.swapT>a.swapDraw?1-(a.swapT-a.swapDraw)/a.swapOut:a.swapT/a.swapDraw;
-  const swayNow=a=>{if(a!==me||a.gun.key!=='sniper'||a.ads<.72)return[0,0];
+  const swayNow=a=>{if(a!==me||base(a.gun.key)!=='sniper'||a.ads<.72)return[0,0];
     // The scope settles in late, so a quickscope stays true.
     const ramp=max(0,min(1,(clock-me.adsAt-a.gun.spec.aim-.3)/.5)),st=moves.m.stance;
     const A=.0085*ramp*(st==='prone'?.35:st==='crouch'?.6:1)*(1+min(1,(a.speed||0)/3))*(has(a,'steady')?.6:1)*(a.holding?.06:a.breath<=0?1.8:1);
@@ -389,16 +403,16 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
     g.ammo--;a[ck]=60/g.spec.rpm+Math.max(a[ck]||0,-.017);a.firedAt=clock;if(a.safe>0)a.safe=0;
     const origin=eyeOf(a),spec=g.spec,aimed=a.ads;
     let spread=spec.ads+(spec.hip-spec.ads)*(1-min(1,max(0,(aimed-.45)/.4)));
-    if(a===me&&g.key==='sniper'&&aimed>.55&&clock-me.adsAt<spec.aim*1.7)spread=0;   // the quickscope window
+    if(a===me&&base(g.key)==='sniper'&&aimed>.55&&clock-me.adsAt<spec.aim*1.7)spread=0;   // the quickscope window
     const moving=hypot(a.vx,a.vz);if(aimed<.5){spread*=1+min(1,moving/8)*.5+(a.grounded?0:.35);if(a===me&&moves.m.stance!=='stand')spread*=.65}
     // A trick shot is a no scope: spun off a drop and fired from the hip. The rifle holds a tight cone for it, so it lands when you are on them.
-    const noScope=aimed<.2,spun=a===me&&noScope?trickSpin():0;if(spun&&g.key==='sniper')spread=.008;
+    const noScope=aimed<.2,spun=a===me&&noScope?trickSpin():0;if(spun&&base(g.key)==='sniper')spread=.008;
     const drift=swayNow(a),yaw=a.yaw+drift[0]+(random()-.5)*spread*2,pitch=a.pitch+drift[1]+(a===me?view.recoil:0)+(random()-.5)*spread*2;
     const dir=V(-sin(yaw)*cos(pitch),sin(pitch),-cos(yaw)*cos(pitch));
     const info=a===me?{ads:aimed,quick:clock-me.adsAt<spec.aim+.35,air:!a.grounded,pad:a.launched,spin:spun,slide:moves.m.stance==='slide'}:{};
     if(spec.pellets)blast(a,origin,dir,info);else shoot(a,origin,dir,info);
     const d=me?hypot(me.x-a.x,me.z-a.z):0;sfx.shot(spec.sound,(spec.quiet?.4:1)*(a===me?1:max(0,.55-d/90)),a===me||d<.1?0:max(-.85,min(.85,((a.x-me.x)*cos(me.yaw)-(a.z-me.z)*sin(me.yaw))/d)));
-    if(a===me&&a.gun.key==='shotgun')a.shotAt=clock;if(a===me&&spec.akimbo){if(left)a.fireL=clock;else a.fireR=clock}
+    if(a===me&&base(a.gun.key)==='shotgun')a.shotAt=clock;if(a===me&&spec.akimbo){if(left)a.fireL=clock;else a.fireR=clock}
     if(a===me){view.recoil+=spec.kick*(aimed>.5?.7:1)*(moves.m.stance==='crouch'||moves.m.stance==='prone'?.7:1);me.yaw+=(random()-.5)*spec.kick*.3;view.shake=max(view.shake,spec.kick*2.4);vm.fired(spec.quiet);me.gunView?.heat(.3);pad?.rumble?.(min(1,spec.kick*14),.5,90);if(spec.bolt&&g.ammo>0){a.bolt=.001;sfx.bolt()}}
     if(g.ammo===0&&g.spare>0&&a!==me)reload(a);
   }
@@ -411,6 +425,8 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
       if(!a.loaded&&a.reload>=.7){const n=min(g.spec.mag-g.ammo,g.spare);g.ammo+=n;g.spare-=n;a.loaded=true}
       if(a.reload>=1){a.reload=0;a.loaded=false;if(a===me)a.reloadedAt=clock}}
     else if(a.alive&&a.gun.ammo===0&&a.gun.spare>0&&a.cool<=0&&!a.bolt)reload(a);
+    // Incendiary rounds keep burning for a second and a half.
+    const f=a.flame;if(f&&a.alive&&(f.t-=dt)<=0){f.t=.5;if(!--f.n)a.flame=null;fx.burst(a.x,a.y+1,a.z,'#ff8a2a',8,2,.05,2,.35);damage(a,7,f.by,{gun:f.gun,key:f.key,dist:0})}
     if(a.alive&&clock-a.hurtAt>(has(a,'retake')?2.5:4.5)&&a.hp<100)a.hp=min(100,a.hp+35*dt);
   }
   let gear=null;
@@ -419,7 +435,7 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
   function grenade(tactical){if(!me.alive||me.swapT>0||me.windup)return;const kind=tactical?me.tac:me.lethal;
     if(kind==='remote'&&gear.detonate(me))return;
     if((tactical?me.tacs:me.nades)<=0)return;me.windup={tactical,kind,t:0,go:false};cancelReload(me);sfx.clink();
-    if(me.gun.key==='sniper'&&clock-me.firedAt<.35){did('silent');vm.fired(true)}}
+    if(base(me.gun.key)==='sniper'&&clock-me.firedAt<.35){did('silent');vm.fired(true)}}
   function windup(dt){const w=me.windup;if(!w)return;w.t+=dt;me.throwT=min(.3,.02+w.t*2);
     if(w.go&&w.t>=.14){me.windup=null;me.throwT=.5;if(w.tactical)me.tacs--;else me.nades--;toss(me,w.kind,w.tactical?0:min(1.8,w.t),me.yaw,me.pitch+(w.kind==='blade'?.04:.16));if(w.kind==='stim')moves.m.tacLeft=moves.m.tacMax}}
   // A flash blinds by how close it is and whether you were looking at it. Your own counts too.
@@ -465,7 +481,7 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
     camera.position.set(k.x,k.y+s.eye,k.z);camera.rotation.set(k.pitch,k.yaw,0,'YXZ');
     const fov=78+(gun.spec.fov-78)*ads;if(abs(camera.fov-fov)>.01){camera.fov=fov;camera.updateProjectionMatrix()}
     const shot=s.fired!==c.fired&&s.fired>=c.frames[0].t-.01;c.fired=s.fired;
-    c.view={gun,shot,state:{t,ads,sprint:s.sprint,sliding:s.sliding,speed:k.speed||0,grounded:k.grounded,side:0,look:[(g.a[K][3]-f.a[K][3])*-60,0],reload:s.reload,empty:false,holster:s.holster,bolt:s.bolt,cycle:0,inspect:0,melee:s.melee,knife:s.knife,flip:s.flip,throw:s.throw,landed:0},scoped:gun.key==='sniper'&&ads>.72};
+    c.view={gun,shot,state:{t,ads,sprint:s.sprint,sliding:s.sliding,speed:k.speed||0,grounded:k.grounded,side:0,look:[(g.a[K][3]-f.a[K][3])*-60,0],reload:s.reload,empty:false,holster:s.holster,bolt:s.bolt,cycle:0,inspect:0,melee:s.melee,knife:s.knife,flip:s.flip,throw:s.throw,landed:0},scoped:base(gun.key)==='sniper'&&ads>.72};
     if(shot)sfx.shot(gun.spec.sound,gun.spec.quiet?.4:.9);
     if(!c.bullet&&c.head>=c.end-.12){c.bullet=true;const eye=V(k.x,k.y+s.eye,k.z),to=V(v.x,v.y+(c.head2?1.5:1.05),v.z),dir=to.clone().sub(eye).normalize();
       if(c.gun!=='Knife')fx.bullet(eye.clone().addScaledVector(dir,.9).add(V(0,-.08,0)),to,k.team===0?'#8fd0ff':'#ffb060',{speed:c.kind==='death'?60:24,size:1.8,tail:2.2,wide:1.4,core:.3},()=>{fx.burst(to.x,to.y,to.z,TEAM[v.team].color,40,4,.1,6,.8)})}
@@ -493,7 +509,7 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
     const aim=a.mouseAds||touch.ads||keys.has('PadAds');a.wantAim=aim;const akimbo=a.gun.spec.akimbo;
     const wantAds=!akimbo&&!a.windup&&aim&&!(a.blind>2)&&!a.reload&&!a.swapT&&!(a.melee>0)&&a.inspect===0;
     if(wantAds&&!a.wasAds){a.adsAt=clock;m.tac=false}a.wasAds=wantAds;
-    a.ads=max(0,min(1,a.ads+(wantAds?(a.sprintOut>.08?.35:1):-1.4)*dt/a.gun.spec.aim));
+    a.ads=max(0,min(1,a.ads+(wantAds?(a.sprintOut>.08?.35:1):-1.15)*dt/a.gun.spec.aim));
     const firing=a.mouseFire||touch.fire||keys.has('PadFire');
     const sprint=mag>.1&&!wantAds&&!firing&&(keys.has('ShiftLeft')||keys.has('ShiftRight')||a.padSprint||(-touch.my>.92));
     // Starting to sprint drops a reload; coming out of one takes a moment before you can fire.
@@ -504,7 +520,7 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
     const sliding=m.stance==='slide'&&a.grounded,diving=m.stance==='dive';
     const len=hypot(fwd,side)||1,top=step.top*(1-a.ads*.55)*(has(a,'stunt')?1.08:1)*(a.slow>0?.45:1);
     const SPRINT_OUT={shotgun:.18,pistol:.1,smg:.13,assault:.19,marksman:.24,sniper:.3,premiere:.3};
-    if(step.sprinting)a.sprintOut=SPRINT_OUT[a.gun.key]*(has(a,'steady')?.6:1);else if(sliding0(m))a.sprintOut=min(a.sprintOut,.08);else a.sprintOut=max(0,a.sprintOut-dt);
+    if(step.sprinting)a.sprintOut=SPRINT_OUT[base(a.gun.key)]*(has(a,'steady')?.6:1);else if(sliding0(m))a.sprintOut=min(a.sprintOut,.08);else a.sprintOut=max(0,a.sprintOut-dt);
     let wx=(-sin(a.yaw)*fwd+cos(a.yaw)*side)/len*mag*top,wz=(-cos(a.yaw)*fwd-sin(a.yaw)*side)/len*mag*top;
     if(sliding||diving){wx=sin(m.yaw)*step.top*.9+wx*.1;wz=cos(m.yaw)*step.top*.9+wz*.1}
     // Jumping: buffered, with a little grace off a ledge.
@@ -519,7 +535,7 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
     if(a.melee>0){a.melee+=dt/(a.swing||.5);if(a.melee>=1)a.melee=0}if(a.throwT>0&&!a.windup){a.throwT+=dt/.55;if(a.throwT>=1)a.throwT=0}if(a.flip>0){const loop=KNIVES[S.knife]?.loop||3,was=a.flip;a.flip+=dt;if(!a.flipping&&(Math.floor(a.flip/loop)>Math.floor(was/loop)||a.flip>loop&&a.flip%loop<.25))a.flip=0;if(!a.alive||a.melee>0)a.flip=0}if(a.flipHold!=null&&clock-a.flipHold>.22){a.flipHold=null;inspectKnife()}if(a.inspect>0){a.inspect+=dt/3.2;if(a.inspect>=1)a.inspect=0}
     if(a.blind>0)a.blind-=dt;
     // Hold your breath to steady a scope.
-    const scoped=a.gun.key==='sniper'&&a.ads>.72;a.holding=scoped&&a.breath>0&&(keys.has('ShiftLeft')||keys.has('ShiftRight')||clock<(a.breathUntil||0));
+    const scoped=base(a.gun.key)==='sniper'&&a.ads>.72;a.holding=scoped&&a.breath>0&&(keys.has('ShiftLeft')||keys.has('ShiftRight')||clock<(a.breathUntil||0));
     a.breath=a.holding?max(0,a.breath-dt/(has(a,'steady')?5.5:3.6)):min(1,a.breath+dt/3);if(!scoped)a.breathUntil=0;
     const left=akimbo&&aim;if(left&&!a.triggeredL){if(fire(a,true)!==false){a.triggeredL=true}}if(!left)a.triggeredL=false;
     if(firing&&(a.gun.spec.auto||!a.triggered)){if(a.inspect)a.inspect=0;a.flip=0;if(fire(a)!==false)a.triggered=true}if(!firing)a.triggered=false;
@@ -548,22 +564,23 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
     for(const a of actors){
       const dead=!a.alive;
       if(dead){a.die+=dt;const k=min(1,a.die*3.2);a.toy.root.rotation.x=-k*1.5;a.toy.root.position.y=k*.16;a.ring.visible=false;a.holder.visible=false;if(a.die>1.4)a.g.visible=false;continue}
-      a.ring.visible=true;a.holder.visible=true;a.air=damp(a.air,a.grounded?0:1,a.grounded?22:14,dt);
+      a.ring.visible=!a.soldier;a.holder.visible=true;a.air=damp(a.air,a.grounded?0:1,a.grounded?22:14,dt);
       a.g.position.set(a.x,a.y,a.z);a.g.rotation.y=a.yaw+PI;
       const mine=a===me,st=mine?moves.m.stance:'stand',sliding=st==='slide',prone=st==='prone'||st==='dive',crouch=st==='crouch';
-      animate(a.toy,{t:t+a.phase*.1,p:a.phase,speed:sliding||prone?0:a.speed||0,vy:a.vy,air:a.air,wave:0,squash:0,cheer:0,pose:sliding?'slide':prone?'prone':crouch?'crouch':'aim',poseK:1,look:a.pitch,head:0,reload:a.reload||0,swap:mine?holster(a):0});
+      if(!a.soldier)animate(a.toy,{t:t+a.phase*.1,p:a.phase,speed:sliding||prone?0:a.speed||0,vy:a.vy,air:a.air,wave:0,squash:0,cheer:0,pose:sliding?'slide':prone?'prone':crouch?'crouch':'aim',poseK:1,look:a.pitch,head:0,reload:a.reload||0,swap:mine?holster(a):0});
       const r=a.toy.root;r.rotation.x=prone?1.45:0;r.position.y=prone?.2:0;r.position.z=prone?-.75:0;
-      const h=a.holder;h.position.set(-.16,sliding?.62:prone?.28:crouch?.78:1.02,.22);const rl=a.reload>0?sin(min(1,a.reload*1.1)*PI):0,hs=mine?holster(a):0;h.position.y-=rl*.08+hs*.34;h.rotation.set(-a.pitch+rl*.5+hs*.9,0,rl*.45);const gm=a.gun.model;if(gm.parts.mag)gm.parts.mag.visible=!(a.reload>.34&&a.reload<.46);gm.root.rotation.set(0,-PI/2,0);gm.tick(t,dt);
+      const h=a.holder;h.position.set(-.16,sliding?.62:prone?.28:crouch?.78:1.02,.22);const rl=a.reload>0?sin(min(1,a.reload*1.1)*PI):0,hs=mine?holster(a):0;if(a.soldier){h.position.y+=prone?0:.24;h.position.x=-.11;h.position.z=.26}h.position.y-=rl*.08+hs*.34;h.rotation.set(-a.pitch+rl*.5+hs*.9,0,rl*.45);const gm=a.gun.model;if(gm.parts.mag)gm.parts.mag.visible=!(a.reload>.34&&a.reload<.46);gm.root.rotation.set(0,-PI/2,0);gm.tick(t,dt);
+      if(a.soldier){a.g.updateMatrixWorld(true);const right=h.localToWorld(V(0,-.03,0)),left=h.localToWorld(V(0,-.02,min(.36,a.gun.spec.length*.34)));a.soldier.tick(t,dt,{speed:sliding||prone?0:a.speed||0,crouch:crouch||sliding?1:0,hands:[right,left]})}
       a.g.visible=eyes?a!==eyes:!(mine&&!view.third)&&!(a.safe>0&&floor(t*14)%2);
     }
   }
 
   // ---------- the camera ----------
   function aimCamera(dt,t){
-    const a=me,base=host.clientWidth<host.clientHeight?92:78;
+    const a=me,hipFov=host.clientWidth<host.clientHeight?92:78;
     view.recoil=damp(view.recoil,0,a.gun.spec.bolt?6:9,dt);view.shake=damp(view.shake,0,7,dt);
-    const scoped=a.ads>.72&&a.gun.key==='sniper'&&a.alive;
-    const want=base+(a.gun.spec.fov-base)*a.ads+(a.alive&&a.sprinting?(moves.m.tac?9:5):0)*(1-a.ads)+(a.sliding?8:0)*(1-a.ads);
+    const scoped=a.ads>.72&&base(a.gun.key)==='sniper'&&a.alive;
+    const want=hipFov+(a.gun.spec.fov-hipFov)*(a.ads*a.ads*(3-2*a.ads))+(a.alive&&a.sprinting?(moves.m.tac?9:5):0)*(1-a.ads)+(a.sliding?8:0)*(1-a.ads);
     view.fov=damp(view.fov,want,a.ads>0?26:12,dt);if(abs(camera.fov-view.fov)>.01){camera.fov=view.fov;camera.updateProjectionMatrix()}
     view.roll=damp(view.roll,a.sliding?.075:(a.side||0)*-.012,9,dt);
     const eye=eyeOf(a),rose=a.y-(view.lastY??a.y);view.lastY=a.y;
@@ -590,7 +607,7 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
     return hold=>setTimeout(()=>{d.classList.add('out');setTimeout(()=>d.remove(),350)},Math.max(0,hold-(performance.now()-at)));
   }
   async function startMatch(practice=false){practice=practice===true;
-    const mine=++token;state='loading';fresh=null;hud.hideMenu();hud.say('Loading',MAPS[S.map].name);await loadGuns();if(mine!==token||!open)return;
+    const mine=++token;state='loading';fresh=null;hud.hideMenu();hud.say('Loading',MAPS[S.map].name);await loadGuns();if(MAPS[S.map].real)await loadReal();if(mine!==token||!open)return;
     const done=mapScreen(practice);await new Promise(r=>setTimeout(r,80));if(mine!==token||!open){done(0);return}
     makeWorld(S.map);moves=createMoves();const last=smack&&!practice&&S.mode==='last';score=[last?GOAL-1:0,0];time=LENGTH;clock=0;paused=false;acc=0;view.third=false;view.fov=78;viewGuns.clear();
     const mineToy=who()%TOYS.length,others=TOYS.map((_,i)=>i).filter(i=>i!==mineToy),names=[...NAMES].sort(()=>random()-.5);
@@ -628,17 +645,23 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
     earn(won?500:150);save(S);endData={won,draw,mvp:[...actors].sort((a,b)=>b.stats.score-a.stats.score).map(a=>a===me?myCard():a.pc)[0],score:[...score],actors,xp:match.xp,total:S.xp,kills:match.kills,heads:match.heads,unlocks:match.unlocks};sfx.end(won);hud.playing(false);hud.scoreboard(null);unlock();
     hud.over(endData,{start:startMatch,lobby:toLobby,leave:onExit});
   }
-  const menus={smack,who:()=>whoName(who()),card:myCard,tag(v){S.tag=v.slice(0,14);save(S)},knifeCamo(k){sfx.ui();S.kcamo={...S.kcamo,[S.knife]:k};save(S)},wear(k,v){sfx.ui();S[k]=v;save(S)},loadout:()=>{sfx.ui();openLoadout()},set(k,v){sfx.ui();S[k]=v;save(S);if(k==='map')preview();hud.lobby(S,menus)},start:()=>startMatch(),practice:()=>startMatch(true),leave:()=>onExit()};
+  const menus={smack,who:()=>callsign(who()),card:myCard,tag(v){S.tag=v.slice(0,14);save(S)},knifeCamo(k){sfx.ui();S.kcamo={...S.kcamo,[S.knife]:k};save(S)},wear(k,v){sfx.ui();S[k]=v;save(S)},loadout:()=>{sfx.ui();openLoadout()},set(k,v){sfx.ui();S[k]=v;save(S);if(k==='map'||k==='skin')preview();hud.lobby(S,menus)},start:()=>startMatch(),practice:()=>startMatch(true),leave:()=>onExit()};
   // The menu shows the chosen map turning behind it, with your gun in front.
   let fresh=null; // a map already built and waiting, so the lobby opens on it at once
   async function preview(){const mine=++token;let c=null;
+    // Smack Ops has its own 3D lobby; the map is only built once you start a match.
+    if(smack){if(!stage){host.querySelector(':scope>.lc')?.remove();c=document.createElement('div');c.className='lc';c.innerHTML=cover('Smack Ops 2','Opening the armoury');host.append(c)}
+      try{await loadGuns();await loadReal();await Promise.all([loadSoldier('lobby'),loadSoldier('bot')]).catch(e=>console.warn('soldier',e));if(mine!==token||!open||state!=='lobby'){c?.remove();return}
+        stage||=createLobby(renderer,Object.values(realKit().sky)[0]?.tex);stageGun();if(c){c.classList.add('out');setTimeout(()=>c.remove(),500)}}
+      catch(e){console.error(e);if(c)c.querySelector('.lc-line').textContent='Smack Ops could not load: '+(e?.message||e)}return}
     if(fresh!==S.map){host.querySelector(':scope>.lc')?.remove();c=document.createElement('div');c.className='lc';c.innerHTML=cover(smack?'Smack Ops 2':'Storyline Arena','Building the map. The first time takes longest.');host.append(c)}
-    try{await loadGuns();if(mine!==token||!open||state!=='lobby'){c?.remove();return}
+    try{await loadGuns();if(MAPS[S.map].real)await loadReal();if(mine!==token||!open||state!=='lobby'){c?.remove();return}
       if(fresh!==S.map){c?.querySelector('.lc-bar').style.setProperty('--p',.6);await new Promise(r=>setTimeout(r,60));if(mine!==token){c?.remove();return}makeWorld(S.map);const rt=new THREE.WebGLRenderTarget(4,4,{type:THREE.HalfFloatType}),was=renderer.getRenderTarget();renderer.setRenderTarget(rt);const built=renderer.compileAsync(scene,camera);renderer.setRenderTarget(was);await built.catch(()=>{});rt.dispose();if(mine!==token){c?.remove();return}}fresh=null;orbit=0;previewGun();if(c){c.classList.add('out');setTimeout(()=>c.remove(),500)}}
     catch(e){console.error(e);if(c)c.querySelector('.lc-line').textContent='The Arena could not load: '+(e?.message||e)}}
   // Called while the game is still loading: the guns, the map and its shaders.
-  async function prepare(){await loadGuns();if(open)return;makeWorld(S.map);camera.position.set(map.X,14,map.Z*.75);camera.lookAt(0,0,0);composer.setSize(renderer.domElement.width,renderer.domElement.height,false);warm(scene,()=>composer.render(.016));sized[0]=sized[1]=0;fresh=S.map}
-  let showcase=null;
+  async function prepare(){await loadGuns();if(!smack&&MAPS[S.map]?.real)S.map='town';if(MAPS[S.map].real)await loadReal();if(smack)await loadSoldier('bot').catch(e=>console.warn('soldier',e));if(open)return;makeWorld(S.map);camera.position.set(map.X,14,map.Z*.75);camera.lookAt(0,0,0);composer.setSize(renderer.domElement.width,renderer.domElement.height,false);warm(scene,()=>composer.render(.016));sized[0]=sized[1]=0;fresh=S.map}
+  let showcase=null,stage=null;
+  const stageGun=()=>{const camo=S.camo[S.primary]||'stock',g=makeGun(S.primary);g.camo(unlocked(S,S.primary,camo)?camo:'stock');g.attach(S.classes[S.slot].att);stage.show(g,S.skin||'wraith')};
   function previewGun(){if(!vm)return;const camo=S.camo[S.primary]||'stock';showcase=makeGun(S.primary);showcase.camo(unlocked(S,S.primary,camo)?camo:'stock');showcase.attach(S.classes[S.slot].att);vm.scene.children.filter(o=>o.userData.show).forEach(o=>vm.scene.remove(o));showcase.root.userData.show=true;vm.scene.add(showcase.root)}
   function toLobby(){shutArmoury();useChar(S,'c'+who()%TOYS.length);save(S);hud.count(null);hud.range(null);hud.trick(0);hud.killcam(null);hud.flash(0);hud.nades([]);state='lobby';paused=false;hud.playing(false);hud.scoreboard(null);hud.dead(null);unlock();hud.lobby(S,menus);preview()}
 
@@ -658,7 +681,7 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
     if(n==='a'||n==='jump'){a.jumpBuf=.16;a.held=true}
     else if(n==='b'||n==='crouch'){const r=moves.press({grounded:a.grounded,speed:hypot(a.vx,a.vz),yaw:atan2(a.vx,a.vz),sprinting:moves.m.sprinting,P:OPEN});if(r==='slide'){sfx.slide();view.shake=.12}}
     else if(n==='x'||n==='reload')reloadPress();else if(n==='y'||n==='swap')swapPress();else if(n==='rb'||n==='nade')grenade(false);else if(n==='flash'||n==='lb')grenade(true);else if(n==='left'){a.inspect=.001;a.holdF=clock}else if(n==='melee')knife();else if(n==='r3'){if(KNIVES[S.knife])a.flipHold=clock;else knife()}else if(n==='inspect')inspectKnife();
-    else if(n==='l3'){if(a.gun.key==='sniper'&&a.ads>.72){a.breathUntil=clock+4;return}if(a.padSprint)moves.m.tac=moves.m.tacLeft>.3;a.padSprint=true}
+    else if(n==='l3'){if(base(a.gun.key)==='sniper'&&a.ads>.72){a.breathUntil=clock+4;return}if(a.padSprint)moves.m.tac=moves.m.tacLeft>.3;a.padSprint=true}
     else if(n==='rt')keys.add('PadFire');else if(n==='lt')keys.add('PadAds');
     else if(n==='up')view.third=!view.third;else if(n==='down')moves.m.stance=moves.m.stance==='prone'?'crouch':'prone';
     else if(n==='back'||n==='score')wantBoard=n==='score'?!wantBoard:true;else if(n==='start'||n==='pause')pause();
@@ -687,7 +710,9 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
     if(e.pointerType==='mouse'){if(document.pointerLockElement!==hud.look)lock();if(e.button===0)me.mouseFire=true;if(e.button===2)me.mouseAds=true;return}
     const r=host.getBoundingClientRect(),left=e.clientX-r.left<r.width*.45;try{hud.look.setPointerCapture(e.pointerId)}catch{}
     if(left&&touch.id==null){touch.id=e.pointerId;touch.ox=e.clientX;touch.oy=e.clientY;Object.assign(hud.stick.style,{opacity:1,left:e.clientX-r.left+'px',top:e.clientY-r.top+'px'})}else if(touch.lid==null){touch.lid=e.pointerId;touch.lx=e.clientX;touch.ly=e.clientY}};
-  const mv=e=>{if(document.pointerLockElement===hud.look){if(Math.abs(e.movementX)+Math.abs(e.movementY)<500)turn(e.movementX*.0022*(S.sens||1),e.movementY*.0022*(S.sens||1));return}
+  // A second mouse button pressed while one is already down arrives only as a move, so read the buttons off it.
+  const buttons=e=>{if(e.pointerType==='mouse'&&me&&state==='play'&&!paused){me.mouseFire=!!(e.buttons&1);me.mouseAds=!!(e.buttons&2)}};
+  const mv=e=>{buttons(e);if(document.pointerLockElement===hud.look){if(Math.abs(e.movementX)+Math.abs(e.movementY)<500)turn(e.movementX*.0022*(S.sens||1),e.movementY*.0022*(S.sens||1));return}
     if(e.pointerId===touch.id){let dx=e.clientX-touch.ox,dy=e.clientY-touch.oy;const d=hypot(dx,dy),k=55;if(d>k){dx*=k/d;dy*=k/d}touch.mx=dx/k;touch.my=dy/k;hud.stick.firstChild.style.transform=`translate(${dx}px,${dy}px)`}
     else if(e.pointerId===touch.lid){turn((e.clientX-touch.lx)*.0062*flick(e.clientX-touch.lx)*air(e.clientX-touch.lx)*(S.sens||1)*assist(),(e.clientY-touch.ly)*.0062*(S.sens||1)*assist());touch.lx=e.clientX;touch.ly=e.clientY}};
   const mu=e=>{if(e.pointerType==='mouse'){if(me){if(e.button===0)me.mouseFire=false;if(e.button===2)me.mouseAds=false}return}if(e.pointerId===touch.id){touch.id=null;touch.mx=touch.my=0;hud.stick.style.opacity=0;hud.stick.firstChild.style.transform=''}if(e.pointerId===touch.lid)touch.lid=null};
@@ -706,7 +731,7 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
     clock+=dt;if(!match.practice)time-=dt;
     player(dt);for(const a of actors){if(a!==me)bot(a,dt);timers(a,dt)}
     gear.tick(dt);smokes(dt);if(match.practice)restock(dt);
-    if(match.strike>0){match.strike-=dt;if(match.strike<=0)for(const a of actors)if(a.team!==me.team&&a.alive){fx.strike(a.x,a.y,a.z);explode(V(a.x,a.y+.4,a.z),3.5,200,me,'Reshoot','#46b4ff')}}
+    if(match.strike>0){match.strike-=dt;if(match.strike<=0)for(const a of actors)if(a.team!==me.team&&a.alive){fx.strike(a.x,a.y,a.z);explode(V(a.x,a.y+.4,a.z),3.5,200,me,smack?'Air strike':'Reshoot','#46b4ff')}}
     if(time<=0)finish();
   }
 
@@ -718,10 +743,12 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
     press,release,
     set muted(m){sfx.muted=m},
     frame(dt,t){
-      if(!open||!composer)return;fit();
+      if(!open)return;
+      if(smack&&state==='lobby'&&stage&&!armoury){stage.tick(t,dt,host);return}
+      if(!composer){if(armoury){const c=loadout.viewing;armoury.frame(dt,t,null,base(c?.gun||S.primary),true)}return}fit();
       // Small fixed steps keep fast bullets and jumps honest on a slow machine.
       tick(min(.05,dt));if(!open||!composer)return;
-      if(armoury){const c=loadout.viewing;armoury.frame(dt,t,null,c?.gun||S.primary,true);return}
+      if(armoury){const c=loadout.viewing;armoury.frame(dt,t,null,base(c?.gun||S.primary),true);return}
       if(state==='loading')return;
       for(const f of map.ticks)f(t,dt);fx.tick(paused?0:dt);
       const fp=state==='play'&&me.alive&&!view.third&&!camLive();
@@ -730,7 +757,7 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
       else if(map){
         if(showcase){vm.scene.remove(showcase.root);showcase=null}
         let scoped=false;if(camLive())filmCam(paused?0:dt,t);else{dress(paused?0:dt,t);scoped=state==='play'?aimCamera(dt,t):false}
-        if(state==='play'){const c=camLive()?match.cam:null;hud.killcam(c&&{title:c.kind==='final'?'Final killcam':c.kind==='trick'?(c.spin?c.spin+' trick shot':'Trick shot')+' killcam':'Killcam',name:c.killer===me?'You':c.killer.name,card:c.killer===me?myCard():c.killer.pc,gun:c.gun,victim:c.victim===me?'you':c.victim.name,perks:PERKS.flat().filter(p=>c.killer.perks?.includes(p.key)).map(p=>p.name).join(', '),skip:c.kind==='death'});hud.flash(me.blind>0?me.blind/1.4:0);hud.nades(me.alive?warnings():[]);hud.breath(me.alive&&me.gun.key==='sniper'&&me.ads>.72?me.breath:null)}
+        if(state==='play'){const c=camLive()?match.cam:null;hud.killcam(c&&{title:c.kind==='final'?'Final killcam':c.kind==='trick'?(c.spin?c.spin+' trick shot':'Trick shot')+' killcam':'Killcam',name:c.killer===me?'You':c.killer.name,card:c.killer===me?myCard():c.killer.pc,gun:c.gun,victim:c.victim===me?'you':c.victim.name,perks:PERKS.flat().filter(p=>c.killer.perks?.includes(p.key)).map(p=>p.name).join(', '),skip:c.kind==='death'});hud.flash(me.blind>0?me.blind/1.4:0);hud.nades(me.alive?warnings():[]);hud.breath(me.alive&&base(me.gun.key)==='sniper'&&me.ads>.72?me.breath:null)}
         const replay=camLive()?match.cam.view:null;fx.passes.hands.enabled=fx.passes.wipe.enabled=replay?!replay.scoped:fp&&!scoped;
         if(replay){const g=makeViewGun(replay.gun);if(vm.gun!==g)vm.hold(g,twin(replay.gun));if(replay.shot){vm.fired(replay.gun.spec.quiet);g.heat(.3)}vm.update(paused?0:dt,replay.state,camera.aspect);g.tick(t,dt)}
         if(!replay&&fp){const g=makeViewGun(me.gun);if(vm.gun!==g)vm.hold(g,twin(me.gun));me.gunView=g;vm.update(dt,{t,ads:me.ads,sprint:me.sprinting,sliding:me.sliding,speed:me.speed||0,grounded:me.grounded,side:me.side,look:lastLook,reload:me.reverse?1-me.reverse:me.reload,flourish:me.flourish,empty:me.empty,holster:holster(me),bolt:me.bolt,cycle:me.gun.spec.bolt?0:max(0,1-(clock-me.firedAt)*14),inspect:me.inspect||0,melee:me.melee||0,knife:myKnife(),flip:me.flip||0,throw:me.throwT||0,landed:me.landedAt===clock?me.fell:0},camera.aspect);g.tick(t,dt)}
@@ -739,7 +766,7 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
         if(state==='play'){
           const spec=me.gun.spec,spread=spec.ads+(spec.hip-spec.ads)*(1-me.ads);let range=0;
           if(scoped){const o=eyeOf(me),d=[-sin(me.yaw)*cos(me.pitch),sin(me.pitch),-cos(me.yaw)*cos(me.pitch)];range=trace(o,d).t;if(range>150)range=0}
-          hud.update({score,time,hp:me.hp,streak:me.streak,ammo:me.gun.ammo,spare:me.gun.spare,mag:spec.mag,gun:spec.name,nades:me.nades,tacs:me.tacs,reload:me.reload,spread:spread+view.recoil*.3,ads:me.ads,sniper:me.gun.key==='sniper'&&me.alive,style:me.scope||S.scope,range,scoped,keepCross:view.third});
+          hud.update({score,time,hp:me.hp,streak:me.streak,ammo:me.gun.ammo,spare:me.gun.spare,mag:spec.mag,gun:spec.name,nades:me.nades,tacs:me.tacs,reload:me.reload,spread:spread+view.recoil*.3,ads:me.ads,sniper:base(me.gun.key)==='sniper'&&me.alive,style:me.scope||S.scope,range,scoped,keepCross:view.third});
           if(replay)hud.scope(replay.scoped,me.scope||S.scope);
           // Who is under the crosshair.
           let name='';{const o=[camera.position.x,camera.position.y,camera.position.z],f=camera.getWorldDirection(V()),d=[f.x,f.y,f.z],w=trace(o,d),hit=bodies(o,d,me,w.t)[0];if(hit)name=hit.a.name}
@@ -750,10 +777,16 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
         }
       }
     },
-    render(dt){if(armoury)armoury.render(dt);else composer?.render(dt)},
+    render(dt){if(armoury)armoury.render(dt);else if(smack&&state==='lobby'&&stage)stage.render(dt);else composer?.render(dt)},
     // For checking without a person at the controls.
     test:{S,damage,pick:pickClass,loadout:openLoadout,keys,toss,get me(){return me},get actors(){return actors},get map(){return map},get moves(){return moves},get score(){return score},get view(){return view},start:startMatch,lobby:toLobby,press,release,keys,
-      run(n,dt=1/60){for(let i=0;i<n;i++)tick(dt)},set(k,v){menus.set(k,v)},end(){finish()},board(v){wantBoard=v},put(x,z,yaw,y=0,pitch=0){Object.assign(me,{x,z,y,yaw,pitch,vx:0,vy:0,vz:0,safe:0})},kill(n=1,info={}){for(const a of actors){if(n<=0)break;if(a.team===1&&a.alive){a.safe=0;damage(a,500,me,{gun:me.gun.spec.name,key:me.gun.key,ads:1,...info});n--}}}},
+      card(k,c){const g=makeGun(k);g.camo(c);if(c!=='stock'){g.charge=1}const sc=new THREE.Scene(),cam=new THREE.PerspectiveCamera(24,16/9,.01,20);
+        const pm=new THREE.PMREMGenerator(renderer),lit=pm.fromEquirectangular(map?.env||Object.values(realKit().sky)[0].tex);sc.environment=lit.texture;sc.environmentIntensity=.9;sc.background=new THREE.Color('#0d0f14');
+        const key=new THREE.DirectionalLight('#fff0dc',2.6);key.position.set(1,2,2);const rim=new THREE.DirectionalLight('#ff7a1a',2.2);rim.position.set(-2,1,-1.5);sc.add(key,rim,g.root);
+        for(let i=0;i<30;i++)g.tick(i/10,.1);const box=new THREE.Box3().setFromObject(g.model),mid=box.getCenter(new THREE.Vector3()),size=box.getSize(new THREE.Vector3()),d=Math.max(size.x/1.72,size.y)/2/Math.tan(cam.fov*PI/360)*1.12+size.z;
+        cam.position.set(mid.x+d*.18,mid.y+d*.08,mid.z+d);cam.lookAt(mid);const w=renderer.domElement.width,h=renderer.domElement.height;renderer.setViewport(0,0,w/renderer.getPixelRatio(),h/renderer.getPixelRatio());
+        const tm=renderer.toneMapping;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.setRenderTarget(null);renderer.render(sc,cam);renderer.toneMapping=tm;const url=renderer.domElement.toDataURL('image/jpeg',.92);lit.dispose();pm.dispose();return url},
+      give(k){const g=arm(me,k,'stock',0);g.camo='stock';me.guns[0]=g;equip(me,0)},run(n,dt=1/60){for(let i=0;i<n;i++)tick(dt)},look(x,y,z,tx,ty,tz,fov=62,hands=false){camera.position.set(x,y,z);camera.lookAt(tx,ty,tz);camera.fov=fov;camera.updateProjectionMatrix();const h=fx.passes.hands,was=h.enabled;h.enabled=hands;composer.render(0);h.enabled=was},set(k,v){menus.set(k,v)},end(){finish()},board(v){wantBoard=v},put(x,z,yaw,y=0,pitch=0){Object.assign(me,{x,z,y,yaw,pitch,vx:0,vy:0,vz:0,safe:0})},kill(n=1,info={}){for(const a of actors){if(n<=0)break;if(a.team===1&&a.alive){a.safe=0;damage(a,500,me,{gun:me.gun.spec.name,key:me.gun.key,ads:1,...info});n--}}}},
     dispose(){this.hide();host.innerHTML=''}
   };
 }

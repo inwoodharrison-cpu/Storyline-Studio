@@ -242,8 +242,6 @@ function backlot(){
   // A gate to every level, in an arc.
   p.gates=LEVELS.map((l,i)=>{const a=(i-2.5)*.5,x=Math.sin(a)*29,z=5-Math.cos(a)*29,g=door(p,l.key,x,z,-a,l.color,l.title);const mx=Math.sin(a)*20.5,mz=5-Math.cos(a)*20.5;pave(4.6,11,mx,mz,-a)
     return{...g,level:i,key:l.key,title:l.title,color:l.color,r:2.4}});
-  // The way into the 5 v 5 Arena, just off the spawn plaza.
-  p.arenaDoor=door(p,'arena',11.5,8,-1.15,'#ff7a1a','Storyline Arena');p.arenaDoor.allow(true);
   site(p,SITES.shop,buildShop);
   buildTown(p);
   // Football: a pitch, a goal and a ball that rolls.

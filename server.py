@@ -100,7 +100,7 @@ def home():
 # The optional built React floor is served only inside the same local, authenticated app.
 # It never grants new permissions or publishes automatically. Vite base: /floor-assets/.
 FLOOR_CSP="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; media-src 'self' blob: data:; connect-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
-FLOOR_ASSET_TYPES={".ogg":"audio/ogg",".js":"text/javascript",".css":"text/css",".svg":"image/svg+xml",".png":"image/png",".jpg":"image/jpeg",".jpeg":"image/jpeg",".webp":"image/webp",".woff2":"font/woff2",".ttf":"font/ttf",".ico":"image/x-icon",".glb":"model/gltf-binary",".hdr":"application/octet-stream",".gltf":"model/gltf+json",".bin":"application/octet-stream"}
+FLOOR_ASSET_TYPES={".wav":"audio/wav",".ogg":"audio/ogg",".js":"text/javascript",".css":"text/css",".svg":"image/svg+xml",".png":"image/png",".jpg":"image/jpeg",".jpeg":"image/jpeg",".webp":"image/webp",".woff2":"font/woff2",".ttf":"font/ttf",".ico":"image/x-icon",".glb":"model/gltf-binary",".hdr":"application/octet-stream",".gltf":"model/gltf+json",".bin":"application/octet-stream"}
 
 @app.get("/floor")
 def floor():
@@ -129,7 +129,7 @@ def favicon():return FileResponse(ROOT/"assets"/"brand"/"favicon.ico",media_type
 
 @app.get("/manifest.webmanifest")
 def manifest():
-    icon=lambda n,s,**k:{"src":f"/{n}.png","sizes":f"{s}x{s}","type":"image/png",**k}
+    icon=lambda n,s,**k:{"src":f"/game-assets/real/ui/smack-{s}.png","sizes":f"{s}x{s}","type":"image/png",**k}
     return JSONResponse({"name":"Storyline","short_name":"Storyline","description":"Your AI video studio","start_url":"/game","scope":"/","display":"standalone","background_color":"#2a0d78","theme_color":"#2a0d78",
         "icons":[icon("icon-192",192),icon("icon-512",512),icon("icon-maskable-512",512,purpose="maskable")]},media_type="application/manifest+json")
 
@@ -142,12 +142,25 @@ def studio_game():
 
 # Smack Ops 2 is its own game with its own address, built from the same files.
 @app.get("/smackops")
-def smack_ops():return studio_game()
+def smack_ops():
+    # The same files, under its own name: its own tab title, boot screen and Home Screen app.
+    index=GAME/"index.html"
+    if not index.is_file():return studio_game()
+    html=index.read_text(encoding="utf-8").replace("/manifest.webmanifest","/smackops.webmanifest").replace("Loading Storyline…","Loading Smack Ops 2…").replace("Storyline","Smack Ops 2").replace("#080b20","#0b0b0a").replace("#1e7bff","#6b6a60")
+    # Nothing of the studio is fetched ahead for the game.
+    html=re.sub(r'<link rel="preload" as="fetch"[^>]*/>',"",html).replace('href="/icon-48.png"','href="/game-assets/real/ui/smack-192.png"').replace('href="/apple-touch-icon.png"','href="/game-assets/real/ui/smack-192.png"')
+    return HTMLResponse(html,headers={"Content-Security-Policy":FLOOR_CSP})
+
+@app.get("/smackops.webmanifest")
+def smack_manifest():
+    icon=lambda n,s,**k:{"src":f"/game-assets/real/ui/smack-{s}.png","sizes":f"{s}x{s}","type":"image/png",**k}
+    return JSONResponse({"name":"Smack Ops 2","short_name":"Smack Ops 2","start_url":"/smackops","scope":"/","display":"fullscreen","orientation":"landscape","background_color":"#0b0b0a","theme_color":"#0b0b0a",
+        "icons":[icon("icon-192",192),icon("icon-512",512)]},media_type="application/manifest+json")
 
 @app.get("/game-assets/{asset_path:path}")
 def game_asset(asset_path:str,request:Request):
-    if not re.fullmatch(r"assets/[A-Za-z0-9_.-]+",asset_path):raise HTTPException(404,"Asset unavailable.")
-    root=(GAME/"assets").resolve();path=(GAME/asset_path).resolve()
+    if not re.fullmatch(r"assets/[A-Za-z0-9_.-]+|real/(?:[A-Za-z0-9_-]+/){1,3}[A-Za-z0-9_-]+\.[a-z]+",asset_path):raise HTTPException(404,"Asset unavailable.")
+    root=(GAME/asset_path.split("/")[0]).resolve();path=(GAME/asset_path).resolve()
     content_type=FLOOR_ASSET_TYPES.get(path.suffix.lower())
     if not content_type or not path.is_relative_to(root) or not path.is_file():raise HTTPException(404,"Asset unavailable.")
     if path.suffix.lower() in (".glb",".js",".css") and "gzip" in request.headers.get("accept-encoding",""):

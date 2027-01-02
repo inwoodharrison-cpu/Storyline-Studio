@@ -1,3 +1,4 @@
+import {base} from './weapons.js';
 // The other nine: finding their way round, spotting people, and shooting back like players would.
 const{hypot,atan2,cos,sin,abs,max,min,random,PI,floor}=Math;
 
@@ -49,8 +50,8 @@ export function think(b,dt,M){
     if(ai.seen>S.react&&off<.09){ai.burst-=dt;if(ai.burst<-(.25+random()*.5)/S.fire)ai.burst=.25+random()*.6;b.want.fire=ai.burst>0}
     // Move while shooting: side to side, closing or backing off to suit the gun.
     ai.strafeT-=dt;if(ai.strafeT<=0){ai.strafeT=.4+random()*.8;ai.strafe=random()<.5?-1:1;if(random()<.14)b.want.jump=true}
-    const range=b.gun.key==='smg'?7:b.gun.key==='sniper'?30:b.gun.key==='marksman'?22:15,go=d>range*1.3?1:d<range*.5?-.8:0,fx=dx/(d||1),fz=dz/(d||1);
-    const still=b.gun.key==='sniper'&&ai.seen<S.react+1.2;
+    const range=base(b.gun.key)==='smg'?7:base(b.gun.key)==='sniper'?30:b.gun.key==='marksman'?22:15,go=d>range*1.3?1:d<range*.5?-.8:0,fx=dx/(d||1),fz=dz/(d||1);
+    const still=base(b.gun.key)==='sniper'&&ai.seen<S.react+1.2;
     if(!still){b.want.mx=fx*go+fz*ai.strafe*.8;b.want.mz=fz*go-fx*ai.strafe*.8}
     return
   }

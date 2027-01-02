@@ -1,4 +1,5 @@
 // Everything on screen in the Arena: loadout, crosshair and scope, hit markers, minimap, health, feed, scoreboard.
+import {SKINS} from './soldier.js';
 import {GUNS,CLASSES,CAMOS,unlocked,progress,levelOf,canPlay} from './weapons.js';
 import {paintSkins} from './skin.js';
 import {MAPS} from './maps.js';
@@ -32,7 +33,14 @@ export function createHud(host,act){
   const tb={};for(const[k,label]of[['fire','Fire'],['ads','Aim'],['jump','Jump'],['crouch','Slide'],['reload','Reload'],['swap','Swap'],['nade','Nade'],['melee','Knife'],['inspect','Flip'],['drop','Drop'],['score','Score'],['flash','Tac'],['class','Class'],['pause','II']]){const b=el('button','ar-tbtn ar-'+(k==='score'?'tab':k==='flash'?'flashbtn':k),touch);b.textContent=label;tb[k]=b;
     b.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();try{b.setPointerCapture(e.pointerId)}catch{}b.classList.add('down');act.touch(k,true,e)});
     b.addEventListener('pointermove',e=>{if(k==='fire'&&b.classList.contains('down'))act.drag(e)});
-    for(const t of['pointerup','pointercancel'])b.addEventListener(t,e=>{b.classList.remove('down');act.touch(k,false,e)})}
+    for(const t of['pointerup','pointercancel'])b.addEventListener(t,e=>{b.classList.remove('down');act.touch(k,false,e);if(!['fire','ads','jump','crouch','pause'].includes(k))touch.classList.remove('more')})}
+  // Smack Ops keeps the screen clear: four buttons, and one more that opens everything else.
+  const more=el('button','ar-tbtn ar-more',touch);more.setAttribute('aria-label','More actions');
+  more.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();touch.classList.toggle('more')});
+  const icon={fire:'<circle cx="12" cy="12" r="3.2" fill="currentColor"/><circle cx="12" cy="12" r="8"/><path d="M12 1v5M12 18v5M1 12h5M18 12h5"/>',ads:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><path d="M12 3v6M12 15v6M3 12h6M15 12h6"/>',jump:'<path d="M5 13l7-7 7 7M5 19l7-7 7 7"/>',crouch:'<path d="M5 5l7 7 7-7M5 12l7 7 7-7"/>',pause:'<path d="M9 5v14M15 5v14"/>',more:'<circle cx="5" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="19" cy="12" r="1.8" fill="currentColor"/>'};
+  if(document.body.classList.contains('smackops'))for(const[k,b]of Object.entries({...tb,more}))if(icon[k]){b.setAttribute('aria-label',b.textContent||'More actions');b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">'+icon[k]+'</svg>'}
+  // The ammo card is a button too: the number reloads, the gun's name swaps.
+  ammo.addEventListener('pointerdown',e=>{if(!document.body.classList.contains('smackops')||!matchMedia('(pointer:coarse)').matches)return;e.preventDefault();e.stopPropagation();const k=e.target.closest('.gun')?'swap':'reload';act.touch(k,true,e);act.touch(k,false,e)});
   const dirs=[];let popN=0;
 
   // ----- scoreboard: a panel in the middle, like the real thing, not the whole screen -----
@@ -59,7 +67,7 @@ export function createHud(host,act){
     const head=el('header',null,menu);el('h2',null,head).textContent='Storyline Arena';el('p',null,head).textContent='Team deathmatch, 5 against 5. First to 50.';btn(head,'ar-x','Leave',on.leave);
     const col=el('div','cols',menu),left=el('div','col',col),right=el('div','col right',col);
     const group=(to,title,items,now,pick)=>{const g=el('div','grp',to);el('h5',null,g).textContent=title;const r=el('div','opts',g);for(const[key,label,sub,locked,color]of items){const b=btn(r,'opt'+(key===now?' sel':'')+(locked?' locked':''),label,()=>{if(!locked)pick(key)});if(color)b.style.setProperty('--c',color);if(sub)el('small',null,b).textContent=sub;b.setAttribute('aria-pressed',key===now)}};
-    group(left,'Map',Object.entries(MAPS).map(([k,m])=>[k,m.name,m.say]),S.map,k=>on.set('map',k));
+    group(left,'Map',Object.entries(MAPS).filter(([,m])=>!m.real).map(([k,m])=>[k,m.name,m.say]),S.map,k=>on.set('map',k));
     group(left,'Bots',[['recruit','Recruit'],['regular','Regular'],['veteran','Veteran']],S.skill,k=>on.set('skill',k));
     group(left,'Look speed',[['0.7','Slow'],['1','Normal'],['1.3','Fast'],['1.6','Very fast']],String(S.sens||1),k=>on.set('sens',+k));
     rank(head,S.xp);el('p','who',head).textContent='Playing as '+on.who();
@@ -73,20 +81,25 @@ export function createHud(host,act){
     const go=btn(menu,'ar-go','Start match',on.start);btn(menu,'ar-alt range','Practice Range',on.practice);go.focus({preventScroll:true})};
   // Smack Ops 2's own menu: a column of choices down the left, and one page beside it for whichever is picked.
   const MODES=[['tdm','Team Deathmatch','5 against 5, first to 50'],['last','Trickshot Lobby','One kill left, and only a trick shot counts. Bots hold fire.']];
-  const smackMenu=(S,on,page)=>{menu.innerHTML='';menu.className='ar-menu on lobby smack';
-    const side=el('nav','so-side',menu),body=el('section','so-body',menu);
-    el('h1','',side,'SMACK OPS <em>2</em>');rank(side,S.xp);
-    const go=k=>smackMenu(S,on,k),item=(k,label,fn)=>{const b=btn(side,'so-item'+(k===page?' sel':''),label,fn||(()=>go(k)));return b};
-    item('main','Play');item('class','Create a Class',on.loadout);item('barracks','Barracks');item('settings','Settings');item('quit','Back to Storyline',on.leave);
-    const group=(title,items,now,pick)=>{const g=el('div','grp',body);el('h5',null,g).textContent=title;const r=el('div','opts',g);for(const[key,label,sub]of items){const b=btn(r,'opt'+(key===now?' sel':''),label,()=>pick(key));if(sub)el('small',null,b).textContent=sub;b.setAttribute('aria-pressed',key===now)}};
+  const smackMenu=(S,on,page)=>{menu.innerHTML='';menu.className='ar-menu on lobby smack page-'+page;
+    const side=el('nav','so-side',menu),body=el('section','so-body',menu),top=el('div','so-top',menu);
+    el('h1','',side,'<img alt="Smack Ops 2" src="/game-assets/real/ui/smackops.svg">');rank(top,S.xp);
+    const go=k=>smackMenu(S,on,k),here=['main','maps'].includes(page)?'main':page,item=(k,label,fn)=>{const b=btn(side,'so-item'+(k===here?' sel':''),label,fn||(()=>go(k)));return b};
+    item('main','Play',()=>go(page==='main'?'maps':'main'));item('class','Create a Class',on.loadout);item('operator','Operator');item('barracks','Barracks');item('settings','Settings');
+    const group=(title,items,now,pick,cls='')=>{const g=el('div','grp '+cls,body);el('h5',null,g).textContent=title;const r=el('div','opts',g);for(const[key,label,sub]of items){const b=btn(r,'opt'+(key===now?' sel':''),label,()=>pick(key));if(sub)el('small',null,b).textContent=sub;b.setAttribute('aria-pressed',key===now)}return r};
     const set=(k,v)=>{on.set(k,v);smackMenu(S,on,page)};
+    const maps=Object.entries(MAPS).filter(([,m])=>m.real),art=k=>'url("/game-assets/real/thumbs/'+k+'.jpg")',mode=MODES.find(m=>m[0]===(S.mode||'tdm'));
+    const start=to=>{const row=el('div','so-go',to);const b=btn(row,'ar-go','Start match',on.start);btn(row,'so-link','Practice range',on.practice);return b};
     let first;
-    if(page==='main'){
-      group('Game mode',MODES,S.mode||'tdm',k=>set('mode',k));
-      group('Map',Object.entries(MAPS).map(([k,m])=>[k,m.name,m.say]),S.map,k=>on.set('map',k));
-      group('Bots',[['recruit','Recruit'],['regular','Regular'],['veteran','Veteran']],S.skill,k=>set('skill',k));
-      const cur=S.classes[S.slot];el('p','cur',body).textContent='Class: '+cur.name+', '+GUNS[cur.gun].name;
-      const row=el('div','so-go',body);first=btn(row,'ar-go','Start match',on.start);btn(row,'ar-alt range','Practice Range',on.practice);
+    if(page==='main'){const m=MAPS[S.map],cur=S.classes[S.slot];
+      const card=btn(body,'so-map','',()=>go('maps'));card.style.setProperty('--art',art(S.map));card.innerHTML='<strong></strong><span></span><i>Change map</i>';card.querySelector('strong').textContent=m.name;card.querySelector('span').textContent=mode[1];
+      el('p','cur',body).textContent=cur.name+' class with the '+GUNS[cur.gun].name;first=start(body);
+    }else if(page==='maps'){
+      group('Game mode',MODES,S.mode||'tdm',k=>set('mode',k),'modes');
+      const r=group('Map',maps.map(([k,m])=>[k,m.name,m.say]),S.map,k=>set('map',k),'maps');[...r.children].forEach((b,i)=>b.style.setProperty('--art',art(maps[i][0])));
+      group('Bots',[['recruit','Recruit'],['regular','Regular'],['veteran','Veteran']],S.skill,k=>set('skill',k),'bots');first=start(body);
+    }else if(page==='operator'){
+      const r=group('Operator skin',Object.entries(SKINS).map(([k,v])=>[k,v.name,v.power>1?'Animated':v.power?'Lit':'Field']),S.skin||'wraith',k=>set('skin',k),'skins');[...r.children].forEach((b,i)=>{const v=Object.values(SKINS)[i];b.style.setProperty('--a',v.a);b.style.setProperty('--b',v.b);b.style.setProperty('--g',v.glow)});
     }else if(page==='barracks'){
       el('p','who',body).textContent='Playing as '+on.who();const pg=el('div','grp',body);el('h5',null,pg).textContent='Your player card';pg.appendChild(playerCard(on.card()));btn(pg,'ar-alt','Edit player card',()=>editCard(S,on));
       const kg=el('div','grp',body);el('h5',null,kg).textContent='Your special melee';el('p','cur',kg).textContent=KNIVES[S.knife]?KNIVES[S.knife].name:'Standard tactical knife';btn(kg,'ar-alt','Knife Store',()=>store(S,on));
@@ -110,13 +123,13 @@ export function createHud(host,act){
     if(mine){const g=el('div','grp',menu);el('h5',null,g).textContent='Camo for the '+mine.name;const r=el('div','opts k-camo',g),kills=S.kills[S.knife]||0,now=S.kcamo[S.knife]||'stock';
       for(const m of CAMOS){const p=progress(S,S.knife,m.key),ok=p.ok,b=pick('opt'+(m.key===now?' sel':''),r,'camo:'+m.key,()=>{if(!ok)return;on.knifeCamo(m.key);store(S,on,'camo:'+m.key)});b.innerHTML='<strong></strong><small></small>';b.querySelector('strong').textContent=m.name;b.querySelector('small').textContent=ok?'':p.text;b.style.setProperty('--c',m.b||'#f3f1ec');b.disabled=!ok}}
     menu.scrollTop=top;if(focus)menu.querySelector(`[data-id="${CSS.escape(focus)}"]`)?.focus({preventScroll:true})};
-  const pause=on=>{menu.innerHTML='';menu.className='ar-menu on small';el('h2',null,menu).textContent='Paused';btn(menu,'ar-go','Resume',on.resume).focus();btn(menu,'ar-alt','Change class',on.classes);btn(menu,'ar-alt','Change loadout',on.lobby);btn(menu,'ar-alt','Leave the Arena',on.leave);
+  const pause=on=>{menu.innerHTML='';menu.className='ar-menu on small';el('h2',null,menu).textContent='Paused';btn(menu,'ar-go','Resume',on.resume).focus();btn(menu,'ar-alt','Change class',on.classes);btn(menu,'ar-alt','Change loadout',on.lobby);if(!document.body.classList.contains('smackops'))btn(menu,'ar-alt','Leave the Arena',on.leave);
     el('p','keys',menu).textContent='Mouse: fire and aim. WASD, Shift (twice for tactical), Space, C slide and dive, Z prone, R reload, 1 and 2 weapons, G lethal, Q tactical, L classes, V knife (hold E to show it off), T third person, Tab scores.'};
   const over=(r,on)=>{menu.innerHTML='';menu.className='ar-menu on end';el('h2',r.won?'win':'lose',menu).textContent=r.draw?'Draw':r.won?'Victory':'Defeat';
     el('p','xp',menu).textContent=`+${r.xp} XP  from ${r.kills} kills, ${r.heads} headshots`;const s=el('div','ar-board on in',menu);scores(s,r.actors,r.score);
     menu.insertBefore(playerCard(r.mvp),s);rank(menu,r.total);
     for(const u of r.unlocks)el('p','unlock',menu).textContent='New camo unlocked: '+u;
-    const row=el('div','row',menu);btn(row,'ar-go','Play again',on.start).focus({preventScroll:true});menu.scrollTop=0;btn(row,'ar-alt','Change loadout',on.lobby);btn(row,'ar-alt','Leave',on.leave)};
+    const row=el('div','row',menu);btn(row,'ar-go','Play again',on.start).focus({preventScroll:true});menu.scrollTop=0;btn(row,'ar-alt','Change loadout',on.lobby);if(!document.body.classList.contains('smackops'))btn(row,'ar-alt','Leave',on.leave)};
 
   // ----- minimap: turns with you, walls drawn once -----
   let walls=null,scaleM=1;
@@ -152,7 +165,7 @@ export function createHud(host,act){
     update(s){
       top.querySelector('.t0 b').textContent=s.score[0];top.querySelector('.t1 b').textContent=s.score[1];for(const t of[0,1])top.querySelector('.t'+t+' u').style.width=Math.min(100,s.score[t]*2)+'%';const t=Math.max(0,Math.ceil(s.time));top.querySelector('time').textContent=Math.floor(t/60)+':'+String(t%60).padStart(2,'0');
       vitals.querySelector('u').style.width=Math.max(0,s.hp)+'%';vitals.querySelector('span').textContent=Math.max(0,Math.round(s.hp));vitals.classList.toggle('low',s.hp<40);vignette.style.opacity=Math.max(0,(70-s.hp)/70);
-      const st=vitals.querySelector('.streak'),sk=`${s.streak}`;if(st.dataset.n!==sk){st.dataset.n=sk;st.innerHTML=[[3,'UAV'],[5,'The Premiere'],[7,'Reshoot']].map(([n,name])=>`<span class="${s.streak>=n?'got':''}">${n} ${name}</span>`).join('')}
+      const st=vitals.querySelector('.streak'),sk=`${s.streak}`;if(st.dataset.n!==sk){st.dataset.n=sk;st.innerHTML=[[3,'UAV'],[5,document.body.classList.contains('smackops')?'Rocket':'The Premiere'],[7,document.body.classList.contains('smackops')?'Air strike':'Reshoot']].map(([n,name])=>`<span class="${s.streak>=n?'got':''}">${n} ${name}</span>`).join('')}
       ammo.querySelector('b').textContent=s.ammo;ammo.querySelector('.num span').textContent='/ '+s.spare;ammo.querySelector('.gun').textContent=s.gun;ammo.querySelector('.nades').textContent=('● '.repeat(s.nades)+'  '+'◆ '.repeat(s.tacs||0)).trim();ammo.querySelector('.rl u').style.width=(s.reload*100)+'%';ammo.classList.toggle('low',s.ammo<=s.mag*.25);
       cross.style.setProperty('--g',(5+s.spread*620)+'px');cross.style.opacity=s.scoped||s.ads>.6&&!s.keepCross?0:1;
       const a=s.sniper&&s.ads>.72;scope.className='ar-scope'+(a?' on '+s.style:'');if(a)scope.querySelector('b').textContent=s.range?Math.round(s.range)+' m':'';

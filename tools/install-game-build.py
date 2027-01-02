@@ -10,6 +10,8 @@ dst.mkdir(parents=True, exist_ok=True)
 if (dst / "index.html").exists() and not (dst / "index-before-local-build.html").exists():
     shutil.copy2(dst / "index.html", dst / "index-before-local-build.html")
 shutil.copytree(src / "assets", dst / "assets", dirs_exist_ok=True)
+if (src / "real").is_dir():
+    shutil.copytree(src / "real", dst / "real", dirs_exist_ok=True)
 html=(src / "index.html").read_text(encoding="utf-8")
 # The browser starts fetching the building and the agents before the page has even started.
 for name in ("factory-world", "studio-workers"):

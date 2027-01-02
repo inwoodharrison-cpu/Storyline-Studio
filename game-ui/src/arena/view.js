@@ -2,12 +2,14 @@
 import * as THREE from 'three';
 import {mat} from '../walkDeck.js';
 import {KNIVES,inspectPose,swingPose} from './knives.js';
+import {base} from './weapons.js';
 
 const{PI,sin,cos,min,max,abs,hypot}=Math;
 const damp=(a,b,k,dt)=>a+(b-a)*(1-Math.exp(-k*dt));
 
 export function createHands(team){
-  const glove=mat('leather','#2b2f45',{repeat:3,coat:.35,bump:1.4}),cuff=mat('paint',team,{coat:1,bump:.6}),sleeve=mat('weave',team==='#1e7bff'?'#1c3f86':'#9a4710',{repeat:5,bump:1.8}),trim=mat('brass','#d7a854',{metal:1}),
+  const ops=document.body.classList.contains('smackops');
+  const glove=mat('leather',ops?'#17181b':'#2b2f45',{repeat:3,coat:.35,bump:1.4}),cuff=mat('paint',ops?'#202228':team,{coat:1,bump:.6}),sleeve=mat('weave',ops?'#2b2f38':team==='#1e7bff'?'#1c3f86':'#9a4710',{repeat:5,bump:1.8}),trim=mat('brass',ops?'#3c3f46':'#d7a854',{metal:1}),
     light=new THREE.MeshStandardMaterial({color:'#05070d',emissive:'#46b4ff',emissiveIntensity:2.4});
   const V=(x,y,z)=>new THREE.Vector3(x,y,z);
   const limb=(to,m,a,b,r0,r1=r0)=>{const d=V(...b).sub(V(...a)),len=d.length(),o=new THREE.Mesh(new THREE.CylinderGeometry(r1,r0,len,14),m);o.position.copy(V(...a)).addScaledVector(d,.5);o.quaternion.setFromUnitVectors(V(0,1,0),d.normalize());o.castShadow=o.receiveShadow=true;to.add(o);
@@ -59,7 +61,7 @@ export function createViewModel(team){
     scene,camera,S,flare,
     get gun(){return gun},
     hold(g,g2){if(gun){rig.remove(gun.root);gun.root.remove(hands.right,hands.left)}if(two){rig.remove(two.root);two.root.remove(hands.left);two=null}gun=g;rig.add(g.root);g.root.traverse(o=>{if(o.isMesh)o.frustumCulled=false});g.root.add(hands.right,hands.left);
-      const len=g.spec.length,small=g.key==='pistol';if(g2){two=g2;rig.add(g2.root);g2.root.add(hands.left)}hands.left.position.set(small?-.012:len*.3,small?-.022:-.008,0);S.swap=s0?1:0;s0=false},
+      const len=g.spec.length,small=base(g.key)==='pistol';if(g2){two=g2;rig.add(g2.root);g2.root.add(hands.left)}hands.left.position.set(small?-.012:len*.3,small?-.022:-.008,0);S.swap=s0?1:0;s0=false},
     fired(quiet){S.kick=min(1.6,S.kick+1);S.rise=min(1,S.rise+.55);flashT=quiet?0:.05;flash.material.rotation=Math.random()*6;flash.scale.setScalar(.13+Math.random()*.08)},
     // s: {ads, sprint, sliding, speed, grounded, look:[dx,dy], reload (0..1), bolt (0..1), inspect, melee, throw, landed, t, side}
     update(dt,s,aspect){
@@ -67,13 +69,15 @@ export function createViewModel(team){
       S.ads=s.ads;S.sprint=damp(S.sprint,s.sprint&&!s.ads?1:0,10,dt);S.kick=damp(S.kick,0,14,dt);S.rise=damp(S.rise,0,7,dt);S.swap=damp(S.swap,0,11,dt);S.land=damp(S.land,0,9,dt);if(s.landed)S.land=min(1,s.landed/9);
       for(const k of[0,1])S.sway[k]=damp(S.sway[k],max(-1,min(1,s.look[k]*.02)),9,dt);
       S.bob+=dt*(s.grounded?s.speed*1.75:0);
-      const a=s.ads,free=1-a,k=gun.sight,small=gun.key==='pistol';
-      const hip=small?[.13,-.135,-.36]:gun.key==='sniper'||gun.key==='marksman'?[.15,-.17,-.34]:[.14,-.155,-.34];
-      const aim=[-k.z,-k.y-(gun.key==='sniper'?0:.016),small?-.34:-.27];
-      const p=[0,1,2].map(i=>hip[i]+(aim[i]-hip[i])*a);
+      const raw=s.ads,a=raw*raw*(3-2*raw),lead=min(1,raw*1.25),ax=lead*lead*(3-2*lead),free=1-a,k=gun.sight,small=base(gun.key)==='pistol';
+      const hip=small?[.13,-.135,-.36]:base(gun.key)==='sniper'||gun.key==='marksman'?[.15,-.17,-.34]:[.14,-.155,-.34];
+      const aim=[-k.z,-k.y-(gun.eye||base(gun.key)==='sniper'?0:.016),small?-.34:-.27];
+      const p=[0,1,2].map(i=>hip[i]+(aim[i]-hip[i])*(i?a:ax));
+      // The gun swings in to the middle, dips a touch, then rises into the sight.
+      p[1]-=sin(raw*PI)*.018;
       const amp=min(1,s.speed/7)*(free*.9+.08)*(s.grounded?1:0);
       p[0]+=cos(S.bob)*.011*amp-S.sway[0]*.018*free;p[1]+=-abs(sin(S.bob))*.014*amp+sin(s.t*1.7)*.0022*free+S.sway[1]*.014*free-S.land*.045-S.swap*.28-S.lower*.3;p[2]+=S.kick*.035*(1-a*.5)+sin(s.t*1.1)*.001;
-      let rx=S.rise*.09*(1-a*.6)+S.sway[1]*.05*free+S.land*.08,ry=PI/2+S.sway[0]*.07*free,rz=0,rl=(s.side||0)*-.05*free;
+      let rx=S.rise*.09*(1-a*.6)+S.sway[1]*.05*free+S.land*.08,ry=PI/2+S.sway[0]*.07*free,rz=0,rl=(s.side||0)*-.05*free+sin(raw*PI)*.07;
       // Sprinting carries it across the body; sliding rolls it.
       p[0]-=S.sprint*.07;p[1]-=S.sprint*.035;ry+=S.sprint*.72;rx-=S.sprint*.18;rl+=S.sprint*.32+(s.sliding?.26*free:0);
       const part=gun.parts,home=gun.home;for(const n in part)if(n!=='spin')part[n].position.copy(home[n]);
@@ -81,7 +85,7 @@ export function createViewModel(team){
       if(s.reload>0){
         // Tip it in, drop the old magazine, bring the new one up, slap it home, and rack it if it ran dry.
         const r=s.reload,ease=x=>{x=max(0,min(1,x));return x*x*(3-2*x)},end=s.empty?.9:.76,tilt=ease(r/.14)*(1-ease((r-end)/(1-end))),
-          drop=ease((r-.16)/.18),rise=ease((r-.42)/.24),slap=r>.66&&r<.76?sin((r-.66)/.1*PI):0,rack=s.empty&&r>.76&&r<.94?sin((r-.76)/.18*PI):0,big=gun.key==='sniper'||gun.key==='marksman';
+          drop=ease((r-.16)/.18),rise=ease((r-.42)/.24),slap=r>.66&&r<.76?sin((r-.66)/.1*PI):0,rack=s.empty&&r>.76&&r<.94?sin((r-.76)/.18*PI):0,big=base(gun.key)==='sniper'||gun.key==='marksman';
         p[0]-=tilt*.035;p[1]+=tilt*(small?.015:-.045)+slap*.022-rack*.01;p[2]+=rack*.03;
         rl+=tilt*(small?.35:big?.95:.72)-rack*.35;rx+=tilt*(small?.5:.26)+slap*.09-rack*.06;ry+=tilt*.1;
         const off=r<.38?drop:1-rise;

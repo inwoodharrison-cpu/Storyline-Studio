@@ -24,7 +24,6 @@ export const PLACES_ON_MAP=[
   {id:'wardrobe',name:'Costume House',say:'Outfits for the cast',color:'#ff5fa8',at:[-.5,-6.1],to:['backlot',-5,-49,0]},
   {id:'props',name:'Prop Store',say:'Everything the sets need',color:'#ffd23f',at:[6.7,-2.9],to:['backlot',56,-28,H]},
   {id:'games',name:'Games Room',say:'Play something',color:'#9b7bff',at:[6.6,1.3],to:['backlot',53,13,H]},
-  {id:'arena',name:'Storyline Arena',say:'5 against 5 team deathmatch',color:'#ff7a1a',at:[5.6,5.4],to:['arena'],r:1.1},
   {id:'cinema',name:'Cinema',say:'Watch your finished clips',color:'#ff5a4d',at:[1.5,6.2],to:['backlot',14,50,PI]},
   {id:'post',name:'Post Room',say:'Send your videos out',color:'#4fe0c0',at:[-2.5,6.2],to:['backlot',-24,50,PI]},
   {id:'shop',name:'Shop',say:'Boards, trails and boosts',color:'#ff9b3d',at:[-6.3,-1.8],to:['backlot',-52,-18,-H]},

@@ -1,0 +1,166 @@
+@font-face{font-family:'Anton SO';src:url('./arena/fonts/Anton.woff2') format('woff2');font-display:swap}
+/* Smack Ops 2's own look: worn steel, canvas and stencil paint, all raised and lit from the top left.
+   The surface photographs are the CC0 ones the realistic maps use. Addresses are rooted so they work from the built file. */
+body.smackops{background:#05070c;--so-steel:url('/game-assets/real/tex/rusty_metal_02_d.jpg');--so-iron:url('/game-assets/real/tex/corrugated_iron_d.jpg');--so-wall:url('/game-assets/real/tex/cracked_concrete_wall_d.jpg');
+  --so-grit:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .45 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+  --so-scratch:repeating-linear-gradient(104deg,transparent 0 23px,rgba(255,255,255,.07) 23px 24px,transparent 24px 61px,rgba(0,0,0,.22) 61px 62px);
+  --so-type:'Mona Sans Variable',system-ui,sans-serif;--so-head:'Anton SO','Mona Sans Variable',system-ui,sans-serif}
+
+/* start and loading screen */
+body.smackops .lc{background:#05070c;gap:14px}
+body.smackops .so-back{position:absolute;inset:-4%;background:linear-gradient(rgba(6,10,20,.6),rgba(3,4,8,.93)),var(--so-wall) center/640px;animation:so-drift 24s ease-in-out infinite alternate}
+body.smackops .so-smoke{position:absolute;inset:0;background:radial-gradient(60% 45% at 20% 100%,rgba(228,100,26,.35),transparent),radial-gradient(50% 40% at 85% 95%,rgba(190,180,160,.18),transparent),var(--so-grit)}
+body.smackops .so-tag{position:relative;width:min(120px,18vmin);filter:drop-shadow(0 14px 12px rgba(0,0,0,.75))}
+body.smackops .so-logo{position:relative;display:flex;align-items:center;gap:.22em;margin:0;font:900 clamp(34px,9vmin,92px)/1 var(--so-type);font-stretch:75%;letter-spacing:.04em}
+body.smackops .so-logo span{color:transparent;background:var(--so-grit),linear-gradient(#f4f0e4,#b9b3a4 55%,#6f6a5e);-webkit-background-clip:text;background-clip:text;filter:drop-shadow(0 1px 0 #2a2822) drop-shadow(0 3px 0 #1b1a16) drop-shadow(0 12px 14px rgba(0,0,0,.8))}
+body.smackops .so-logo b{display:grid;place-items:center;width:1.15em;height:1.15em;color:#fff3e4;border-radius:.1em;transform:rotate(-4deg);background:var(--so-scratch),linear-gradient(145deg,rgba(255,150,60,.85),rgba(170,55,8,.9)),var(--so-steel) center/200px;box-shadow:inset 0 2px 1px rgba(255,255,255,.55),inset 0 -5px 8px rgba(0,0,0,.5),0 6px 0 #4d1c05,0 16px 22px rgba(0,0,0,.75);text-shadow:0 3px 2px rgba(0,0,0,.6)}
+body.smackops .lc .lc-line{position:relative;color:#d3dcee;text-shadow:0 2px 3px #000}
+body.smackops .lc .lc-bar{position:relative;height:18px;border:0;border-radius:3px;background:linear-gradient(#000,#161c2a);box-shadow:inset 0 3px 6px #000,0 1px 0 rgba(255,255,255,.18),0 0 0 3px #222a3c,0 10px 18px rgba(0,0,0,.7)}
+body.smackops .lc .lc-bar u{border-radius:2px;background:var(--so-scratch),linear-gradient(#ffb066,#e4641a 45%,#8c3407)}
+@keyframes so-drift{to{transform:scale(1.06) translate(1%,-1%)}}
+
+/* ---------- menus: night-black glass, white type, ember. Slanted like something moving. ---------- */
+body.smackops{--ember:#ff5a14;--hot:#ffb347;--ink:#05070c;--ice:#6db6ff;--line:rgba(200,220,255,.14)}
+body.smackops .arena .ar-menu .grp,body.smackops .arena .ar-menu .rank,body.smackops .arena .ar-menu .cac>*,body.smackops .arena .ar-play .ar-board,body.smackops .arena .ar-ammo,body.smackops .arena .ar-score>*,body.smackops .arena .ar-range,body.smackops .arena .ar-streaks>*,body.smackops .arena .ar-end,body.smackops .arena .ar-pause{
+  border:0;border-radius:2px;color:#eef2f8;background:linear-gradient(160deg,rgba(28,34,48,.82),rgba(8,10,16,.92) 70%);box-shadow:inset 0 1px 0 var(--line),inset 2px 0 0 rgba(255,90,20,.75),0 18px 34px rgba(0,0,0,.55);backdrop-filter:blur(8px)}
+body.smackops .arena .ar-menu .grp{padding:12px 16px}
+body.smackops .arena .ar-menu h5{color:var(--hot);font:800 13px/1 var(--so-type);letter-spacing:0;text-transform:none;margin:0 0 10px}
+body.smackops .arena .ar-menu button,body.smackops .arena .ar-tbtn{border:0;border-radius:2px;color:#eef2f8;background:linear-gradient(180deg,rgba(52,62,86,.72),rgba(16,20,32,.88));box-shadow:inset 0 1px 0 var(--line),0 6px 14px rgba(0,0,0,.45);transition:transform .14s,background .14s,box-shadow .14s}
+body.smackops .arena .ar-menu button small{color:#9fadc6}
+body.smackops .arena .ar-menu button:hover{background:linear-gradient(180deg,rgba(78,92,124,.85),rgba(24,30,46,.92));transform:translateY(-1px)}
+body.smackops .arena .ar-menu button:active{transform:translateY(1px) scale(.99)}
+body.smackops .arena .ar-menu button.sel,body.smackops .arena .ar-menu button[aria-pressed=true]{color:#fff;background:linear-gradient(105deg,#ff7a1f,#e23b08);box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 0 26px rgba(255,90,20,.45),0 8px 16px rgba(0,0,0,.5)}
+body.smackops .arena .ar-menu button.sel small,body.smackops .arena .ar-menu button[aria-pressed=true] small{color:#ffe3d2}
+body.smackops .arena .ar-menu button:focus-visible{outline:2px solid var(--hot);outline-offset:3px}
+
+body.smackops .arena .ar-menu.smack.on{position:absolute;inset:0;display:grid;grid-template-columns:minmax(220px,25vw) 1fr;grid-template-rows:auto 1fr;gap:0 2vw;padding:3.4vh 3vw;overflow:hidden;font-family:var(--so-type);background:linear-gradient(90deg,rgba(4,6,11,.9),rgba(4,6,11,.45) 30%,transparent 55%),linear-gradient(0deg,rgba(4,6,11,.75),transparent 35%)}
+body.smackops .arena .smack .so-side{grid-column:1;grid-row:1;display:flex;flex-direction:column;align-items:flex-start;gap:2px}
+body.smackops .arena .smack .so-side h1{margin:0 0 3vh;font:italic 900 clamp(34px,7.4vh,76px)/.9 var(--so-type);font-stretch:75%;text-transform:uppercase;color:transparent;background:linear-gradient(180deg,#fff 30%,#9aa8c4);-webkit-background-clip:text;background-clip:text;filter:drop-shadow(0 4px 0 rgba(0,0,0,.6)) drop-shadow(0 0 22px rgba(109,182,255,.28))}
+body.smackops .arena .smack .so-side h1 em{font-style:italic;color:var(--ember);-webkit-text-fill-color:var(--ember)}
+body.smackops .arena .ar-menu.smack .so-item{position:relative;width:100%;text-align:left;background:none;box-shadow:none;padding:.5vh 18px;margin:0;font:italic 800 clamp(19px,4.1vh,40px)/1.12 var(--so-type);font-stretch:78%;text-transform:uppercase;color:#aab6cf;text-shadow:0 3px 8px #000}
+body.smackops .arena .ar-menu.smack .so-item:hover{background:linear-gradient(90deg,rgba(255,90,20,.22),transparent);color:#fff;transform:translateX(8px)}
+body.smackops .arena .ar-menu.smack .so-item.sel{color:#fff;background:linear-gradient(90deg,#ff5a14,rgba(226,59,8,.65) 55%,transparent);box-shadow:inset 5px 0 0 #fff;transform:translateX(8px)}
+body.smackops .arena .smack .so-top{grid-column:2;grid-row:1;justify-self:end;align-self:start;width:min(300px,34vw)}
+body.smackops .arena .smack .so-top .rank{padding:8px 14px}
+body.smackops .arena .smack .so-body{grid-column:1/-1;grid-row:2;align-self:end;display:flex;flex-direction:column;align-items:flex-start;gap:1.4vh;min-height:0;max-height:100%;overflow:auto;padding:4px 6px 4px 0;width:min(420px,42vw)}
+body.smackops .arena .smack .so-body .cur{margin:0;color:#c3cde0;text-shadow:0 2px 4px #000}
+body.smackops .arena .ar-menu.smack .so-map{position:relative;width:100%;height:clamp(96px,19vh,190px);padding:12px 16px;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;overflow:hidden;background:linear-gradient(0deg,rgba(4,6,11,.95),transparent 70%),var(--art) center/cover,#131a2a;box-shadow:inset 0 0 0 1px var(--line),inset 0 -3px 0 var(--ember),0 18px 30px rgba(0,0,0,.6)}
+body.smackops .arena .smack .so-map strong{font:italic 900 clamp(24px,5vh,46px)/1 var(--so-type);font-stretch:78%;text-transform:uppercase}
+body.smackops .arena .smack .so-map span{color:var(--hot);font-weight:700}
+body.smackops .arena .smack .so-map i{position:absolute;right:12px;top:10px;font:700 12px var(--so-type);padding:5px 10px;background:rgba(4,6,11,.7)}
+body.smackops .arena .smack .so-go{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+body.smackops .arena .ar-menu.smack .ar-go{position:relative;overflow:hidden;margin:0;padding:1.6vh 58px;font:italic 900 clamp(22px,4.4vh,40px)/1 var(--so-type);font-stretch:80%;text-transform:uppercase;color:#fff;background:linear-gradient(105deg,#ff8a2a,#e23b08);clip-path:polygon(16px 0,100% 0,calc(100% - 16px) 100%,0 100%);box-shadow:none;filter:drop-shadow(0 0 20px rgba(255,90,20,.55))}
+body.smackops .arena .ar-menu.smack .ar-go::after{content:'';position:absolute;top:0;bottom:0;width:34%;left:-50%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.55),transparent);animation:so-glint 3.4s ease-in-out infinite}
+@keyframes so-glint{0%,55%{left:-50%}85%,100%{left:130%}}
+body.smackops .arena .ar-menu.smack .so-link{background:none;box-shadow:none;color:#c3cde0;font:700 14px var(--so-type);text-decoration:underline;text-underline-offset:4px;padding:6px}
+body.smackops .arena .ar-menu.smack.page-maps .so-body{width:min(900px,66vw)}
+body.smackops .arena .smack .grp{width:100%;box-sizing:border-box}
+body.smackops .arena .smack .grp .opts{display:flex;flex-wrap:wrap;gap:8px;margin:0}
+body.smackops .arena .smack .grp.maps .opts{display:grid;grid-template-columns:repeat(3,1fr)}
+body.smackops .arena .ar-menu.smack .maps .opt{height:clamp(78px,17vh,168px);display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;text-align:left;padding:8px 10px;font:italic 900 clamp(15px,2.7vh,25px)/1 var(--so-type);font-stretch:80%;text-transform:uppercase;background:linear-gradient(0deg,rgba(4,6,11,.94),transparent 68%),var(--art) center/cover,#131a2a}
+body.smackops .arena .ar-menu.smack .maps .opt small{font:600 11px/1.25 var(--so-type);text-transform:none;margin-top:3px}
+body.smackops .arena .ar-menu.smack .maps .opt[aria-pressed=true]{box-shadow:0 0 0 3px var(--ember),0 0 28px rgba(255,90,20,.55)}
+body.smackops .arena .ar-menu.smack .skins .opt{min-width:150px;text-align:left;padding:10px 12px 10px 52px;position:relative;background:linear-gradient(180deg,rgba(40,48,68,.8),rgba(12,16,26,.92))}
+body.smackops .arena .ar-menu.smack .skins .opt::before{content:'';position:absolute;left:10px;top:50%;width:30px;height:30px;transform:translateY(-50%);border-radius:50%;background:linear-gradient(135deg,var(--a) 45%,var(--b) 55%);box-shadow:0 0 0 2px var(--g),0 0 12px var(--g)}
+body.smackops .arena .ar-menu.smack .skins .opt[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--ember),0 0 24px rgba(255,90,20,.45)}
+@media (max-height:520px){
+ body.smackops .arena .ar-menu.smack.on{padding:8px 16px;grid-template-columns:200px 1fr}
+ body.smackops .arena .smack .so-side{grid-row:1/3}
+ body.smackops .arena .smack .so-side h1{font-size:28px;margin:0 0 6px}
+ body.smackops .arena .ar-menu.smack .so-item{font-size:18px;padding:5px 12px}
+ body.smackops .arena .smack .so-body{grid-column:2;width:min(300px,100%);gap:6px}
+ body.smackops .arena .smack .so-body .cur{display:none}
+ body.smackops .arena .ar-menu.smack .so-map{height:90px}
+ body.smackops .arena .ar-menu.smack .ar-go{padding:10px 34px;font-size:22px}
+ body.smackops .arena .ar-menu.smack.page-maps .so-body{width:100%;align-self:stretch;grid-row:1/3}
+ body.smackops .arena .ar-menu.smack.page-maps .so-top{display:none}
+ body.smackops .arena .ar-menu.smack .maps .opt{height:74px}
+ body.smackops .arena .ar-menu.smack .maps .opt small{display:none}
+ body.smackops .arena .smack .so-top{width:200px}
+}
+@media (prefers-reduced-motion:reduce){body.smackops .arena .ar-menu.smack .ar-go::after{animation:none}}
+
+/* the minimap: a brass-rimmed field compass */
+body.smackops .arena .ar-map{border-radius:50%;box-shadow:inset 0 0 14px #000,0 0 0 3px #ff5a14,0 0 0 6px #0b0e16,0 10px 16px rgba(0,0,0,.7)}
+/* map loading screen */
+body.smackops .arena .mapload{background:#05070c}
+body.smackops .arena .ml-text{padding:18px 24px 20px;border-radius:4px;background:var(--so-scratch),linear-gradient(160deg,rgba(28,34,48,.92),rgba(6,8,14,.97));box-shadow:inset 0 1px 0 rgba(200,220,255,.18),inset 3px 0 0 #ff5a14,0 18px 30px rgba(0,0,0,.75);font-family:var(--so-type)}
+body.smackops .arena .ml-text h2{text-shadow:0 2px 0 #23211c,0 8px 12px #000}
+body.smackops .arena .ml-mode,body.smackops .arena .ml-goal{color:#e8a25c}
+body.smackops .arena .ml-bar{box-shadow:inset 0 2px 4px #000,0 1px 0 rgba(255,255,255,.2)}
+@media (prefers-reduced-motion:reduce){body.smackops .so-back{animation:none}}
+
+/* ---------- a clear screen on the phone ---------- */
+.ar-more{display:none}
+@media (pointer:coarse){
+ body.smackops .arena .ar-tbtn{background:rgba(12,12,10,.34);border:1.5px solid rgba(236,232,218,.42);border-radius:50%;box-shadow:none;text-shadow:none;color:#f1eee2;display:grid;place-items:center;width:52px;height:52px}
+ body.smackops .arena .ar-tbtn svg{width:52%;height:52%;filter:drop-shadow(0 1px 2px #000)}
+ body.smackops .arena .ar-tbtn.down{background:rgba(228,100,26,.55);box-shadow:none;transform:scale(.94)}
+ body.smackops .arena .ar-tbtn:is(.ar-reload,.ar-swap,.ar-nade,.ar-melee,.ar-inspect,.ar-drop,.ar-tab,.ar-flashbtn,.ar-class){display:none;font-size:11px;font-weight:800;width:50px;height:50px;border-radius:8px;background:rgba(12,12,10,.72)}
+ body.smackops .arena .ar-touch.more .ar-tbtn:is(.ar-reload,.ar-swap,.ar-nade,.ar-melee,.ar-inspect,.ar-drop,.ar-tab,.ar-flashbtn,.ar-class){display:grid}
+ body.smackops .arena .ar-touch .ar-fire{right:28px;bottom:64px;width:78px;height:78px;border-color:rgba(228,100,26,.9)}
+ body.smackops .arena .ar-touch .ar-ads{right:34px;bottom:160px}
+ body.smackops .arena .ar-touch .ar-jump{right:122px;bottom:104px}
+ body.smackops .arena .ar-touch .ar-crouch{right:122px;bottom:36px}
+ body.smackops .arena .ar-touch .ar-more{display:grid;right:112px;bottom:172px;width:40px;height:40px}
+ body.smackops .arena .ar-touch .ar-pause{left:auto;right:12px;top:64px;width:36px;height:36px}
+ /* the tray, above the thumb */
+ body.smackops .arena .ar-touch .ar-melee{right:178px;bottom:172px;left:auto;top:auto}
+ body.smackops .arena .ar-touch .ar-nade{right:234px;bottom:172px;left:auto;top:auto}
+ body.smackops .arena .ar-touch .ar-flashbtn{right:290px;bottom:172px;left:auto;top:auto}
+ body.smackops .arena .ar-touch .ar-inspect{right:346px;bottom:172px;left:auto;top:auto}
+ body.smackops .arena .ar-touch .ar-drop{right:178px;bottom:228px;left:auto;top:auto}
+ body.smackops .arena .ar-touch .ar-swap{right:234px;bottom:228px;left:auto;top:auto}
+ body.smackops .arena .ar-touch .ar-reload{right:290px;bottom:228px;left:auto;top:auto}
+ body.smackops .arena .ar-touch .ar-class{right:346px;bottom:228px;left:auto;top:auto}
+ body.smackops .arena .ar-touch .ar-tab{right:402px;bottom:228px;left:auto;top:auto}
+ body.smackops .arena .ar-ammo{pointer-events:auto;background:none;border:0;box-shadow:none;padding:4px 10px}
+ body.smackops .arena .ar-ammo .nades{display:none}
+ body.smackops .arena .ar-vitals>b{display:none}
+ body.smackops .arena .ar-mini{width:92px;height:92px}
+}
+
+/* no green anywhere: white health, ember accents */
+body.smackops .arena .ar-vitals .bar u{background:linear-gradient(180deg,#fff,#aeb9cf)}
+body.smackops .arena .ar-vitals.low .bar u{background:linear-gradient(180deg,#ffb0a8,#e0332b)}
+body.smackops .arena .ar-ammo .nades i,body.smackops .arena .ar-ammo .nades b{color:#ffb347}
+body.smackops .arena .ar-range .got b{color:#ffb347}
+body.smackops .arena .ar-ammo .nades{color:#ffb347}
+
+body.smackops .arena .smack .so-side h1{background:none;-webkit-text-fill-color:#fff;color:#fff;filter:none;text-shadow:0 3px 0 #1a2032,0 10px 24px rgba(0,0,0,.85),0 0 26px rgba(109,182,255,.35)}
+body.smackops .arena .smack .so-side h1 em{text-shadow:0 3px 0 #5c1c04,0 0 30px rgba(255,90,20,.7)}
+body.smackops .arena .ar-menu.smack .skins .opt,body.smackops .arena .ar-menu.smack .skins .opt.sel{color:#fff}
+/* choosing a map takes the whole right-hand side */
+body.smackops .arena .ar-menu.smack.on.page-maps{background:linear-gradient(90deg,rgba(4,6,11,.94),rgba(4,6,11,.86) 60%,rgba(4,6,11,.6))}
+body.smackops .arena .ar-menu.smack.page-maps .so-body{grid-column:2;grid-row:1/3;align-self:center;width:100%;gap:1.4vh}
+body.smackops .arena .ar-menu.smack.page-maps .so-top{display:none}
+body.smackops .arena .ar-menu.smack.page-maps .grp>.opts{flex-wrap:wrap}
+
+/* headings and choices are set in Anton */
+body.smackops .arena .ar-menu.smack .so-item{font:400 clamp(19px,3.9vh,38px)/1.22 var(--so-head);letter-spacing:.035em;transform:skewX(-7deg);padding-top:.3vh;padding-bottom:.3vh}
+body.smackops .arena .ar-menu.smack .so-item:hover,body.smackops .arena .ar-menu.smack .so-item.sel{transform:skewX(-7deg) translateX(10px)}
+body.smackops .arena .smack .so-map strong{font:400 clamp(24px,5vh,46px)/1.05 var(--so-head);letter-spacing:.03em}
+body.smackops .arena .ar-menu.smack .maps .opt{font:400 clamp(15px,2.7vh,25px)/1.1 var(--so-head);letter-spacing:.03em}
+body.smackops .arena .ar-menu.smack .ar-go{font:400 clamp(22px,4.4vh,40px)/1.1 var(--so-head);letter-spacing:.05em;transform:none}
+body.smackops .arena .ar-menu h5,body.smackops .arena .ar-menu h2{font-family:var(--so-head);font-weight:400;letter-spacing:.04em;font-size:16px}
+body.smackops .arena .ar-menu h2{font-size:32px}
+body.smackops .arena .smack .so-side h1{margin:0 0 2.4vh;text-shadow:none;width:min(100%,clamp(180px,36vh,340px))}
+body.smackops .arena .smack .so-side h1 img{display:block;width:100%;filter:drop-shadow(0 10px 18px rgba(0,0,0,.8))}
+body.smackops .lc .so-logo{font:400 clamp(34px,9vmin,92px)/1 var(--so-head);font-stretch:normal}
+@media (max-height:520px){
+ body.smackops .arena .ar-menu.smack .so-item{font-size:17px}
+ body.smackops .arena .smack .so-side h1{width:130px;margin-bottom:4px}
+}
+
+/* the class screen's button, readable */
+body.smackops .arena .ar-menu .ar-go:not(.so-go .ar-go){color:#fff;background:linear-gradient(180deg,#ff8a2e,#d6450a);border:0;text-shadow:0 2px 3px rgba(0,0,0,.6)}
+/* phones: the map page scrolls nothing, it just packs tighter so Start match never covers Bots */
+@media (max-height:520px){
+ body.smackops .arena .ar-menu.smack.page-maps .so-body{gap:4px;align-self:stretch;justify-content:space-between}
+ body.smackops .arena .ar-menu.smack.page-maps .grp{padding:4px 10px;margin:0}
+ body.smackops .arena .ar-menu.smack.page-maps .grp h5{margin:0 0 2px;font-size:13px}
+ body.smackops .arena .ar-menu.smack.page-maps .maps .opt{height:17vh;min-height:0}
+ body.smackops .arena .ar-menu.smack.page-maps .ar-go{padding:5px 30px;font-size:19px}
+ body.smackops .arena .ar-menu.smack.page-maps .so-go{margin:0;position:static}
+}
+body.smackops .arena .ar-menu.smack .maps .opt.sel,body.smackops .arena .ar-menu.smack .maps .opt.sel *{color:#fff!important;text-shadow:0 2px 6px rgba(0,0,0,.9)}

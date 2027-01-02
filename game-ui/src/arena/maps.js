@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {mat} from '../walkDeck.js';
+import {REAL_MAPS,buildRealMap} from './realMaps.js';
 
 const{PI,sin,cos,min,max,abs,floor,hypot}=Math,TAU=PI*2,V=(x,y,z)=>new THREE.Vector3(x,y,z);
 const BLUE='#1e7bff',ORANGE='#ff7a1a',GLOW='#46b4ff',WHITE='#f3f1ec';
@@ -11,6 +12,7 @@ const noise=(x,y)=>{const xi=floor(x),yi=floor(y),xf=x-xi,yf=y-yi,u=xf*xf*(3-2*x
 const fbm=(x,y)=>noise(x,y)*.5+noise(x*2.1,y*2.1)*.3+noise(x*4.3,y*4.3)*.2;
 
 export const MAPS={
+  ...REAL_MAPS,
   town:{name:'Reel Town',say:'Two houses, one street, no hiding',x:27,z:18,sky:{zen:[.03,.07,.22],hor:[.55,.3,.36],neb:[.7,.25,.12],neb2:[.08,.25,.75],sun:[-.55,.42,.5],sunCol:[1,.78,.55]},sunLight:'#ffd2a1',fill:'#6f8fff'},
   reactor:{name:'Reactor',say:'Hold the core, watch the towers',x:31,z:21,sky:{zen:[.008,.015,.06],hor:[.07,.2,.4],neb:[.05,.4,.7],neb2:[.35,.08,.6],sun:[.4,.62,.55],sunCol:[.75,.85,1]},sunLight:'#cfe0ff',fill:'#ff8a4a'},
   skydock:{name:'Skydock',say:'Long sight lines and a long way down',x:33,z:19,sky:{zen:[.06,.16,.45],hor:[.95,.62,.4],neb:[.9,.45,.25],neb2:[.25,.4,.8],sun:[.65,.35,-.4],sunCol:[1,.86,.62]},sunLight:'#ffe0b0',fill:'#7aa8ff'},
@@ -46,6 +48,7 @@ function sign(lines,color,w=4,h=1.4){const c=document.createElement('canvas');c.
   for(let y=0;y<c.height;y+=5){g.fillStyle='rgba(0,0,0,.22)';g.fillRect(0,y,c.width,2)}const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;return new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:t,color:new THREE.Color(1.5,1.5,1.5)}))}
 
 export function buildArenaMap(key){
+  if(MAPS[key].real)return buildRealMap(key);
   const def=MAPS[key],group=new THREE.Group(),boxes=[],pads=[],ticks=[],perches=[],voids=[],DOT=dot();
   const env=sky(def.sky);
   const M={white:mat('paint',WHITE,{repeat:3.4,coat:.6,bump:.5}),pearl:mat('paint','#cfd4e8',{repeat:2.8,metal:.25,coat:.9,bump:.6}),dark:mat('brushed','#323a5c',{metal:.7}),steel:mat('brushed','#9aa5c0',{metal:.9}),brass:mat('brass','#d7a854',{metal:1}),
