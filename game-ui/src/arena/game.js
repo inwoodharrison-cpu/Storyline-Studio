@@ -36,6 +36,7 @@ function rayBox(o,d,b){let t0=0,t1=1e9,face=0,sign=0;
   return{t:t0,face,sign}}
 function raySphere(o,d,cx,cy,cz,r){const x=o[0]-cx,y=o[1]-cy,z=o[2]-cz,b=x*d[0]+y*d[1]+z*d[2],c=x*x+y*y+z*z-r*r,h=b*b-c;if(h<0)return null;const t=-b-sqrt(h);return t>0?t:c<0?0:null}
 
+import {createOnline} from './online.js';
 export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director',toys,pad,level=()=>'high',smack=false}){
   if(smack){TEAM[0].name='Sentinels';TEAM[1].name='Marauders';smackNames()}
   if(smack)who=who||(()=>0);const callsign=i=>smack?'Operator':whoName(i);
@@ -127,7 +128,7 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
   }
 
   // ---------- people ----------
-  const tag=(text,color)=>{const c=document.createElement('canvas');c.width=256;c.height=64;const g=c.getContext('2d');g.font='800 30px "Mona Sans Variable",system-ui';g.textAlign='center';g.textBaseline='middle';g.lineWidth=7;g.strokeStyle='rgba(4,6,18,.85)';g.strokeText(text,128,34);g.fillStyle=color;g.fillText(text,128,34);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;
+  const tag=(text,color)=>{const c=document.createElement('canvas');c.width=256;c.height=64;const g=c.getContext('2d');g.font='400 30px "Anton SO",system-ui';g.textAlign='center';g.textBaseline='middle';g.lineWidth=7;g.strokeStyle='rgba(4,6,18,.85)';g.strokeText(text,128,34);g.fillStyle=color;g.fillText(text,128,34);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;
     const s=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,depthWrite:false,toneMapped:false}));s.scale.set(1.5,.375,1);return s};
   const myCard=()=>({name:S.tag?.trim()||'You',level:levelOf(S.xp).level,emblem:S.emblem||'reel',card:S.card||'strip',color:TEAM[0].color});
   // Bots get a card their level could really have unlocked.
@@ -141,7 +142,7 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
     const harness=new THREE.Mesh(new THREE.TorusGeometry(.27,.045,10,32),new THREE.MeshStandardMaterial({color,emissive:color,emissiveIntensity:1.5,roughness:.4,metalness:.5}));harness.rotation.x=PI/2;harness.position.y=.86;harness.scale.set(1.1,.85,1);if(!soldier)g.add(harness);
     let label=null;if(!you){label=tag(name,team===0?'#8cc4ff':'#ffb072');label.position.y=TALL+.42;label.visible=team===0;g.add(label)}
     const holder=new THREE.Group();g.add(holder);
-    return{name,team,you,g,toy,soldier,ring,label,holder,x:0,y:0,z:0,vx:0,vy:0,vz:0,yaw:0,pitch:0,grounded:true,alive:true,hp:100,safe:0,respawn:0,height:TALL,phase:0,air:0,poseK:1,die:0,firedAt:-9,hurtAt:-9,by:null,helpers:new Map(),streak:0,lastKill:-9,multi:0,nemesis:null,
+    return{name,team,you,net:null,stance:'',to:null,life:0,g,toy,soldier,ring,label,holder,x:0,y:0,z:0,vx:0,vy:0,vz:0,yaw:0,pitch:0,grounded:true,alive:true,hp:100,safe:0,respawn:0,height:TALL,phase:0,air:0,poseK:1,die:0,firedAt:-9,hurtAt:-9,by:null,helpers:new Map(),streak:0,lastKill:-9,multi:0,nemesis:null,
       stats:{score:0,kills:0,deaths:0,assists:0,heads:0},ai:{target:null,seen:0,scan:random()*.2,path:[],repath:0,strafe:1,strafeT:0,burst:0,check:1,was:null,last:null,lastT:0,errX:0,errY:0},want:{mx:0,mz:0,fire:false},jumpBuf:0,launched:false,gun:null,guns:[],ads:0,cool:0,reload:0,bolt:0,swapT:0};
   }
   function arm(a,key,camo='stock',spare,att=[]){
@@ -203,7 +204,7 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
     if(paused)backToMatch();
     hud.say(c.name,me.nextClass&&me.alive?'From your next life':GUNS[c.gun].name,'#46b4ff');
   }
-  function begin(){hud.hideMenu();hud.playing(true);state='play';match.count=match.practice?0:5;match.shown=0;sfx.preload();if(match.practice){hud.range(MOVES,match.done);hud.say('Practice Range','Pull each move off to tick it','#35ffb0');lock();return}hud.say('Team deathmatch',MAPS[S.map].name+'. First team to '+GOAL+' kills.','#46b4ff');lock()}
+  function begin(){hud.hideMenu();hud.playing(true);state='play';match.count=match.practice?0:5;setTimeout(()=>online.begun(),0);match.shown=0;sfx.preload();if(match.practice){hud.range(MOVES,match.done);hud.say('Practice Range','Pull each move off to tick it','#35ffb0');lock();return}hud.say('Team deathmatch',MAPS[S.map].name+'. First team to '+GOAL+' kills.','#46b4ff');lock()}
   // 5, 4, 3, 2, 1: you can look around, but nobody moves or shoots until it ends.
   function countdown(dt){
     const n=Math.ceil(match.count);if(n!==match.shown){match.shown=n;hud.count(n);sfx.ui()}
@@ -218,6 +219,7 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
     if(a===me){if(a.nextClass){giveClass(a,myClass());a.nextClass=null}match.cam=null}
     if(a.premiere){a.guns.splice(2);a.premiere=false}equip(a,0);if(a===me&&moves.m.tacMax)moves.m.tacLeft=moves.m.tacMax;Object.assign(a.ai,{target:null,path:[],seen:0,lastT:0,was:null});
     if(a===me){moves.stand();view.recoil=0;hud.dead(null);vm.S.lower=0}
+    online.spawned(a);
   }
 
   // ---------- moving ----------
@@ -240,7 +242,7 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
 
   // ---------- fighting ----------
   const eyeOf=a=>[a.x,a.y+(a.you?TALL*moves.m.eye:1.55),a.z];
-  const heightOf=a=>a.you?TALL*moves.m.body:TALL*.94;
+  const heightOf=a=>a.you?TALL*moves.m.body:TALL*.94*(a.stance==='crouch'||a.stance==='slide'?.7:a.stance==='prone'||a.stance==='dive'?.35:1);
   function trace(o,d,limit=200){let t=limit,hit=null;for(const b of map.boxes){const r=rayBox(o,d,b);if(r&&r.t<t){t=r.t;hit={...r,box:b}}}
     // The floor stops bullets too.
     if(d[1]<-1e-4){const f=-o[1]/d[1];if(f>0&&f<t&&map.ground(o[0]+d[0]*f,o[2]+d[2]*f)){t=f;hit={t:f,face:1,sign:1}}}return{t,hit}}
@@ -257,7 +259,7 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
     const muzzle=a===me&&!view.third?V(...origin).addScaledVector(dir,.7).add(V(.12*cos(a.yaw)*(1-a.ads),-.12*(1-a.ads*.8),-.12*sin(a.yaw)*(1-a.ads))):a.holder.localToWorld(V(0,0,.7));
     let end=V(...origin).addScaledVector(dir,stop),kills=0;
     const victims=base(g.key)==='sniper'?list.slice(0,2):list.slice(0,1),sparks=[];
-    for(const h of victims){const t=h.t,far=max(0,min(1,(t-14)/26)),dmg=(spec.dmg[0]+(spec.dmg[1]-spec.dmg[0])*far)*(h.head?spec.head:1)*(a.you?1:M.skill.hurt)*(wall&&h.t>wall.at?.6:1);
+    for(const h of victims){const t=h.t,far=max(0,min(1,(t-14)/26)),dmg=(spec.dmg[0]+(spec.dmg[1]-spec.dmg[0])*far)*(h.head?spec.head:1)*(a.you||a.net!=null?1:M.skill.hurt)*(wall&&h.t>wall.at?.6:1);
       const at=V(...origin).addScaledVector(dir,t);sparks.push(()=>fx.burst(at.x,at.y,at.z,h.head?'#ffd23f':'#ff5a4d',h.head?26:14,3,.07,8,.4));
       if(damage(h.a,dmg,a,{head:h.head,dist:t,gun:spec.name,key:g.key,collateral:kills>0,wallbang:!!wall&&t>wall.at,...info}))kills++;
       else if(spec.burn&&h.a.alive)h.a.flame={n:3,t:.5,by:a,gun:spec.name,key:g.key}}
@@ -274,7 +276,7 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
     const spec=a.gun.spec,hits=new Map(),muzzle=a===me&&!view.third&&!camLive()?V(...origin).addScaledVector(dir,.7).add(V(.12*cos(a.yaw)*(1-a.ads),-.12,-.12*sin(a.yaw)*(1-a.ads))):a.holder.localToWorld(V(0,0,.7));
     const cone=spec.ads+(spec.hip-spec.ads)*(1-a.ads);
     for(let i=0;i<spec.pellets;i++){const d=dir.clone().add(V((random()-.5)*cone*2,(random()-.5)*cone*2,(random()-.5)*cone*2)).normalize(),dd=[d.x,d.y,d.z],w=trace(origin,dd),h=bodies(origin,dd,a,w.t)[0],t=h?h.t:min(w.t,40),end=V(...origin).addScaledVector(d,t);
-      if(h){const far=max(0,min(1,(t-5)/12)),c=hits.get(h.a)||{dmg:0,head:false,t};c.dmg+=(spec.dmg[0]+(spec.dmg[1]-spec.dmg[0])*far)*(h.head?spec.head:1)*(a.you?1:M.skill.hurt);c.head=c.head||h.head;hits.set(h.a,c)}
+      if(h){const far=max(0,min(1,(t-5)/12)),c=hits.get(h.a)||{dmg:0,head:false,t};c.dmg+=(spec.dmg[0]+(spec.dmg[1]-spec.dmg[0])*far)*(h.head?spec.head:1)*(a.you||a.net!=null?1:M.skill.hurt);c.head=c.head||h.head;hits.set(h.a,c)}
       fx.bullet(muzzle,end,'#ffb060',{speed:90,size:.6,tail:.6,wide:.6,core:.06},()=>{fx.burst(end.x,end.y,end.z,h?'#ff5a4d':'#ffca7a',h?8:4,2.5,.05,9,.3)})}
     for(const[v,c]of hits)damage(v,c.dmg,a,{head:c.head,dist:c.t,gun:spec.name,key:a.gun.key,...info});
     if(!(a===me&&!view.third))fx.flash(muzzle);
@@ -287,6 +289,10 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
   function trickSpin(){if(!me.offHigh||(me.grounded&&clock-(me.landedAt||0)>.25))return 0;const turns=abs(me.airSpin||0)/TAU;return turns>=3.9?1440:turns>=2.9?1080:turns>=1.9?720:turns>=.92?360:0}
   function damage(a,amount,by,info={}){
     if(!a.alive||state!=='play'||match.ending>0)return false;
+    // Online, the host alone takes health off. A guest says what they hit; the host's copy of a friend's grenade counts for nothing.
+    if(online.role==='guest'){if(a!==me&&by===me){hud.hit(info.head,false);info.head?sfx.head():sfx.hit()}if(a===me?by===me||info.gun==='the drop':true)online.claim(a,amount,by,info,clock);return false}
+    if(by.net!=null&&by!==a&&!info.claim)return false;
+    if(a!==by)online.hurt(a,by);
     const full=a.hp>=100;if(info.blast&&has(a,'screen'))amount*=.45;
     a.hp-=amount;a.hurtAt=clock;a.by=by;if(by!==a){a.helpers.set(by,(a.helpers.get(by)||0)+amount);a.ai.target=a.ai.target||by;a.ai.last={x:by.x,z:by.z};a.ai.lastT=3}
     const dead=a.hp<=0;
@@ -298,6 +304,7 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
   const earn=n=>{const was=levelOf(S.xp).level;S.xp+=n;match.xp+=n;const now=levelOf(S.xp).level;if(now>was){sfx.medal();const spec=was<SPECIALIST_LEVEL&&now>=SPECIALIST_LEVEL;hud.say('Level '+now,spec?'Specialist class unlocked':'Keep it up',spec?'#ff7a1a':'#46b4ff');if(spec)match.unlocks.push('Specialist class')}};
   const xp=(text,n,kind)=>{me.stats.score+=n;earn(n);hud.pop(text,n,kind);save(S)};
   function kill(v,by,info){
+    online.killed(v,by,info);
     v.alive=false;v.hp=0;v.die=.001;v.respawn=3.2;v.stats.deaths++;const self=by===v||by.team===v.team;
     fx.burst(v.x,v.y+1,v.z,TEAM[v.team].color,46,4.5,.11,6,.9);fx.puff(v.x,v.y+1,v.z,TEAM[v.team].color,.6,3,.5,.6);
     if(match.last&&!(by===me&&info.spin&&!self)){if(by===me&&!self)hud.say('Trick shot it','Only a trick shot ends this one','#ff7a1a')}
@@ -330,7 +337,7 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
     }
     if(by===me&&v!==me){const done=(me.chain||[]).filter(c=>clock-c.at<5);if(done.length){xp([...new Set(done.map(c=>moveName(c.key)))].join(' + '),25*done.length);me.chain=[]}
       // A trick shot plays straight back, then the match carries on.
-      if(info.spin){const c=makeCam(me,v,info,1.7,'trick');if(c)match.cam=c}}
+      if(info.spin&&!online.role){const c=makeCam(me,v,info,1.7,'trick');if(c)match.cam=c}}
     if(v===me){match.life={};cancelReload(me);me.windup=null;if(!self){if(!match.cam?.freeze)match.cam=makeCam(by,me,info,.9);me.respawn=match.cam?4.4:3.2}me.nemesis=by===me?null:by;me.streak=0;me.uav=0;vm?.gun?.level?.(0);match.killer={by:self?'Yourself':by.name,gun:info.gun||'',card:self?null:by.pc};moves.stand();vm.S.lower=1;touch.fire=false}else v.streak=0;
     if(!match.practice&&(score[0]>=GOAL||score[1]>=GOAL)){
       // The last kill is played back before the final screen.
@@ -410,6 +417,7 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
     const drift=swayNow(a),yaw=a.yaw+drift[0]+(random()-.5)*spread*2,pitch=a.pitch+drift[1]+(a===me?view.recoil:0)+(random()-.5)*spread*2;
     const dir=V(-sin(yaw)*cos(pitch),sin(pitch),-cos(yaw)*cos(pitch));
     const info=a===me?{ads:aimed,quick:clock-me.adsAt<spec.aim+.35,air:!a.grounded,pad:a.launched,spin:spun,slide:moves.m.stance==='slide'}:{};
+    online.fired(a,origin,[dir.x,dir.y,dir.z]);
     if(spec.pellets)blast(a,origin,dir,info);else shoot(a,origin,dir,info);
     const d=me?hypot(me.x-a.x,me.z-a.z):0;sfx.shot(spec.sound,(spec.quiet?.4:1)*(a===me?1:max(0,.55-d/90)),a===me||d<.1?0:max(-.85,min(.85,((a.x-me.x)*cos(me.yaw)-(a.z-me.z)*sin(me.yaw))/d)));
     if(a===me&&base(a.gun.key)==='shotgun')a.shotAt=clock;if(a===me&&spec.akimbo){if(left)a.fireL=clock;else a.fireR=clock}
@@ -430,7 +438,7 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
     if(a.alive&&clock-a.hurtAt>(has(a,'retake')?2.5:4.5)&&a.hp<100)a.hp=min(100,a.hp+35*dt);
   }
   let gear=null;
-  const toss=(a,kind,cook,yaw,pitch)=>gear.toss(a,kind,cook,yaw,pitch);
+  const toss=(a,kind,cook,yaw,pitch)=>{online.tossed(a,[kind,cook,yaw,pitch]);gear.toss(a,kind,cook,yaw,pitch)};
   // Press to get it ready, let go to throw. Swapping while it is ready cancels it.
   function grenade(tactical){if(!me.alive||me.swapT>0||me.windup)return;const kind=tactical?me.tac:me.lethal;
     if(kind==='remote'&&gear.detonate(me))return;
@@ -504,7 +512,7 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
     view.slow=damp(view.slow||1,slow,14,dt);
     if(abs(view.rx)>.001||abs(view.ry)>.001){const q=(1+(pk.turn||0)*.6*(1-a.ads))*view.slow*(1-.15*a.ads);turn(view.rx*3.4*q*dt*assist()*(S.sens||1)*(!me.grounded&&Math.abs(view.rx)>.92?6.8:1),view.ry*2.4*q*dt*assist()*(S.sens||1))}
     if(a.padSprint&&(pk.lm||0)<.5)a.padSprint=false;
-    if(!a.alive){a.respawn-=dt;hud.dead(camLive()?null:{...match.killer,in:a.respawn,next:a.nextClass?S.classes[S.slot].name:null});if(a.respawn<=0)spawn(a);return}
+    if(!a.alive){a.respawn-=dt;hud.dead(camLive()?null:{...match.killer,in:a.respawn,next:a.nextClass?S.classes[S.slot].name:null});if(a.respawn<=0&&online.role!=='guest')spawn(a);return}
     // Aiming down the sight. Sprinting lets go of it.
     const aim=a.mouseAds||touch.ads||keys.has('PadAds');a.wantAim=aim;const akimbo=a.gun.spec.akimbo;
     const wantAds=!akimbo&&!a.windup&&aim&&!(a.blind>2)&&!a.reload&&!a.swapT&&!(a.melee>0)&&a.inspect===0;
@@ -512,8 +520,8 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
     a.ads=max(0,min(1,a.ads+(wantAds?(a.sprintOut>.08?.35:1):-1.15)*dt/a.gun.spec.aim));
     const firing=a.mouseFire||touch.fire||keys.has('PadFire');
     const sprint=mag>.1&&!wantAds&&!firing&&(keys.has('ShiftLeft')||keys.has('ShiftRight')||a.padSprint||(-touch.my>.92));
-    // Starting to sprint drops a reload; coming out of one takes a moment before you can fire.
-    if(sprint&&!a.wasSprint){cancelReload(a);if(a.bolt>.08&&a.gun.spec.bolt){a.bolt=0;did('adalia')}}a.wasSprint=sprint;
+    // A reload carries on while you sprint; coming out of a sprint takes a moment before you can fire.
+    if(sprint&&!a.wasSprint){if(a.bolt>.08&&a.gun.spec.bolt){a.bolt=0;did('adalia')}}a.wasSprint=sprint;
     const step=moves.step({dt,grounded:a.grounded,speed:hypot(a.vx,a.vz),yaw:atan2(a.vx,a.vz),sprint,forward:fwd,side,mag,P,roomToStand:!blocked(a.x,a.z,RAD,a.y,TALL*.9)});
     if(step.events.includes('dive')){a.vy=4.4;a.grounded=false;sfx.jump()}
     if(step.events.includes('slide')){sfx.slide();view.shake=.12}
@@ -545,7 +553,9 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
   }
 
   function bot(a,dt){
+    if(online.role==='guest')return;
     if(!a.alive){a.respawn-=dt;if(a.respawn<=0){spawn(a);if(match.practice&&a.dummy)Object.assign(a,a.dummy,{safe:0})}return}
+    if(a.net!=null)return;   // a friend drives this one
     if(match.practice){move(a,0,0,11,dt,TALL,true);a.speed=0;return}
     think(a,dt,M);const w=a.want;
       if(match.last){w.fire=false;w.melee=false;a.nadeT=9}   // a trickshot lobby: nobody else shoots
@@ -566,7 +576,7 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
       if(dead){a.die+=dt;const k=min(1,a.die*3.2);a.toy.root.rotation.x=-k*1.5;a.toy.root.position.y=k*.16;a.ring.visible=false;a.holder.visible=false;if(a.die>1.4)a.g.visible=false;continue}
       a.ring.visible=!a.soldier;a.holder.visible=true;a.air=damp(a.air,a.grounded?0:1,a.grounded?22:14,dt);
       a.g.position.set(a.x,a.y,a.z);a.g.rotation.y=a.yaw+PI;
-      const mine=a===me,st=mine?moves.m.stance:'stand',sliding=st==='slide',prone=st==='prone'||st==='dive',crouch=st==='crouch';
+      const mine=a===me,st=mine?moves.m.stance:a.stance||'stand',sliding=st==='slide',prone=st==='prone'||st==='dive',crouch=st==='crouch';
       if(!a.soldier)animate(a.toy,{t:t+a.phase*.1,p:a.phase,speed:sliding||prone?0:a.speed||0,vy:a.vy,air:a.air,wave:0,squash:0,cheer:0,pose:sliding?'slide':prone?'prone':crouch?'crouch':'aim',poseK:1,look:a.pitch,head:0,reload:a.reload||0,swap:mine?holster(a):0});
       const r=a.toy.root;r.rotation.x=prone?1.45:0;r.position.y=prone?.2:0;r.position.z=prone?-.75:0;
       const h=a.holder;h.position.set(-.16,sliding?.62:prone?.28:crouch?.78:1.02,.22);const rl=a.reload>0?sin(min(1,a.reload*1.1)*PI):0,hs=mine?holster(a):0;if(a.soldier){h.position.y+=prone?0:.24;h.position.x=-.11;h.position.z=.26}h.position.y-=rl*.08+hs*.34;h.rotation.set(-a.pitch+rl*.5+hs*.9,0,rl*.45);const gm=a.gun.model;if(gm.parts.mag)gm.parts.mag.visible=!(a.reload>.34&&a.reload<.46);gm.root.rotation.set(0,-PI/2,0);gm.tick(t,dt);
@@ -606,31 +616,35 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
     el('p','ml-goal',box,practice?'No timer. Try anything.':'First team to '+GOAL+' kills wins');el('i','ml-bar',box);host.append(d);
     return hold=>setTimeout(()=>{d.classList.add('out');setTimeout(()=>d.remove(),350)},Math.max(0,hold-(performance.now()-at)));
   }
-  async function startMatch(practice=false){practice=practice===true;
+  async function startMatch(practice=false,from=null){practice=practice===true;if(practice)online.leave();online.reset();
     const mine=++token;state='loading';fresh=null;hud.hideMenu();hud.say('Loading',MAPS[S.map].name);await loadGuns();if(MAPS[S.map].real)await loadReal();if(mine!==token||!open)return;
-    const done=mapScreen(practice);await new Promise(r=>setTimeout(r,80));if(mine!==token||!open){done(0);return}
-    makeWorld(S.map);moves=createMoves();const last=smack&&!practice&&S.mode==='last';score=[last?GOAL-1:0,0];time=LENGTH;clock=0;paused=false;acc=0;view.third=false;view.fov=78;viewGuns.clear();
+    if(from)S.map=from.map;const done=mapScreen(practice);await new Promise(r=>setTimeout(r,80));if(mine!==token||!open){done(0);return}
+    makeWorld(S.map);moves=createMoves();const last=from?from.last:smack&&!practice&&S.mode==='last';score=from?[...from.score]:[last?GOAL-1:0,0];time=from?from.time:LENGTH;clock=0;paused=false;acc=0;view.third=false;view.fov=78;viewGuns.clear();
     const mineToy=who()%TOYS.length,others=TOYS.map((_,i)=>i).filter(i=>i!==mineToy),names=[...NAMES].sort(()=>random()-.5);
-    actors=[];me=makeActor('You',0,mineToy,true);actors.push(me);
-    for(let i=0;i<9;i++)actors.push(makeActor(names[i],i<4?0:1,others[i%others.length],false));
+    const roster=from?.actors||[...Array(10)].map((_,i)=>({name:i?names[i-1]:'You',team:i<5?0:1})),mine_=from?from.you:0;
+    actors=roster.map((r,i)=>makeActor(i===mine_?'You':r.name,r.team,i===mine_?mineToy:others[i%others.length],i===mine_));me=actors[mine_];
     useChar(S,'c'+mineToy);save(S);
     const bots={assault:'assault',smg:'smg',marksman:'marksman',sniper:'sniper'};
     for(const a of actors){
       if(a===me){giveClass(me,myClass());me.pc=myCard();continue}
-      a.pc=botCard(a.name,a.team);
+      a.pc=botCard(a.name,a.team);const r=from?.actors[actors.indexOf(a)];
+      if(r){giveClass(a,{gun:r.gun,camo:r.camo,pcamo:'stock',att:[],lethal:'frag',tac:'flash',perks:r.perks||[]});a.net=r.human?-1:null;if(a.label)a.label.visible=a.team===me.team;continue}
       const key=['assault','smg','assault','marksman','sniper'][floor(random()*5)],camo=['stock','nitrate','neon','aurora','stock','gold'][floor(random()*6)];
       giveClass(a,{gun:key,camo,pcamo:'stock',att:[],lethal:'frag',tac:'flash',perks:PERKS.map(p=>p[floor(random()*p.length)].key)});
     }
     match={last,kills:0,heads:0,xp:0,first:false,unlocks:[],nades:[],fires:[],smokes:[],practice,done:new Set(),history:[],cam:null,ending:0,killer:null,strike:0,started:clock};
     M={actors,skill:SKILL[S.skill],sees,nav,hotspot:team=>{const r=random();if(r<.5){const e=map.spawns[1-team][floor(random()*6)];return{x:e.x*.5,z:e.z}}if(r<.75)return{x:(random()-.5)*8,z:(random()-.5)*map.Z}; const p=map.perches[floor(random()*map.perches.length)];return p?{x:p.x,z:p.z}:nav.any()}};
     for(const a of actors)spawn(a,true);
+    if(from)actors.forEach((a,i)=>{const r=from.actors[i];Object.assign(a,{x:r.x,z:r.z,yaw:r.yaw,life:r.life})});
     if(last)hud.say('Trickshot lobby','One kill left. It has to be a trick shot.','#ff7a1a');
     gear=createGear({scene,fx,sfx,actors,me,match,hud,trace,heightOf,eyeOf,damage,explode,flash,smoke,xp});
     if(practice)standTargets();hud.range(null);
     hud.drawMap(map);
     await new Promise(r=>setTimeout(r,40));if(mine!==token||!open)return;fit();
     try{warm(scene,()=>warm(vm.scene,()=>composer.render(.016)))}catch(e){console.warn('arena warm-up',e)}
-    done(2600);state='pick';ready=true;
+    done(from?900:2600);state='pick';ready=true;
+    // Joining or quick play drops you straight in with your class.
+    if(from||quickly){quickly=false;begin();if(from){match.count=from.count;hud.say('You are on '+TEAM[me.team].name,MAPS[S.map].name,TEAM[me.team].color)}return}
     chooseClass('Choose your class',toLobby,'Deploy');
   }
   // Still targets in front of you, and everything topped up.
@@ -641,11 +655,37 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
   }
   function restock(dt){match.stock=(match.stock||0)+dt;if(match.stock<2.5)return;match.stock=0;for(const g of me.guns)g.spare=g.spec.spare;me.nades=max(me.nades,COUNT[me.lethal]);me.tacs=max(me.tacs,COUNT[me.tac])}
   function finish(){
-    if(state!=='play')return;state='over';const won=score[0]>score[1],draw=score[0]===score[1];S.played++;if(won)S.wins++;save(S);
+    if(state!=='play')return;state='over';online.over(score);const won=score[me.team]>score[1-me.team],draw=score[0]===score[1];S.played++;if(won)S.wins++;save(S);
     earn(won?500:150);save(S);endData={won,draw,mvp:[...actors].sort((a,b)=>b.stats.score-a.stats.score).map(a=>a===me?myCard():a.pc)[0],score:[...score],actors,xp:match.xp,total:S.xp,kills:match.kills,heads:match.heads,unlocks:match.unlocks};sfx.end(won);hud.playing(false);hud.scoreboard(null);unlock();
-    hud.over(endData,{start:startMatch,lobby:toLobby,leave:onExit});
+    hud.over(endData,{start:()=>{if(online.role==='guest')hud.say('Waiting','The host starts the next one');else startMatch()},lobby:toLobby,leave:onExit,online:!!online.role});
   }
-  const menus={smack,who:()=>callsign(who()),card:myCard,tag(v){S.tag=v.slice(0,14);save(S)},knifeCamo(k){sfx.ui();S.kcamo={...S.kcamo,[S.knife]:k};save(S)},wear(k,v){sfx.ui();S[k]=v;save(S)},loadout:()=>{sfx.ui();openLoadout()},set(k,v){sfx.ui();S[k]=v;save(S);if(k==='map'||k==='skin')preview();hud.lobby(S,menus)},start:()=>startMatch(),practice:()=>startMatch(true),leave:()=>onExit()};
+  const menus={smack,online:()=>online,rename(v){S.tag=v.replace(/\s+/g,' ').trim().slice(0,16);save(S)},left(v){S.leftFire=v;save(S);hud.leftFire(v)},who:()=>callsign(who()),card:myCard,tag(v){S.tag=v.slice(0,14);save(S)},knifeCamo(k){sfx.ui();S.kcamo={...S.kcamo,[S.knife]:k};save(S)},wear(k,v){sfx.ui();S[k]=v;save(S)},loadout:()=>{sfx.ui();openLoadout()},set(k,v){sfx.ui();S[k]=v;save(S);if(k==='map'||k==='skin')preview();if(!menus.smack)hud.lobby(S,menus)},start:()=>{online.leave();startMatch()},practice:()=>startMatch(true),leave:()=>onExit()};
+  // ---------- other people ----------
+  let quickly=false;
+  function relabel(a,name){a.name=name;if(a.label){a.g.remove(a.label);a.label.material.map?.dispose();a.label.material.dispose();a.label=tag(name,a.team===0?'#8cc4ff':'#ffb072');a.label.position.y=TALL+.42;a.label.visible=a.team===me.team;a.g.add(a.label)}}
+  // A friend takes a bot's place, or a bot takes it back.
+  function sit(a,p){
+    if(p){a.botName=a.botName||a.name;a.net=p.id;relabel(a,p.name);const c=p.cls||{},gun=GUNS[c.gun]?c.gun:'assault';
+      giveClass(a,{gun,camo:CAMOS.some(x=>x.key===c.camo)?c.camo:'stock',pcamo:'stock',att:[],lethal:'frag',tac:'flash',perks:Array.isArray(c.perks)?c.perks:[]});a.pc={name:p.name,level:c.level||1,emblem:c.emblem,card:c.card,color:TEAM[a.team].color};
+      Object.assign(a.stats,{score:0,kills:0,deaths:0,assists:0,heads:0});spawn(a)}
+    else{a.net=null;a.to=null;a.stance='';relabel(a,a.botName||a.name);a.pc=botCard(a.name,a.team);Object.assign(a.ai,{target:null,path:[],seen:0})}
+  }
+  const online=createOnline({
+    actors:()=>actors,state:()=>state,running:()=>state==='play',map:()=>S.map,stance:()=>moves?.m.stance||'stand',
+    name:()=>(S.tag||'').trim(),cls:()=>{const c=myClass(),m=myCard();return{gun:c.gun,camo:c.camo,perks:c.perks,level:m.level,emblem:m.emblem,card:m.card}},
+    menu:()=>{if(state==='lobby'&&hud.online())hud.lobby(S,menus,'online')},askName:()=>hud.lobby(S,menus,'name'),
+    badge:t=>hud.net(t),say:t=>hud.say(t,'','#ff7a1a'),lobby:()=>toLobby(),
+    hostStart:()=>{quickly=true;startMatch()},guestStart:d=>{state='lobby';return startMatch(false,d)},
+    setup:()=>({map:S.map,last:!!match.last,score,time,count:match.count}),tally:()=>({s:score,t:time}),clock:(s,t)=>{score=[...s];time=t},
+    seat:sit,rename:relabel,spawn:(a,e)=>{spawn(a);Object.assign(a,{x:e.x,z:e.z,yaw:e.yaw})},kill:(v,by,info)=>kill(v,by,info),damage,
+    hold:(a,key,camo)=>{if(a.gun.key===key&&a.gun.camo===camo||!weapon(key))return;const gun=arm(a,key,camo);a.guns[0]=gun;equip(a,0)},
+    remoteShot:(a,o,d)=>{if(state!=='play'||!a.gun)return;a.firedAt=clock;const spec=a.gun.spec,w=trace(o,d,120),end=V(...o).addScaledVector(V(...d),w.t);fx.bullet(a.holder.localToWorld(V(0,0,.7)),end,a.team===0?'#8fd0ff':'#ffb060',ROUND[spec.sound]);
+      const far=hypot(me.x-a.x,me.z-a.z)||1;sfx.shot(spec.sound,(spec.quiet?.4:1)*max(0,.55-far/90),max(-.85,min(.85,((a.x-me.x)*cos(me.yaw)-(a.z-me.z)*sin(me.yaw))/far)))},
+    remoteToss:(a,...v)=>{if(state==='play')gear.toss(a,...v)},
+    hurt:by=>{hud.from(atan2(-sin(me.yaw),-cos(me.yaw))-atan2(by.x-me.x,by.z-me.z));sfx.hurt();view.shake=max(view.shake,.16);pad?.rumble?.(.5,.3,120)},
+    over:s=>{score=[...s];if(state==='play'&&!(match.ending>0))finish()}
+  });
+  hud.leftFire(S.leftFire);
   // The menu shows the chosen map turning behind it, with your gun in front.
   let fresh=null; // a map already built and waiting, so the lobby opens on it at once
   async function preview(){const mine=++token;let c=null;
@@ -663,13 +703,13 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
   let showcase=null,stage=null;
   const stageGun=()=>{const camo=S.camo[S.primary]||'stock',g=makeGun(S.primary);g.camo(unlocked(S,S.primary,camo)?camo:'stock');g.attach(S.classes[S.slot].att);stage.show(g,S.skin||'wraith')};
   function previewGun(){if(!vm)return;const camo=S.camo[S.primary]||'stock';showcase=makeGun(S.primary);showcase.camo(unlocked(S,S.primary,camo)?camo:'stock');showcase.attach(S.classes[S.slot].att);vm.scene.children.filter(o=>o.userData.show).forEach(o=>vm.scene.remove(o));showcase.root.userData.show=true;vm.scene.add(showcase.root)}
-  function toLobby(){shutArmoury();useChar(S,'c'+who()%TOYS.length);save(S);hud.count(null);hud.range(null);hud.trick(0);hud.killcam(null);hud.flash(0);hud.nades([]);state='lobby';paused=false;hud.playing(false);hud.scoreboard(null);hud.dead(null);unlock();hud.lobby(S,menus);preview()}
+  function toLobby(){shutArmoury();useChar(S,'c'+who()%TOYS.length);save(S);hud.count(null);hud.range(null);hud.trick(0);hud.killcam(null);hud.flash(0);hud.nades([]);if(state!=='lobby'&&state!=='off')online.leave();state='lobby';paused=false;hud.playing(false);hud.scoreboard(null);hud.dead(null);unlock();hud.lobby(S,menus);preview()}
 
   // ---------- input ----------
   const lock=()=>{if(matchMedia('(pointer:coarse)').matches)return;try{hud.look.requestPointerLock()?.catch?.(()=>{})}catch{}};
   const unlock=()=>{if(document.pointerLockElement===hud.look)document.exitPointerLock()};
   function pause(){if(state!=='play'||paused)return;paused=true;keys.clear();me.mouseFire=me.mouseAds=false;unlock();pauseMenu()}
-  function pauseMenu(){shutArmoury();hud.playing(true);hud.pause({resume:()=>{paused=false;hud.hideMenu();lock()},classes:()=>chooseClass('Create a Class',pauseMenu,me.alive&&!match.count?'Use from next life':'Use this class'),lobby:toLobby,leave:onExit})}
+  function pauseMenu(){shutArmoury();hud.playing(true);hud.pause({resume:()=>{paused=false;hud.hideMenu();lock()},classes:()=>chooseClass('Create a Class',pauseMenu,me.alive&&!match.count?'Use from next life':'Use this class'),lobby:toLobby,leave:onExit,code:online.code})}
   function press(n){
     if(state!=='play'){if(n==='b'||n==='pause'){if(hud.picking&&loadout.back())return;if(state==='lobby'){if(hud.picking){shutArmoury();toLobby()}else if(hud.editing)toLobby();else onExit()}else if(state==='pick')toLobby()}return}
     if(paused){if(n==='start'||n==='b'||n==='pause'){if(hud.picking){if(!loadout.back())shut()}else{paused=false;hud.hideMenu()}}return}
@@ -690,7 +730,7 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
     if(!me||!moves)return;
     if(n==='a'||n==='jump')me.held=false;else if(n==='b'||n==='crouch')moves.release();else if(n==='rt')keys.delete('PadFire');else if(n==='lt')keys.delete('PadAds');else if(n==='back')wantBoard=false;else if(n==='x'||n==='reload')me.xDown=null;else if(n==='left')me.holdF=null;else if(n==='r3'){if(me.flipHold!=null){me.flipHold=null;knife()}else me.flipping=false}else if(n==='inspect')me.flipping=false;else if((n==='rb'||n==='nade'||n==='lb'||n==='flash')&&me.windup)me.windup.go=true
   }
-  const kd=e=>{if(!open)return;if(e.code==='Escape'){if(hud.picking&&loadout.back())return;if(state==='play'){if(!paused)pause();else if(hud.picking)shut()}else if(state==='lobby'){if(hud.picking){shutArmoury();toLobby()}else if(hud.editing)toLobby();else onExit()}else if(state==='pick')toLobby();return}
+  const kd=e=>{if(!open||e.target?.tagName==='INPUT')return;if(e.code==='Escape'){if(hud.picking&&loadout.back())return;if(state==='play'){if(!paused)pause();else if(hud.picking)shut()}else if(state==='lobby'){if(hud.picking){shutArmoury();toLobby()}else if(hud.editing)toLobby();else onExit()}else if(state==='pick')toLobby();return}
     const n=/^Digit([1-5])$/.exec(e.code)?.[1];if(n&&(state==='pick'||state==='play'&&(paused?hud.picking:!me.alive))){pickClass(n-1);return}
     if(e.code==='KeyL'&&(state==='lobby'||state==='play'&&!paused)){openLoadout();return}
     if(state!=='play'||paused)return;if(/^(Key[WASDCRGVFTZQLE]|Arrow|Shift|Space|Tab|Digit)/.test(e.code))e.preventDefault();keys.add(e.code);if(e.repeat)return;sfx.wake();
@@ -722,14 +762,14 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
   host.addEventListener('contextmenu',e=>e.preventDefault());for(const t of['pointerdown','pointerup','click'])host.addEventListener(t,e=>e.stopPropagation());
 
   function tick(dt){
-    if(state!=='play'||paused)return;
+    if(state!=='play'||paused&&!online.role)return;
     if(match.count>0){countdown(dt);return}
     if(match.ending>0){runCam(dt);if(camDone())match.ending-=dt;if(match.ending<=0)finish();return}
     // A trick shot replay holds the match still until it has played.
     if(match.cam?.freeze&&match.cam.wait<=0){runCam(dt);if(camDone()){match.cam=null;hud.trick(0)}return}
     runCam(dt);record();
     clock+=dt;if(!match.practice)time-=dt;
-    player(dt);for(const a of actors){if(a!==me)bot(a,dt);timers(a,dt)}
+    player(dt);for(const a of actors){if(a!==me)bot(a,dt);if(a===me||online.role!=='guest')timers(a,dt)}
     gear.tick(dt);smokes(dt);if(match.practice)restock(dt);
     if(match.strike>0){match.strike-=dt;if(match.strike<=0)for(const a of actors)if(a.team!==me.team&&a.alive){fx.strike(a.x,a.y,a.z);explode(V(a.x,a.y+.4,a.z),3.5,200,me,smack?'Air strike':'Reshoot','#46b4ff')}}
     if(time<=0)finish();
@@ -739,7 +779,7 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
     get open(){return open},get playing(){return open&&state==='play'&&!paused},get state(){return state},
     show(){if(open)return;open=true;host.hidden=false;addEventListener('keydown',kd);addEventListener('keyup',ku);document.addEventListener('pointerlockchange',plc);sfx.wake();toLobby()},
     prepare,
-    hide(){if(!open)return;const keep=state==='lobby'&&map;open=false;token++;state='off';host.hidden=true;removeEventListener('keydown',kd);removeEventListener('keyup',ku);document.removeEventListener('pointerlockchange',plc);keys.clear();unlock();hud.playing(false);hud.hideMenu();if(keep){if(showcase){vm.scene.remove(showcase.root);showcase=null}fresh=map.key}else clear()},
+    hide(){if(!open)return;online.leave();const keep=state==='lobby'&&map;open=false;token++;state='off';host.hidden=true;removeEventListener('keydown',kd);removeEventListener('keyup',ku);document.removeEventListener('pointerlockchange',plc);keys.clear();unlock();hud.playing(false);hud.hideMenu();if(keep){if(showcase){vm.scene.remove(showcase.root);showcase=null}fresh=map.key}else clear()},
     press,release,
     set muted(m){sfx.muted=m},
     frame(dt,t){
@@ -747,7 +787,7 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
       if(smack&&state==='lobby'&&stage&&!armoury){stage.tick(t,dt,host);return}
       if(!composer){if(armoury){const c=loadout.viewing;armoury.frame(dt,t,null,base(c?.gun||S.primary),true)}return}fit();
       // Small fixed steps keep fast bullets and jumps honest on a slow machine.
-      tick(min(.05,dt));if(!open||!composer)return;
+      tick(min(.05,dt));if(state==='play')online.frame(min(.05,dt));if(!open||!composer)return;
       if(armoury){const c=loadout.viewing;armoury.frame(dt,t,null,base(c?.gun||S.primary),true);return}
       if(state==='loading')return;
       for(const f of map.ticks)f(t,dt);fx.tick(paused?0:dt);

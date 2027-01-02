@@ -84,7 +84,11 @@ def _smack(page_html):
         back, logo = (base64.b64encode((ui / n).read_bytes()).decode() for n in ("loading.jpg", "smackops.svg"))
     except OSError:
         return page_html
-    css = (f"html{{background:#05070c}}body{{background:linear-gradient(rgba(4,7,14,.35),rgba(4,7,14,.75)),url(data:image/jpeg;base64,{back}) 66% center/cover fixed}}"
+    anton = next((ui.parents[1] / "assets").glob("Anton*.woff2"), None)
+    one = (f"@font-face{{font-family:SOA;src:url(data:font/woff2;base64,{base64.b64encode(anton.read_bytes()).decode()}) format('woff2')}}"
+           "*,input,button{font-family:SOA,system-ui,sans-serif!important;font-weight:400!important;font-synthesis:none;"
+           "font-stretch:100%!important;letter-spacing:.035em}") if anton else ""
+    css = one + (f"html{{background:#05070c}}body{{background:linear-gradient(rgba(4,7,14,.35),rgba(4,7,14,.75)),url(data:image/jpeg;base64,{back}) 66% center/cover fixed}}"
            "main{background:rgb(10 14 24/.92);border-radius:8px}img{width:100%;height:auto;border-radius:0}h1{font-size:22px}p{color:#c4cde0}"
            "input[name=password],.go{border-radius:4px}.go{background:#ff7a1a;color:#140700}:focus-visible{outline-color:#ffb066}"
            "@media (max-height:520px){body{padding:8px}main{padding:16px 24px}img{width:130px;margin:0 auto}h1{margin-top:4px;font-size:18px}p{margin-bottom:8px}.go{margin-top:8px}}")

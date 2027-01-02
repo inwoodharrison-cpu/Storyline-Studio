@@ -5,3 +5,4 @@ Pillow>=10,<13
 
 tzdata>=2025.1
 edge-tts>=6.1,<8
+websockets>=13,<16

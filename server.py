@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 import time
-from fastapi import FastAPI, HTTPException, Request, UploadFile, File, Form
+from fastapi import FastAPI, HTTPException, Request, UploadFile, File, Form,WebSocket
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from studio import kit,notes
@@ -39,6 +39,7 @@ app=FastAPI(title="Storyline Studio",docs_url=None,redoc_url=None)
 jobs={}
 job_paths={}
 from studio import signin
+from studio import smacknet
 lock=threading.RLock()
 remote_queue=remote_render.Queue(STORE,DATA,jobs,lock) if remote_render.enabled() else None
 
@@ -58,7 +59,14 @@ async def security(request:Request,call_next):
     # Host health checks carry no credentials; /health exposes only version and posting state.
     remember=False
     if SECRET and request.url.path=="/sign-in":return await signin.answer(request,SECRET)
-    if SECRET and not (request.url.path in {"/health",*BRAND,signin.FONT} and request.method in ("GET","HEAD")):
+    # An invite link opens Smack Ops and nothing else.
+    if SECRET and request.method=="GET" and request.url.path.startswith("/smackops/join/"):
+        if not smacknet.invited(request.url.path.rsplit("/",1)[-1],SECRET):return Response("That invite has ended. Ask for a new one.",status_code=403)
+        response=Response(status_code=303,headers={"Location":"/smackops","Cache-Control":"no-store"})
+        response.set_cookie(smacknet.GUEST,smacknet.token(SECRET),max_age=smacknet.MONTH,httponly=True,samesite="lax",secure="https" in (request.url.scheme,request.headers.get("x-forwarded-proto","")),path="/")
+        return response
+    guest=bool(SECRET) and smacknet.invited(request.cookies.get(smacknet.GUEST,""),SECRET) and smacknet.open_to_guests(request.url.path,request.method) and not signin.known(request,SECRET)
+    if SECRET and not guest and not (request.url.path in {"/health",*BRAND,signin.FONT} and request.method in ("GET","HEAD")):
         remembered=signin.known(request,SECRET)
         if not remembered and not signin.basic(request,SECRET):
             if request.method=="GET" and "text/html" in request.headers.get("accept",""):return signin.page(request.url.path)
@@ -154,6 +162,15 @@ def smack_ops():
     # Nothing of the studio is fetched ahead for the game.
     html=re.sub(r'<link rel="preload" as="fetch"[^>]*/>',"",html).replace('href="/icon-48.png"','href="/game-assets/real/ui/smack-192.png"').replace('href="/apple-touch-icon.png"','href="/game-assets/real/ui/smack-192.png"')
     return HTMLResponse(html,headers={"Content-Security-Policy":FLOOR_CSP})
+
+@app.websocket("/ws/smack")
+async def smack_live(ws:WebSocket):
+    await smacknet.serve(ws,SECRET)
+
+# Only someone signed in to the studio can fetch the link: guests are turned away by the check above.
+@app.get("/api/smack/invite")
+def smack_invite():
+    return JSONResponse({"path":"/smackops/join/"+smacknet.token(SECRET) if SECRET else "/smackops"},headers={"Cache-Control":"no-store"})
 
 @app.get("/smackops.webmanifest")
 def smack_manifest():
