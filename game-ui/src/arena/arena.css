@@ -266,3 +266,22 @@
 /* Upright phone: the map shrinks clear of the score, health moves off the buttons, Start match stays in reach. */
 @media (pointer:coarse) and (orientation:portrait){.arena .ar-mini{width:96px;height:96px}.arena .ar-vitals{bottom:auto;top:198px;left:12px;right:auto;translate:none}}
 @media (max-width:620px){.arena .ar-menu.lobby .ar-go{position:sticky;bottom:0;z-index:5;flex-shrink:0}}
+
+/* Attachment and camo detail */
+.ar-menu.cac .opt small{white-space:pre-line}
+.ar-menu.cac .pick-panel .list>.bars,.ar-menu.cac .pick-panel .list>.glvl{grid-column:1/-1;margin:0}
+.arena .cac .stat.up u{background:linear-gradient(90deg,#46f08a calc(var(--k)*100%),rgba(243,241,236,.15) 0)}
+.arena .cac .stat.down u{background:linear-gradient(90deg,#ff5a4a calc(var(--k)*100%),rgba(243,241,236,.15) 0)}
+/* Phones held sideways: the picker takes the full height and half the width, so every pro, con and challenge can be read */
+.cac .list.two{grid-auto-rows:max-content;align-content:start}
+.arena .cac .opt.sel{background:linear-gradient(180deg,#1e5fd0,#14337a);border-color:#7fc4ff}.arena .cac .opt.sel b,.arena .cac .opt.sel small{color:#fff;text-shadow:0 1px 2px #000}
+@media (max-height:520px){
+ .ar-menu.on.cac .pick-panel{grid-column:2/4;grid-row:1/4;justify-self:end;align-self:stretch;width:min(370px,100%);max-height:none;z-index:6;padding:8px}
+ .cac header{grid-row:1;grid-column:1/-1}
+ .arena .cac .pick-panel .opt small{display:block;font-size:10.5px;line-height:1.25}
+ .arena .cac .pick-panel .list{display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:max-content;align-content:start;flex:1;touch-action:pan-y}
+ .arena .cac .pick-panel .list>.bars{grid-template-columns:1fr 1fr 1fr;column-gap:10px}
+ .arena .cac .pick-panel .list>.bars .stat{grid-template-columns:1fr;gap:1px}
+ .arena .cac .pick-panel .list>.glvl{font-size:12px}
+ .arena .cac .pick-panel .done{flex-shrink:0;padding:6px}
+}

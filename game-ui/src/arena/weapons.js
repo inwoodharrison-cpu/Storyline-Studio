@@ -28,18 +28,19 @@ export const CLASSES=[{key:'assault',name:'Assault',say:'Steady at any range'},{
 export const levelOf=xp=>{let level=1,need=800;while(xp>=need&&level<55){xp-=need;level++;need+=200}return{level,into:xp,need}};
 export const canPlay=(s,key)=>levelOf(s.xp).level>=(CLASSES.find(c=>c.key===key)?.level||1);
 
-// The first five are yours from the start. The rest are earned, kill by kill, gun by gun.
+// Camos work the Call of Duty way: three military camos earned on each gun, then the mastery camos in order, plus two special ones worn by every gun.
+const KNIFE_NEED={stock:0,nitrate:5,neon:10,aurora:20,gold:35,supernova:50,blackhole:75,plasma:100,singularity:150,universe:200};
 export const CAMOS=[
-  {key:'stock',name:'Studio issue',need:0},
-  {key:'nitrate',name:'Nitrate Burn',need:0,mode:1,a:'#ff6a00',b:'#ffd36b'},
-  {key:'neon',name:'Neon Trace',need:0,mode:2,a:'#1e7bff',b:'#46f0ff'},
-  {key:'aurora',name:'Aurora',need:0,mode:3,a:'#35ffb0',b:'#8a5bff'},
-  {key:'gold',name:'Gold Premiere',need:0,mode:4,a:'#ffc23c',b:'#fff0b0'},
-  {key:'supernova',name:'Supernova',need:50,mode:5,a:'#ff3d2e',b:'#ffd060',motes:24},
-  {key:'blackhole',name:'Event Horizon',need:100,mode:6,a:'#7a2bff',b:'#ff9bff',motes:36},
-  {key:'plasma',name:'Plasma Storm',need:200,mode:7,a:'#00d0ff',b:'#ffffff',motes:48},
-  {key:'singularity',name:'Prism Singularity',need:500,mode:8,a:'#ff2bd0',b:'#2bffd5',motes:70},
-  {key:'universe',name:"Director's Universe",need:1000,mode:9,a:'#1e7bff',b:'#ff7a1a',motes:110},
+  {key:'stock',name:'Studio issue',knife:KNIFE_NEED.stock},
+  {key:'nitrate',name:'Nitrate Burn',knife:KNIFE_NEED.nitrate,mode:1,a:'#ff6a00',b:'#ffd36b'},
+  {key:'neon',name:'Neon Trace',knife:KNIFE_NEED.neon,mode:2,a:'#1e7bff',b:'#46f0ff'},
+  {key:'aurora',name:'Aurora',knife:KNIFE_NEED.aurora,mode:3,a:'#35ffb0',b:'#8a5bff'},
+  {key:'gold',name:'Gold Premiere',knife:KNIFE_NEED.gold,mode:4,a:'#ffc23c',b:'#fff0b0'},
+  {key:'supernova',name:'Supernova Platinum',knife:KNIFE_NEED.supernova,mode:5,a:'#ff3d2e',b:'#ffd060',motes:24},
+  {key:'blackhole',name:'Event Horizon',knife:KNIFE_NEED.blackhole,mode:6,a:'#7a2bff',b:'#ff9bff',motes:36},
+  {key:'plasma',name:'Plasma Storm',knife:KNIFE_NEED.plasma,mode:7,a:'#00d0ff',b:'#ffffff',motes:48},
+  {key:'singularity',name:'Prism Singularity',knife:KNIFE_NEED.singularity,mode:8,a:'#ff2bd0',b:'#2bffd5',motes:70},
+  {key:'universe',name:"Director's Universe",knife:KNIFE_NEED.universe,mode:9,a:'#1e7bff',b:'#ff7a1a',motes:110},
 ];
 
 const STORE='storyline-arena';
@@ -48,14 +49,21 @@ export const PERKS=[
   [{key:'stunt',name:'Stunt Double',say:'Move 8% faster'},{key:'screen',name:'Blast Screen',say:'Blasts hurt far less'},{key:'tint',name:'Tinted Lens',say:'Flashes barely blind you'}],
   [{key:'quick',name:'Quick Cut',say:'Faster reloads and swaps'},{key:'unit',name:'Second Unit',say:'Kills give ammo and grenades'},{key:'offcam',name:'Off Camera',say:'Enemy UAV cannot see you'}],
   [{key:'longtake',name:'Extended Take',say:'Tactical sprint lasts twice as long'},{key:'steady',name:'Steadicam',say:'Steadier scope, quicker to fire from a sprint'},{key:'retake',name:'Retake',say:'Health comes back sooner'}]];
+// Attachments: one per slot, five at most, each unlocked by that gun's level and each with a price to pay.
 export const ATTACH=[
-  {key:'suppressor',name:'Suppressor',say:'Quiet. Keeps you off enemy maps. Less reach'},
-  {key:'long',name:'Long barrel',say:'Hits harder far away'},
-  {key:'extmag',name:'Extended mag',say:'40% more rounds'},
-  {key:'quickmag',name:'Quick mag',say:'Reload 25% faster'},
-  {key:'grip',name:'Foregrip',say:'A quarter less kick'},
-  {key:'laser',name:'Laser',say:'Tighter fire from the hip'}];
-export const MAX_ATTACH=3;
+  {key:'reflex',slot:'Optic',name:'Reflex sight',level:2,pro:'Clear red dot to aim with',con:'Aim 5% slower'},
+  {key:'grip',slot:'Underbarrel',name:'Foregrip',level:3,pro:'25% less kick',con:'Aim 5% slower'},
+  {key:'suppressor',slot:'Muzzle',name:'Suppressor',level:4,pro:'Quiet, off enemy maps',con:'10% less damage far away'},
+  {key:'laser',slot:'Laser',name:'Laser',level:5,pro:'35% tighter from the hip',con:'Aim 3% slower'},
+  {key:'long',slot:'Barrel',name:'Long barrel',level:6,pro:'18% more damage far away',con:'Aim 10% slower'},
+  {key:'extmag',slot:'Magazine',name:'Extended mag',level:7,pro:'40% more rounds',con:'Reload and aim slower'},
+  {key:'quickmag',slot:'Magazine',name:'Quick mag',level:8,pro:'Reload 25% faster',con:'One magazine less spare'},
+  {key:'heavystock',slot:'Stock',name:'Heavy stock',level:9,pro:'15% less kick',con:'Aim 8% slower'},
+  {key:'tape',slot:'Rear grip',name:'Grip tape',level:10,pro:'Aim 12% faster',con:'12% looser from the hip'}];
+export const MAX_ATTACH=5;
+export const MAX_GUN_LEVEL=10;
+export const gunLevel=(s,gun)=>Math.min(MAX_GUN_LEVEL,1+Math.floor((s.kills[gun]||0)/3));
+export const fitted=(s,gun,att=[])=>att.filter(k=>{const a=ATTACH.find(x=>x.key===k);return a&&(gun==='premiere'?false:gunLevel(s,gun)>=a.level)&&!(k==='reflex'&&gun==='sniper')}).slice(0,MAX_ATTACH);
 export const LETHAL=[{key:'frag',name:'Frag',say:'Cook it, bounce it'},{key:'sticky',name:'Splice Charge',say:'Sticks where it lands'},{key:'axe',name:'Cutting Axe',say:'One hit, bounces, pick it back up'},{key:'blade',name:'Trim Blade',say:'Fast throwing knife, one hit, pick it back up'},{key:'molotov',name:'Hot Lamp',say:'Leaves a pool of fire'},{key:'remote',name:'Remote Reel',say:'Press again to set it off'},{key:'mine',name:'Tripwire',say:'Bursts when an enemy walks up'}];
 export const TACTICAL=[{key:'flash',name:'Flash',say:'Blinds whoever looks at it'},{key:'smoke',name:'Fog Machine',say:'A wall of smoke nobody sees through'},{key:'shock',name:'Static Charge',say:'Sticks, then shocks and slows'},{key:'stun',name:'Boom Mic',say:'Slows everyone it catches'},{key:'stim',name:'Second Wind',say:'Full health at once'},{key:'decoy',name:'Playback',say:'Fakes gunfire to pull bots away'},{key:'mark',name:'Your Mark',say:'Your next life starts here'}];
 export const SECOND=[{key:'pistol',name:'Clapper pistol',say:'Quick to draw'},{key:'shotgun',name:'Cliffhanger shotgun',say:'One shot up close. Barrel rolls'}];
@@ -65,8 +73,9 @@ export const newClasses=(camo={})=>START.map(([name,gun])=>({name,gun,camo:camo[
 // The gun's numbers with its attachments bolted on.
 export function specFor(key,att=[]){
   const s={...GUNS[key],dmg:[...GUNS[key].dmg]},has=k=>att.includes(k);
-  if(has('suppressor')){s.quiet=true;s.dmg[1]*=.9}if(has('long'))s.dmg[1]*=1.18;if(has('extmag'))s.mag=Math.round(s.mag*1.4);
-  if(has('quickmag'))s.reload*=.75;if(has('akimbo')){s.mag*=2;s.akimbo=true;s.hip*=1.3}if(has('tknife'))s.tknife=true;if(has('grip'))s.kick*=.75;if(has('laser'))s.hip*=.65;return s;
+  if(has('suppressor')){s.quiet=true;s.dmg[1]*=.9}if(has('long')){s.dmg[1]*=1.18;s.aim*=1.1}if(has('extmag')){s.mag=Math.round(s.mag*1.4);s.reload*=1.1;s.aim*=1.06}
+  if(has('quickmag')){s.reload*=.75;s.spare=Math.max(0,s.spare-s.mag)}if(has('akimbo')){s.mag*=2;s.akimbo=true;s.hip*=1.3}if(has('tknife'))s.tknife=true;
+  if(has('grip')){s.kick*=.75;s.aim*=1.05}if(has('laser')){s.hip*=.65;s.aim*=1.03}if(has('reflex'))s.aim*=1.05;if(has('heavystock')){s.kick*=.85;s.aim*=1.08}if(has('tape')){s.aim*=.88;s.hip*=1.12}return s;
 }
 export const usable=(s,c)=>c.gun!=='premiere'||canPlay(s,'premiere');
 // Make class i the one you carry.
@@ -75,16 +84,41 @@ export function applyClass(s,i){
   s.slot=i;s.primary=c.gun;s.camo[c.gun]=c.camo;s.camo[c.second||'pistol']=c.pcamo;s.scope=c.scope;return true;
 }
 // Each character keeps their own level, camo kills and classes.
-const OWN=s=>({xp:0,kills:{},camo:{},primary:'assault',scope:'full',slot:0,classes:newClasses(),knife:'splice',kcamo:{}});
-const KEYS=['xp','kills','camo','primary','scope','slot','classes','knife','kcamo'];
+const OWN=s=>({xp:0,kills:{},gp:{},tricks:0,camo:{},primary:'assault',scope:'full',slot:0,classes:newClasses(),knife:'splice',kcamo:{}});
+const KEYS=['xp','kills','gp','tricks','camo','primary','scope','slot','classes','knife','kcamo'];
 export function useChar(s,id){
   if(s.who===id)return;s.chars=s.chars||{};
   if(s.who!=null){const keep={};for(const k of KEYS)keep[k]=s[k];s.chars[s.who]=keep;Object.assign(s,OWN(),s.chars[id]||{})}
   s.who=id;
 }
-export const load=()=>{let s={};try{s=JSON.parse(localStorage.getItem(STORE))||{}}catch{}return{xp:0,kills:{},camo:{},primary:'assault',scope:'full',map:'town',skill:'regular',wins:0,played:0,slot:0,knife:'splice',kcamo:{},...s,classes:s.classes||newClasses(s.camo)}};
+export const load=()=>{let s={};try{s=JSON.parse(localStorage.getItem(STORE))||{}}catch{}return{xp:0,kills:{},gp:{},tricks:0,camo:{},primary:'assault',scope:'full',map:'town',skill:'regular',wins:0,played:0,slot:0,knife:'splice',kcamo:{},...s,classes:s.classes||newClasses(s.camo)}};
 export const save=s=>{try{localStorage.setItem(STORE,JSON.stringify(s))}catch{}};
-export const unlocked=(s,gun,camo)=>(s.kills[gun]||0)>=CAMOS.find(c=>c.key===camo).need;
+// What one gun has done towards its camos.
+export const STREAK=3;
+export const GUN_KEYS=['assault','smg','marksman','sniper','shotgun','pistol'];
+export const LONGSHOT={shotgun:12,pistol:16,smg:18,assault:24,marksman:30,sniper:30};
+export const stats=(s,gun)=>((s.gp||(s.gp={}))[gun]||(s.gp[gun]={heads:0,longs:0,streaks:0,worn:{}}));
+// Where a camo stands on a gun: whether it is open, and what is left to do.
+export function progress(s,gun,key){
+  const c=CAMOS.find(x=>x.key===key)||CAMOS[0],kills=s.kills[gun]||0,say=(have,need,what,also=true)=>({ok:also&&have>=need,text:what+' '+Math.min(have,need)+' / '+need});
+  if(key==='stock')return{ok:true,text:''};
+  if(!GUNS[gun])return say(kills,c.knife,'Kills');
+  const p=stats(s,gun),first=(key,need)=>{const r=progress(s,gun,key);return r.ok?null:{ok:false,text:need}};
+  const golds=()=>GUN_KEYS.filter(g=>progress(s,g,'gold').ok).length;
+  switch(key){
+    case'nitrate':return say(kills,10,'Kills');
+    case'neon':return say(p.heads,10,'Headshot kills');
+    case'aurora':return say(p.longs,10,'Longshot kills');
+    case'gold':return first('nitrate','Finish Nitrate Burn, Neon Trace and Aurora')||first('neon','Finish Nitrate Burn, Neon Trace and Aurora')||first('aurora','Finish Nitrate Burn, Neon Trace and Aurora')||say(p.streaks,5,STREAK+' kills without dying, times');
+    case'supernova':return first('gold','Get Gold on this gun')||(golds()<3?{ok:false,text:'Gold on 3 guns '+golds()+' / 3'}:say(p.worn.gold||0,25,'Kills wearing Gold'));
+    case'blackhole':return first('supernova','Get Supernova Platinum first')||say(p.worn.supernova||0,50,'Kills wearing Supernova');
+    case'plasma':return say(s.tricks||0,10,'Trick shots, any gun');
+    case'singularity':return say(Object.values(s.gp||{}).reduce((n,g)=>n+g.heads,0),50,'Headshots, any gun');
+    case'universe':return first('blackhole','Get Event Horizon first')||say(golds(),GUN_KEYS.length,'Gold on every gun');
+  }
+  return{ok:false,text:''};
+}
+export const unlocked=(s,gun,camo)=>progress(s,gun,camo).ok;
 
 const loader=new GLTFLoader();loader.setMeshoptDecoder(MeshoptDecoder);
 const cache={};
@@ -137,7 +171,7 @@ export function makeGun(key){
   const pts=new Float32Array(120*3),geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(pts,3));
   const dust=new THREE.Points(geo,new THREE.PointsMaterial({size:.011,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}));dust.frustumCulled=false;root.add(dust);dust.visible=false;
   const mid=box.getCenter(new THREE.Vector3()).multiplyScalar(k),home={};for(const n in parts)home[n]=parts[n].position.clone();
-  let camo=CAMOS[0];
+  let camo=CAMOS[0];const sightY=box.max.y*k,rear=box.min.x*k;
   const api={root,model,parts,home,k,spec:g,key,muzzle:new THREE.Vector3(box.max.x*k,mid.y,mid.z),sight:new THREE.Vector3(mid.x*.3,box.max.y*k,mid.z),
     camo(name){camo=CAMOS.find(c=>c.key===name)||CAMOS[0];u.cMode.value=camo.mode||0;if(camo.a){u.cA.value.set(camo.a);u.cB.value.set(camo.b);dust.material.color.set(camo.b)}dust.visible=!!camo.motes;geo.setDrawRange(0,camo.motes||0);
       for(const l of lamps)l.m.emissive.copy(camo.mode?u.cB.value:l.color);
@@ -153,11 +187,16 @@ export function makeGun(key){
       if(list.includes('grip'))put(new THREE.CapsuleGeometry(.018,.07,4,12),dark,m.x*.55,m.y-.085,m.z,-.18);
       if(list.includes('laser')){put(new THREE.BoxGeometry(.075,.03,.028),dark,m.x*.62,m.y-.012,m.z+.045);put(new THREE.SphereGeometry(.006,10,8),new THREE.MeshBasicMaterial({color:new THREE.Color('#ff3b30').multiplyScalar(4)}),m.x*.62+.04,m.y-.012,m.z+.045)}
       if(list.includes('tknife')){put(new THREE.ConeGeometry(.016,.17,4),new THREE.MeshStandardMaterial({color:'#dfe6f2',metalness:1,roughness:.16}),m.x+.04,m.y-.055,m.z,-Math.PI/2);put(new THREE.BoxGeometry(.012,.06,.04),brass,m.x-.045,m.y-.055,m.z);put(new THREE.CylinderGeometry(.013,.013,.09,10),dark,m.x-.095,m.y-.055,m.z,Math.PI/2)}
+      // The red dot sits on top of the gun and the eye lines up through it.
+      api.sight.y=sightY;
+      if(list.includes('reflex')&&key!=='sniper'){const top=sightY,x=api.sight.x,ring=put(new THREE.TorusGeometry(.024,.005,10,28),dark,x,top+.03,m.z);ring.rotation.y=Math.PI/2;put(new THREE.BoxGeometry(.06,.012,.036),dark,x,top+.002,m.z);put(new THREE.SphereGeometry(.0024,8,6),new THREE.MeshBasicMaterial({color:new THREE.Color('#ff3b30').multiplyScalar(5)}),x+.002,top+.03,m.z);api.sight.y=top+.03}
+      if(list.includes('heavystock')){put(new THREE.BoxGeometry(.09,.075,.034),dark,rear-.03,mid.y-.012,m.z);put(new THREE.BoxGeometry(.016,.1,.042),brass,rear-.08,mid.y-.016,m.z)}
+      if(list.includes('tape'))for(const d of[0,.022,.044])put(new THREE.BoxGeometry(.012,.05,.046),new THREE.MeshStandardMaterial({color:'#ff7a1a',roughness:.85}),mid.x-L*.16+d,mid.y-.06,m.z,-.25);
       const mag=parts.mag;if(mag){mag.scale.y=list.includes('extmag')?1.35:1}
       if(list.includes('quickmag'))put(new THREE.BoxGeometry(.05,.012,.05),new THREE.MeshStandardMaterial({color:'#ff7a1a',emissive:'#ff7a1a',emissiveIntensity:1.6,roughness:.4}),mid.x+L*.05,mid.y-.07,m.z);
     },
     heat(v){u.cHeat.value=Math.min(1.6,u.cHeat.value+v)},
-    tick(t,dt){root.updateWorldMatrix(true,false);u.cInv.value.copy(root.matrixWorld).invert();u.cTime.value=t;u.cHeat.value*=Math.exp(-dt*3);if(dust.visible){for(let i=0;i<(camo.motes||0);i++){const a=t*(1+i%5*.35)+i*2.4,x=((i*.37+t*(camo.need>=500?.22:.1))%1-.5)*g.length+mid.x,r=.055+.03*Math.sin(i+t*2)+u.cHeat.value*.04;pts[i*3]=x;pts[i*3+1]=mid.y+Math.sin(a)*r;pts[i*3+2]=mid.z+Math.cos(a)*r}geo.attributes.position.needsUpdate=true}
+    tick(t,dt){root.updateWorldMatrix(true,false);u.cInv.value.copy(root.matrixWorld).invert();u.cTime.value=t;u.cHeat.value*=Math.exp(-dt*3);if(dust.visible){for(let i=0;i<(camo.motes||0);i++){const a=t*(1+i%5*.35)+i*2.4,x=((i*.37+t*(camo.mode>=8?.22:.1))%1-.5)*g.length+mid.x,r=.055+.03*Math.sin(i+t*2)+u.cHeat.value*.04;pts[i*3]=x;pts[i*3+1]=mid.y+Math.sin(a)*r;pts[i*3+2]=mid.z+Math.cos(a)*r}geo.attributes.position.needsUpdate=true}
       if(parts.spin)parts.spin.rotation.x+=dt*(2+u.cHeat.value*18)}};
   return api;
 }

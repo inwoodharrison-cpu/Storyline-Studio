@@ -1,5 +1,5 @@
 // Everything on screen in the Arena: loadout, crosshair and scope, hit markers, minimap, health, feed, scoreboard.
-import {GUNS,CLASSES,CAMOS,unlocked,levelOf,canPlay} from './weapons.js';
+import {GUNS,CLASSES,CAMOS,unlocked,progress,levelOf,canPlay} from './weapons.js';
 import {paintSkins} from './skin.js';
 import {MAPS} from './maps.js';
 import {KNIVES} from './knives.js';
@@ -86,7 +86,7 @@ export function createHud(host,act){
     const plain=pick('ar-alt'+(KNIVES[S.knife]?'':' sel'),menu,'none',()=>{on.wear('knife','none');store(S,on,'none')});plain.textContent=KNIVES[S.knife]?'Use the standard tactical knife':'Using the standard tactical knife';
     const mine=KNIVES[S.knife];
     if(mine){const g=el('div','grp',menu);el('h5',null,g).textContent='Camo for the '+mine.name;const r=el('div','opts k-camo',g),kills=S.kills[S.knife]||0,now=S.kcamo[S.knife]||'stock';
-      for(const m of CAMOS){const ok=unlocked(S,S.knife,m.key),b=pick('opt'+(m.key===now?' sel':''),r,'camo:'+m.key,()=>{if(!ok)return;on.knifeCamo(m.key);store(S,on,'camo:'+m.key)});b.innerHTML='<strong></strong><small></small>';b.querySelector('strong').textContent=m.name;b.querySelector('small').textContent=ok?'':kills+' / '+m.need+' kills';b.style.setProperty('--c',m.b||'#f3f1ec');b.disabled=!ok}}
+      for(const m of CAMOS){const p=progress(S,S.knife,m.key),ok=p.ok,b=pick('opt'+(m.key===now?' sel':''),r,'camo:'+m.key,()=>{if(!ok)return;on.knifeCamo(m.key);store(S,on,'camo:'+m.key)});b.innerHTML='<strong></strong><small></small>';b.querySelector('strong').textContent=m.name;b.querySelector('small').textContent=ok?'':p.text;b.style.setProperty('--c',m.b||'#f3f1ec');b.disabled=!ok}}
     menu.scrollTop=top;if(focus)menu.querySelector(`[data-id="${CSS.escape(focus)}"]`)?.focus({preventScroll:true})};
   const pause=on=>{menu.innerHTML='';menu.className='ar-menu on small';el('h2',null,menu).textContent='Paused';btn(menu,'ar-go','Resume',on.resume).focus();btn(menu,'ar-alt','Change class',on.classes);btn(menu,'ar-alt','Change loadout',on.lobby);btn(menu,'ar-alt','Leave the Arena',on.leave);
     el('p','keys',menu).textContent='Mouse: fire and aim. WASD, Shift (twice for tactical), Space, C slide and dive, Z prone, R reload, 1 and 2 weapons, G lethal, Q tactical, L classes, V knife (hold E to show it off), T third person, Tab scores.'};

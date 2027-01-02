@@ -1,5 +1,5 @@
 // Create a Class: five classes of your own, each with its guns, attachments, camo, equipment and perks.
-import {GUNS,CLASSES,CAMOS,PERKS,ATTACH,MAX_ATTACH,LETHAL,TACTICAL,SECOND,KIT,SPECIALIST_LEVEL,levelOf,canPlay,unlocked,usable,applyClass} from './weapons.js';
+import {GUNS,CLASSES,CAMOS,PERKS,ATTACH,MAX_ATTACH,LETHAL,TACTICAL,SECOND,KIT,SPECIALIST_LEVEL,levelOf,canPlay,unlocked,progress,gunLevel,MAX_GUN_LEVEL,specFor,usable,applyClass} from './weapons.js';
 import {KNIVES} from './knives.js';
 
 const named=(list,k)=>(list.find(o=>o.key===k)||list[0]).name;
@@ -24,15 +24,19 @@ export function createLoadout(menu,sfx){
     if(open==='gun')for(const k of CLASSES){const g=GUNS[k.key],shut=!canPlay(S,k.key);
       const b=option(list,'gun:'+k.key,g.name,shut?'Unlocks at level '+SPECIALIST_LEVEL:k.name+'. '+k.say,c.gun===k.key,shut,null,()=>{c.att=[];c.gun=k.key;c.camo=S.camo[k.key]||'stock';change();draw('gun:'+k.key)});
       const bars=el('span','bars',b);for(const[label,v]of[['Damage',Math.min(1,g.dmg[0]/115)],['Fire rate',Math.min(1,g.rpm/930)],['Range',Math.min(1,g.dmg[1]/g.dmg[0]*(g.ads<.004?1:.75))]]){const m=el('span','stat',bars);el('i','',m,label);el('u','',m).style.setProperty('--k',v)}}
-    else if(open==='att')for(const a of ATTACH){const has=c.att.includes(a.key),full=!has&&c.att.length>=MAX_ATTACH;
-      option(list,'att:'+a.key,a.name,a.say,has,full,null,()=>{let next=has?c.att.filter(k=>k!==a.key):[...c.att,a.key];if(!has&&a.key==='extmag')next=next.filter(k=>k!=='quickmag');if(!has&&a.key==='quickmag')next=next.filter(k=>k!=='extmag');c.att=next;change();draw('att:'+a.key)})}
-    else if(open==='camo'||open==='pcamo'){const gun=open==='camo'?c.gun:c.second||'pistol',kills=S.kills[gun]||0;
-      for(const m of CAMOS){const ok=unlocked(S,gun,m.key);option(list,open+':'+m.key,m.name,ok?'':kills+' / '+m.need+' kills',c[open]===m.key,!ok,m.b||'#f3f1ec',()=>set(open,m.key))}list.classList.add('two')}
+    else if(open==='att'){const lv=gunLevel(S,c.gun),s=specFor(c.gun,c.att),g=GUNS[c.gun];
+      const bars=el('span','bars',list);for(const[label,v,was]of[['Aim speed',.14/s.aim,.14/g.aim],['Kick control',1-s.kick*10,1-g.kick*10],['Hip accuracy',1-s.hip*8,1-g.hip*8],['Range',s.dmg[1]/s.dmg[0],g.dmg[1]/g.dmg[0]],['Magazine',s.mag/56,g.mag/56]]){const m=el('span','stat'+(v>was+.001?' up':v<was-.001?' down':''),bars);el('i','',m,label);el('u','',m).style.setProperty('--k',Math.max(.04,Math.min(1,v)))}
+      el('p','glvl',list,c.gun==='premiere'?'The Premiere takes no attachments.':g.name+' level '+lv+' / '+MAX_GUN_LEVEL+'  |  '+c.att.length+' of '+MAX_ATTACH+' fitted');
+      if(c.gun!=='premiere')for(const a of ATTACH){if(a.key==='reflex'&&c.gun==='sniper')continue;const has=c.att.includes(a.key),shut=lv<a.level,taken=c.att.some(k=>ATTACH.find(x=>x.key===k)?.slot===a.slot),full=!has&&!taken&&c.att.length>=MAX_ATTACH;
+        option(list,'att:'+a.key,a.slot+': '+a.name,shut?'Unlocks at '+g.name+' level '+a.level:'+ '+a.pro+'\n- '+a.con,has,shut||full,null,()=>{c.att=has?c.att.filter(k=>k!==a.key):[...c.att.filter(k=>ATTACH.find(x=>x.key===k)?.slot!==a.slot),a.key];change();draw('att:'+a.key)})}}
+    else if(open==='camo'||open==='pcamo'){const gun=open==='camo'?c.gun:c.second||'pistol';
+      // A locked camo can still be tried on the gun, it just cannot be kept.
+      for(const m of CAMOS){const p=progress(S,gun,m.key);const b=option(list,open+':'+m.key,m.name,p.text,c[open]===m.key,false,m.b||'#f3f1ec',()=>{if(p.ok)set(open,m.key);else on.changed({...c,preview:m.key,previewGun:gun})});if(!p.ok)b.classList.add('locked')}list.classList.add('two')}
     else if(open==='second'||open==='kit')for(const o of open==='second'?SECOND:KIT)option(list,open+':'+o.key,o.name,o.say,(c[open]||(open==='kit'?'none':'pistol'))===o.key,false,null,()=>set(open,o.key));
     else if(open==='scope')for(const o of SCOPES)option(list,'scope:'+o.key,o.name,o.say,c.scope===o.key,false,null,()=>set('scope',o.key));
     else if(open==='lethal'||open==='tac')for(const o of open==='lethal'?LETHAL:TACTICAL)option(list,open+':'+o.key,o.name,o.say,c[open]===o.key,false,null,()=>set(open,o.key));
     else if(open==='melee')for(const[k,o]of[...Object.entries(KNIVES),['none',{name:'Standard tactical knife',say:'The plain one'}]])option(list,'melee:'+k,o.name,o.say,k==='none'?!KNIVES[S.knife]:S.knife===k,false,null,()=>{S.knife=k;change();draw('melee:'+k)});
-    else if(open==='mcamo'){const kills=S.kills[S.knife]||0;for(const m of CAMOS){const ok=unlocked(S,S.knife,m.key);option(list,'mcamo:'+m.key,m.name,ok?'':kills+' / '+m.need+' kills',(S.kcamo[S.knife]||'stock')===m.key,!ok,m.b||'#f3f1ec',()=>{S.kcamo={...S.kcamo,[S.knife]:m.key};change();draw('mcamo:'+m.key)})}list.classList.add('two')}
+    else if(open==='mcamo'){for(const m of CAMOS){const p=progress(S,S.knife,m.key),ok=p.ok;option(list,'mcamo:'+m.key,m.name,ok?'':p.text,(S.kcamo[S.knife]||'stock')===m.key,!ok,m.b||'#f3f1ec',()=>{S.kcamo={...S.kcamo,[S.knife]:m.key};change();draw('mcamo:'+m.key)})}list.classList.add('two')}
     else{const n=+open[1];for(const o of PERKS[n])option(list,open+':'+o.key,o.name,o.say,c.perks[n]===o.key,false,null,()=>{c.perks[n]=o.key;change();draw(open+':'+o.key)})}
   }
 

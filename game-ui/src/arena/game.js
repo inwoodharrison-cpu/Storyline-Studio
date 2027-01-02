@@ -8,7 +8,7 @@ import {makeToy,TOYS} from '../walkToys.js';
 import {animate} from '../walkAnim.js';
 import {createMoves,TAC,ledge,OPEN} from '../walkMoves.js';
 import {cover} from '../loadCover.js';
-import {GUNS,CAMOS,CLASSES,SPECIALIST_LEVEL,levelOf,canPlay,load,save,unlocked,loadGuns,makeGun,PERKS,LETHAL,TACTICAL,specFor,usable,applyClass,useChar,weapon} from './weapons.js';
+import {GUNS,CAMOS,CLASSES,SPECIALIST_LEVEL,levelOf,canPlay,load,save,unlocked,stats,fitted,gunLevel,ATTACH,LONGSHOT,STREAK,loadGuns,makeGun,PERKS,LETHAL,TACTICAL,specFor,usable,applyClass,useChar,weapon} from './weapons.js';
 import {KNIVES} from './knives.js';
 import {createLoadout} from './loadout.js';
 import {createGear,COUNT,ITEM} from './gear.js';
@@ -159,7 +159,7 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
     a.guns=[primary,second];a.premiere=false;a.cls=c.gun;a.perks=[...c.perks];a.lethal=c.lethal;a.tac=c.tac;a.nades=COUNT[c.lethal];a.tacs=COUNT[c.tac];
     if(a===me){me.scope=c.scope;moves.m.tacMax=has(me,'longtake')?TAC*2:TAC;moves.m.tacLeft=moves.m.tacMax}
   }
-  const myClass=()=>{const c=S.classes[S.slot];if(!usable(S,c))applyClass(S,0);const k=S.classes[S.slot];return{...k,camo:camoFor(k.gun,k.camo),pcamo:camoFor(k.second||'pistol',k.pcamo)}};
+  const myClass=()=>{const c=S.classes[S.slot];if(!usable(S,c))applyClass(S,0);const k=S.classes[S.slot];return{...k,att:fitted(S,k.gun,k.att),camo:camoFor(k.gun,k.camo),pcamo:camoFor(k.second||'pistol',k.pcamo)}};
   // The 3D armoury behind the class menu.
   let armoury=null;
   const loadout=createLoadout(hud.menu,sfx);
@@ -168,7 +168,7 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
   let shut=null;
   function chooseClass(title,back,action){
     openArmoury();hud.playing(false);shut=back;
-    loadout.show(S,{title,action,who:whoName(who()),back,deploy:pickClass,changed:c=>{save(S);armoury?.recamo({gun:c.gun,list:c.att})}});
+    loadout.show(S,{title,action,who:whoName(who()),back,deploy:pickClass,changed:c=>{save(S);armoury?.recamo({gun:c.gun,list:c.att,preview:c.preview,previewGun:c.previewGun})}});
   }
   // Open Create a Class from anywhere in the Arena.
   function openLoadout(){
@@ -300,8 +300,15 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
       me.multi=clock-me.lastKill<4?me.multi+1:1;me.lastKill=clock;if(me.multi>1)medals.push([['','','Double kill','Triple kill','Fury kill','Frenzy kill'][min(5,me.multi)],me.multi*25]);
       if(me.nemesis===v){medals.push(['Payback',50]);me.nemesis=null}
       for(const[n,p]of medals){xp(n,p,p>=75?'big':'');if(n==='Headshot')match.heads++}if(medals.length)sfx.medal();match.kills++;
-      // Every kill counts towards that gun's camos.
-      if(info.key&&weapon(info.key)){S.kills[info.key]=(S.kills[info.key]||0)+1;save(S);const got=CAMOS.find(c=>c.need&&c.need===S.kills[info.key]);if(got){match.unlocks.push(weapon(info.key).name+': '+got.name);hud.say('Camo unlocked',got.name+' for the '+weapon(info.key).name,got.b);sfx.medal()}}
+      // Every kill counts towards that gun's camos and level, and anything newly open is announced.
+      if(info.key&&weapon(info.key)){const key=info.key,open=()=>new Set(CAMOS.filter(c=>unlocked(S,key,c.key)).map(c=>c.key)),before=open(),lvl=gunLevel(S,key),p=stats(S,key);
+        S.kills[key]=(S.kills[key]||0)+1;if(info.head)p.heads++;if((info.dist||0)>(LONGSHOT[key]||30))p.longs++;if(info.spin)S.tricks=(S.tricks||0)+1;
+        match.life=match.life||{};if((match.life[key]=(match.life[key]||0)+1)===STREAK){p.streaks++;match.life[key]=0}
+        const worn=me.guns.find(g=>g.key===key)?.camo;if(worn&&worn!=='stock')p.worn[worn]=(p.worn[worn]||0)+1;
+        save(S);
+        const got=[...open()].filter(c=>!before.has(c)).map(c=>CAMOS.find(x=>x.key===c))[0];
+        if(got){match.unlocks.push(weapon(key).name+': '+got.name);hud.say('Camo unlocked',got.name+' for the '+weapon(key).name,got.b);sfx.medal()}
+        else if(GUNS[key]&&gunLevel(S,key)>lvl){const a=ATTACH.find(x=>x.level===gunLevel(S,key));if(a){match.unlocks.push(weapon(key).name+' level '+a.level+': '+a.name);hud.say(weapon(key).name+' level '+a.level,a.name+' unlocked','#46b4ff')}}}
       if(me.streak===3){me.uav=22;hud.say('UAV online','Enemies show on your map','#46b4ff');sfx.medal()}
       if(me.streak===5){if(me.cls==='premiere'){me.guns[0].spare+=8;hud.say('Resupply','Eight more rounds.','#ff7a1a')}else{const g=arm(me,'premiere','stock',0);g.camo='stock';me.guns[2]=g;me.premiere=true;equip(me,2);hud.say('The Premiere','Four rounds. Make them count.','#ff7a1a')}sfx.medal()}
       if(me.streak===7){match.strike=1.6;hud.say('Reshoot incoming','Air strike on every enemy','#46b4ff');sfx.medal()}
@@ -309,7 +316,7 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
     if(by===me&&v!==me){const done=(me.chain||[]).filter(c=>clock-c.at<5);if(done.length){xp([...new Set(done.map(c=>moveName(c.key)))].join(' + '),25*done.length);me.chain=[]}
       // A trick shot plays straight back, then the match carries on.
       if(info.spin){const c=makeCam(me,v,info,1.7,'trick');if(c)match.cam=c}}
-    if(v===me){cancelReload(me);me.windup=null;if(!self){if(!match.cam?.freeze)match.cam=makeCam(by,me,info,.9);me.respawn=match.cam?4.4:3.2}me.nemesis=by===me?null:by;me.streak=0;me.uav=0;match.killer={by:self?'Yourself':by.name,gun:info.gun||'',card:self?null:by.pc};moves.stand();vm.S.lower=1;touch.fire=false}else v.streak=0;
+    if(v===me){match.life={};cancelReload(me);me.windup=null;if(!self){if(!match.cam?.freeze)match.cam=makeCam(by,me,info,.9);me.respawn=match.cam?4.4:3.2}me.nemesis=by===me?null:by;me.streak=0;me.uav=0;match.killer={by:self?'Yourself':by.name,gun:info.gun||'',card:self?null:by.pc};moves.stand();vm.S.lower=1;touch.fire=false}else v.streak=0;
     if(!match.practice&&(score[0]>=GOAL||score[1]>=GOAL)){
       // The last kill is played back before the final screen.
       if(!(match.ending>0)){match.cam=self?null:makeCam(by,v,info,info.spin?1.9:.9,'final');match.ending=match.cam?.6:1}}

@@ -52,7 +52,7 @@ export function createArmoury(renderer,env,{low,camoFor,locked}){
   const size=[0,0];let pan=0;
   return{
     // hover: the class under the pointer. sel: the one you have.
-    recamo(att){for(const o of stands)if(!locked(o.key)){o.gun.camo(camoFor(o.key));if(o.key===att?.gun)o.gun.attach(att.list)}},
+    recamo(att){for(const o of stands)if(!locked(o.key)){o.gun.camo(att?.preview&&att.previewGun===o.key?att.preview:camoFor(o.key));if(o.key===att?.gun)o.gun.attach(att.list)}},
     frame(dt,t,hover,sel,close){
       const s=renderer.getSize(new THREE.Vector2());if(size[0]!==s.x||size[1]!==s.y){size[0]=s.x;size[1]=s.y;composer.setSize(s.x,s.y,false)}
       const aspect=s.x/s.y,wide=aspect>1.25,focus=stands.find(o=>o.key===(hover||sel))||stands[0];camera.aspect=aspect;
