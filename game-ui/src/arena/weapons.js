@@ -9,6 +9,7 @@ import marksman from './guns/marksman.glb?url';
 import pistol from './guns/pistol.glb?url';
 import premiere from './guns/premiere.glb?url';
 import shotgun from './guns/shotgun.glb?url';
+import {KNIVES} from './knives.js';
 
 // rpm, magazine, spare, damage near and far, head multiplier, spread hip and aimed (radians), seconds to aim, reload, kick, aimed zoom (field of view)
 export const GUNS={
@@ -74,20 +75,21 @@ export function applyClass(s,i){
   s.slot=i;s.primary=c.gun;s.camo[c.gun]=c.camo;s.camo[c.second||'pistol']=c.pcamo;s.scope=c.scope;return true;
 }
 // Each character keeps their own level, camo kills and classes.
-const OWN=s=>({xp:0,kills:{},camo:{},primary:'assault',scope:'full',slot:0,classes:newClasses()});
-const KEYS=['xp','kills','camo','primary','scope','slot','classes'];
+const OWN=s=>({xp:0,kills:{},camo:{},primary:'assault',scope:'full',slot:0,classes:newClasses(),knife:'splice',kcamo:{}});
+const KEYS=['xp','kills','camo','primary','scope','slot','classes','knife','kcamo'];
 export function useChar(s,id){
   if(s.who===id)return;s.chars=s.chars||{};
   if(s.who!=null){const keep={};for(const k of KEYS)keep[k]=s[k];s.chars[s.who]=keep;Object.assign(s,OWN(),s.chars[id]||{})}
   s.who=id;
 }
-export const load=()=>{let s={};try{s=JSON.parse(localStorage.getItem(STORE))||{}}catch{}return{xp:0,kills:{},camo:{},primary:'assault',scope:'full',map:'town',skill:'regular',wins:0,played:0,slot:0,...s,classes:s.classes||newClasses(s.camo)}};
+export const load=()=>{let s={};try{s=JSON.parse(localStorage.getItem(STORE))||{}}catch{}return{xp:0,kills:{},camo:{},primary:'assault',scope:'full',map:'town',skill:'regular',wins:0,played:0,slot:0,knife:'splice',kcamo:{},...s,classes:s.classes||newClasses(s.camo)}};
 export const save=s=>{try{localStorage.setItem(STORE,JSON.stringify(s))}catch{}};
 export const unlocked=(s,gun,camo)=>(s.kills[gun]||0)>=CAMOS.find(c=>c.key===camo).need;
 
 const loader=new GLTFLoader();loader.setMeshoptDecoder(MeshoptDecoder);
 const cache={};
-export const loadGuns=()=>Promise.all(Object.entries(GUNS).map(async([k,g])=>{if(!cache[k])cache[k]=(await loader.loadAsync(g.url)).scene}));
+export const weapon=k=>GUNS[k]||KNIVES[k];
+export const loadGuns=()=>Promise.all(Object.entries({...GUNS,...KNIVES}).map(async([k,g])=>{if(!cache[k])cache[k]=(await loader.loadAsync(g.url)).scene}));
 
 // Animated finishes, drawn in the gun's own space so they stay put as it moves.
 const CAMO_GLSL=`
@@ -113,21 +115,24 @@ vec3 camo(vec3 p,out vec3 e){
 // A camo is a factory finish, not a wrap: each part of the gun takes it its own way.
 // 1 the body shell (deep lacquer with the pattern inlaid along engraved veins), 2 energy cells (full reaction),
 // 3 metalwork (anodised). Grips and dark furniture stay exactly as built; the lights take the camo's colour.
-const ROLE={pearl:1,orange:1,blue:2,film:2,steel:3,gold:3},LAMP=/^(glow|ember)$/;
+const ROLE={pearl:1,orange:1,blue:2,film:2,steel:3,gold:3,fold:2,nightfold:2,edge:3},LAMP=/^(glow|ember)$/;
 
 // One gun, ready to hold: the model, its moving parts by name, and a camo that can be swapped.
 export function makeGun(key){
-  const g=GUNS[key],root=new THREE.Group(),model=cache[key].clone(true);root.add(model);
+  const g=weapon(key),root=new THREE.Group(),model=cache[key].clone(true);root.add(model);
   const box=new THREE.Box3().setFromObject(model),len=box.max.x-box.min.x,k=g.length/len;model.scale.setScalar(k);
   const parts={};model.traverse(o=>{if(o.name&&!parts[o.name.replace(/_?\d+$/,'')])parts[o.name.replace(/_?\d+$/,'')]=o});
-  const u={cTime:{value:0},cHeat:{value:0},cMode:{value:0},cA:{value:new THREE.Color()},cB:{value:new THREE.Color()},cInv:{value:new THREE.Matrix4()}},painted=[],lamps=[];
+  // Knives move their parts about, so each part gets a clean holder that starts at zero.
+  if(KNIVES[key])for(const n in parts){const o=parts[n],hold=new THREE.Group();o.parent.add(hold);hold.add(o);parts[n]=hold}
+  const u={cTime:{value:0},cHeat:{value:0},cMode:{value:0},cA:{value:new THREE.Color()},cB:{value:new THREE.Color()},cInv:{value:new THREE.Matrix4()}},painted=[],lamps=[],pinned=[];
   model.traverse(o=>{if(!o.isMesh)return;o.castShadow=true;o.receiveShadow=true;const src=o.material;
     if(!ROLE[src.name]){o.material=src.clone();if(LAMP.test(src.name))lamps.push({m:o.material,color:o.material.emissive.clone()});return}
-    const m=src.clone(),role={value:ROLE[src.name]};painted.push(m);o.material=m;m.userData.base={metalness:m.metalness,roughness:m.roughness};m.envMapIntensity=1.35;m.userData.env=1.35;
-    m.onBeforeCompile=s=>{Object.assign(s.uniforms,u,{cRole:role});
-      s.vertexShader='varying vec3 vCamo;\nuniform mat4 cInv;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvCamo=(cInv*modelMatrix*vec4(transformed,1.)).xyz;');
+    const m=src.clone(),role={value:ROLE[src.name]},rest=KNIVES[key]?{value:new THREE.Matrix4()}:null;if(rest)pinned.push([o,rest]);painted.push(m);o.material=m;m.userData.base={metalness:m.metalness,roughness:m.roughness};m.envMapIntensity=1.35;m.userData.env=1.35;
+    m.onBeforeCompile=s=>{Object.assign(s.uniforms,u,{cRole:role},rest&&{cRest:rest});
+      s.vertexShader='varying vec3 vCamo;\nuniform mat4 cInv;\nuniform mat4 cRest;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvCamo=('+(rest?'cRest':'cInv*modelMatrix')+'*vec4(transformed,1.)).xyz;');
       s.fragmentShader=CAMO_GLSL+'uniform float cRole;\n'+s.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\nif(cMode>.5){vec3 ce;vec3 cb=camo(vCamo*.8,ce);float lum=dot(diffuseColor.rgb,vec3(.33));\nif(cRole<1.5){vec3 p=vCamo*.8;float f=cF(p*13.),d=abs(f-.5),w=fwidth(f)+.006;float vein=1.-smoothstep(w,w*2.2,d),lip=smoothstep(w*2.2,w*3.2,d)*(1.-smoothstep(w*3.2,w*5.,d));\nvec3 shell=cMode>3.5&&cMode<4.5?cA*(.8+.25*cN(p*90.)):mix(vec3(.03),cA,.2)+cb*.22;diffuseColor.rgb=mix(shell*(lum*.7+.55),cb,vein)+lip*.16;totalEmissiveRadiance+=(ce*.55+mix(cA,cB,cN(p*5.+cTime*.6))*.8)*vein+ce*.035;}\nelse if(cRole<2.5){diffuseColor.rgb=cb*.8;totalEmissiveRadiance+=ce*.45+cA*(.18+.14*sin(cTime*3.-vCamo.x*14.));}\nelse{diffuseColor.rgb=mix(diffuseColor.rgb,cA*(lum+.35),.45);totalEmissiveRadiance+=ce*.03;}}')};
-    m.customProgramCacheKey=()=>'camo'});
+    m.customProgramCacheKey=()=>rest?'camo-knife':'camo'});
+  if(pinned.length){root.updateMatrixWorld(true);for(const[o,rest]of pinned)rest.value.copy(o.matrixWorld)}
   // Orbiting sparks for the top camos.
   const pts=new Float32Array(120*3),geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(pts,3));
   const dust=new THREE.Points(geo,new THREE.PointsMaterial({size:.011,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}));dust.frustumCulled=false;root.add(dust);dust.visible=false;

@@ -1,6 +1,7 @@
 // What you see of yourself: gloved hands, the gun, and every way it moves.
 import * as THREE from 'three';
 import {mat} from '../walkDeck.js';
+import {KNIVES,inspectPose,swingPose} from './knives.js';
 
 const{PI,sin,cos,min,max,abs,hypot}=Math;
 const damp=(a,b,k,dt)=>a+(b-a)*(1-Math.exp(-k*dt));
@@ -21,7 +22,13 @@ export function createHands(team){
     limb(g,glove,[-.02,-.045,s*.012],wrist,.029,.031);limb(g,cuff,wrist,cuffEnd,.037,.04);limb(g,sleeve,cuffEnd,elbow,.042,.062);
     limb(g,trim,[wrist[0]-.004,wrist[1]-.003,wrist[2]],[wrist[0]-.012,wrist[1]-.009,wrist[2]+s*.003],.0405);
     const led=new THREE.Mesh(new THREE.BoxGeometry(.018,.006,.012),light);led.position.set((wrist[0]+cuffEnd[0])/2,(wrist[1]+cuffEnd[1])/2+.04,(wrist[2]+cuffEnd[2])/2);g.add(led);return g};
-  return{right:hand(1),left:hand(-1)};
+  // A fist wrapped round a knife handle (which runs back along -x), and the forearm that carries it.
+  const fist=new THREE.Group();
+  for(let i=0;i<4;i++){const f=new THREE.Mesh(new THREE.TorusGeometry(.022,.0095,10,22,PI*1.65),glove);f.rotation.y=PI/2;f.rotation.x=-.5;f.position.x=-.032-i*.019;f.castShadow=true;fist.add(f)}
+  limb(fist,glove,[-.092,-.022,.008],[-.028,-.026,.006],.017,.016);limb(fist,glove,[-.06,.012,.026],[-.012,.022,.012],.012,.0095);
+  const arm=new THREE.Group(),bit=(m,r0,r1,from,to)=>{const o=new THREE.Mesh(new THREE.CylinderGeometry(r1,r0,to-from,16),m);o.position.y=(from+to)/2;o.castShadow=true;arm.add(o)};
+  bit(glove,.026,.03,0,.07);bit(cuff,.038,.041,.06,.13);bit(trim,.0415,.0415,.065,.077);bit(sleeve,.043,.066,.13,.5);
+  return{right:hand(1),left:hand(-1),fist,arm};
 }
 
 export function createViewModel(team){
@@ -32,6 +39,21 @@ export function createViewModel(team){
   const flare=new THREE.CanvasTexture(c);flare.colorSpace=THREE.SRGBColorSpace;
   const flash=new THREE.Sprite(new THREE.SpriteMaterial({map:flare,color:new THREE.Color(3,2.4,1.6),transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,depthTest:false}));flash.visible=false;flash.renderOrder=9;rig.add(flash);
   const hands=createHands(team);
+  // The knife rides in its own rig: the fist stays put while the blade spins and flips.
+  const blade=new THREE.Group(),held=new THREE.Group();blade.visible=held.visible=false;held.add(hands.fist);scene.add(blade,held,hands.arm);hands.arm.visible=false;
+  let knife=null,drawn=0;const UP=new THREE.Vector3(0,1,0),wrist=new THREE.Vector3(),elbow=new THREE.Vector3(.34,-.46,-.12),turn=new THREE.Euler(),spot=new THREE.Vector3();
+  function knifeFrame(dt,s){
+    const swing=s.melee>0,on=!!s.knife&&(swing||s.flip>0);
+    if(s.knife!==knife){if(knife)blade.remove(knife.root);knife=s.knife||null;if(knife){blade.add(knife.root);knife.root.traverse(o=>{if(o.isMesh)o.frustumCulled=false})}}
+    drawn=on?min(1,drawn+dt*(swing?30:7)):0;blade.visible=held.visible=hands.arm.visible=on;if(!on)return false;
+    const loop=KNIVES[knife.key].loop,p=swing?swingPose(knife,s.melee):inspectPose(knife,(s.flip%loop)/loop),low=(1-drawn)*(1-drawn);
+    const bob=min(1,(s.speed||0)/7)*(s.grounded?1:0),dx=Math.cos(S.bob)*.008*bob,dy=-abs(sin(S.bob))*.01*bob+sin(s.t*1.7)*.002-low*.22;
+    blade.position.set(p[0]+dx,p[1]+dy,p[2]);blade.rotation.set(p[3],p[4],p[5],'YZX');
+    // The fist holds the knife's base line, without the show-off moves.
+    const q=swing?p:[.04,-.09,-.4,0,2.5,.4];turn.set(swing?p[3]:0,q[4],q[5],'YZX');held.position.set(q[0]+dx,q[1]+dy,q[2]);held.rotation.copy(turn);
+    wrist.copy(spot.set(-.085,-.012,.01).applyEuler(turn)).add(held.position);
+    hands.arm.position.copy(wrist);hands.arm.quaternion.setFromUnitVectors(UP,spot.copy(elbow).sub(wrist).normalize());
+    knife.tick(s.t,dt);return true}
   let gun=null,two=null,flashT=0,s0=true;const S={ads:0,sprint:0,sway:[0,0],bob:0,kick:0,rise:0,reload:0,bolt:0,swap:0,inspect:0,melee:0,throw:0,land:0,lower:0};
   return{
     scene,camera,S,flare,
@@ -78,6 +100,7 @@ export function createViewModel(team){
       if(s.throw>0){const h=sin(s.throw*PI);p[1]-=h*.2;rx-=h*.5;rl+=h*.4}
       rig.position.set(p[0],p[1],p[2]);rig.rotation.set(0,0,0);gun.root.position.set(0,0,0);gun.root.rotation.set(rl,ry,rx,'YZX');
       if(two){two.root.position.set(-.29,0,0);two.root.rotation.set(-rl,ry,rx,'YZX');two.muzzle&&two.tick(s.t,dt)}
+      const out=knifeFrame(dt,s);rig.visible=!out;if(out)S.swap=.6;
       flashT-=dt;const m=gun.muzzle,at=new THREE.Vector3(m.x+.03,m.y,m.z).applyEuler(gun.root.rotation);flash.position.copy(at);flashLight.position.copy(at);flash.visible=flashT>0;flashLight.intensity=flashT>0?6:0;
     },
     dispose(){flare.dispose();scene.traverse(o=>o.geometry?.dispose())}

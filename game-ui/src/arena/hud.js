@@ -2,6 +2,7 @@
 import {GUNS,CLASSES,CAMOS,unlocked,levelOf,canPlay} from './weapons.js';
 import {paintSkins} from './skin.js';
 import {MAPS} from './maps.js';
+import {KNIVES} from './knives.js';
 import './arena.css';
 import {EMBLEMS,CARDS,emblem,banner as cardArt,playerCard} from './cards.js';
 
@@ -28,7 +29,7 @@ export function createHud(host,act){
   const menu=el('div','ar-menu');
   const touch=el('div','ar-touch',play);
   const stick=el('div','ar-stick',touch,'<i></i>');
-  const tb={};for(const[k,label]of[['fire','Fire'],['ads','Aim'],['jump','Jump'],['crouch','Slide'],['reload','Reload'],['swap','Swap'],['nade','Nade'],['melee','Knife'],['score','Score'],['flash','Tac'],['class','Class'],['pause','II']]){const b=el('button','ar-tbtn ar-'+(k==='score'?'tab':k==='flash'?'flashbtn':k),touch);b.textContent=label;tb[k]=b;
+  const tb={};for(const[k,label]of[['fire','Fire'],['ads','Aim'],['jump','Jump'],['crouch','Slide'],['reload','Reload'],['swap','Swap'],['nade','Nade'],['melee','Knife'],['inspect','Flip'],['score','Score'],['flash','Tac'],['class','Class'],['pause','II']]){const b=el('button','ar-tbtn ar-'+(k==='score'?'tab':k==='flash'?'flashbtn':k),touch);b.textContent=label;tb[k]=b;
     b.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();try{b.setPointerCapture(e.pointerId)}catch{}b.classList.add('down');act.touch(k,true,e)});
     b.addEventListener('pointermove',e=>{if(k==='fire'&&b.classList.contains('down'))act.drag(e)});
     for(const t of['pointerup','pointercancel'])b.addEventListener(t,e=>{b.classList.remove('down');act.touch(k,false,e)})}
@@ -65,6 +66,9 @@ export function createHud(host,act){
     el('p','cur',g).textContent=cur.name+': '+GUNS[cur.gun].name+' and '+GUNS.pistol.name;
     btn(g,'ar-alt','Create a Class',on.loadout);
     const pg=el('div','grp',right);el('h5',null,pg).textContent='Your player card';pg.appendChild(playerCard(on.card()));btn(pg,'ar-alt','Edit player card',()=>editCard(S,on));
+    const kg=el('div','grp',right);el('h5',null,kg).textContent='Your special melee';const mine=KNIVES[S.knife];
+    if(mine){const art=el('img','knife-art',kg);art.src=mine.art;art.alt=mine.name}el('p','cur',kg).textContent=mine?mine.name+', '+mine.kind.toLowerCase():'Standard tactical knife';
+    btn(kg,'ar-alt','Knife Store',()=>store(S,on));
     const go=btn(menu,'ar-go','Start match',on.start);btn(menu,'ar-alt range','Practice Range',on.practice);go.focus({preventScroll:true})};
   // Player card editor: name, emblem and the art behind them. Locked ones show the level that opens them.
   const editCard=(S,on)=>{menu.innerHTML='';menu.className='ar-menu on cards';const level=levelOf(S.xp).level;
@@ -73,8 +77,19 @@ export function createHud(host,act){
     const name=el('input','ar-name',menu);name.maxLength=14;name.placeholder='Your name';name.value=S.tag||'';name.setAttribute('aria-label','Your name on the card');name.addEventListener('input',()=>{on.tag(name.value);draw()});
     const row=(title,items,now,art,key)=>{const g=el('div','grp',menu);el('h5',null,g).textContent=title;const r=el('div','opts k-'+key,g);for(const[k,it]of Object.entries(items)){const locked=level<it.lvl,b=btn(r,'opt'+(k===now?' sel':''),'',()=>{if(locked)return;on.wear(key,k);editCard(S,on)});b.innerHTML=art(k)+'<strong></strong><small></small>';b.querySelector('strong').textContent=it.name;b.querySelector('small').textContent=locked?'Level '+it.lvl:'';b.disabled=locked}};
     row('Emblem',EMBLEMS,S.emblem||'reel',emblem,'emblem');row('Calling card',CARDS,S.card||'strip',cardArt,'card')};
+  // The Knife Store: every special melee is free. Pick one, then the camo it wears (earned with its own kills).
+  const store=(S,on,focus)=>{const top=menu.scrollTop;menu.innerHTML='';menu.className='ar-menu on cards knives';
+    const head=el('header',null,menu);el('h2',null,head).textContent='Knife Store';btn(head,'ar-x','Done',()=>lobby(S,on));
+    el('p','xp',menu).textContent='All free. Tap V or R3 to strike. Hold E or R3 to show it off, even on the move.';
+    const shelf=el('div','shelf',menu),pick=(cls,to,id,fn)=>{const b=btn(to,cls,'',fn);b.dataset.id=id;return b};
+    for(const[k,it]of Object.entries(KNIVES)){const on_=S.knife===k,b=pick('opt'+(on_?' sel':''),shelf,k,()=>{on.wear('knife',k);store(S,on,k)});b.innerHTML='<img alt=""><strong></strong><small></small><em></em>';b.querySelector('img').src=it.art;b.querySelector('strong').textContent=it.name;b.querySelector('small').textContent=it.say;b.querySelector('em').textContent=on_?'Equipped':'Equip, free';b.setAttribute('aria-pressed',on_)}
+    const plain=pick('ar-alt'+(KNIVES[S.knife]?'':' sel'),menu,'none',()=>{on.wear('knife','none');store(S,on,'none')});plain.textContent=KNIVES[S.knife]?'Use the standard tactical knife':'Using the standard tactical knife';
+    const mine=KNIVES[S.knife];
+    if(mine){const g=el('div','grp',menu);el('h5',null,g).textContent='Camo for the '+mine.name;const r=el('div','opts k-camo',g),kills=S.kills[S.knife]||0,now=S.kcamo[S.knife]||'stock';
+      for(const m of CAMOS){const ok=unlocked(S,S.knife,m.key),b=pick('opt'+(m.key===now?' sel':''),r,'camo:'+m.key,()=>{if(!ok)return;on.knifeCamo(m.key);store(S,on,'camo:'+m.key)});b.innerHTML='<strong></strong><small></small>';b.querySelector('strong').textContent=m.name;b.querySelector('small').textContent=ok?'':kills+' / '+m.need+' kills';b.style.setProperty('--c',m.b||'#f3f1ec');b.disabled=!ok}}
+    menu.scrollTop=top;if(focus)menu.querySelector(`[data-id="${CSS.escape(focus)}"]`)?.focus({preventScroll:true})};
   const pause=on=>{menu.innerHTML='';menu.className='ar-menu on small';el('h2',null,menu).textContent='Paused';btn(menu,'ar-go','Resume',on.resume).focus();btn(menu,'ar-alt','Change class',on.classes);btn(menu,'ar-alt','Change loadout',on.lobby);btn(menu,'ar-alt','Leave the Arena',on.leave);
-    el('p','keys',menu).textContent='Mouse: fire and aim. WASD, Shift (twice for tactical), Space, C slide and dive, Z prone, R reload, 1 and 2 weapons, G lethal, Q tactical, L classes, V knife, T third person, Tab scores.'};
+    el('p','keys',menu).textContent='Mouse: fire and aim. WASD, Shift (twice for tactical), Space, C slide and dive, Z prone, R reload, 1 and 2 weapons, G lethal, Q tactical, L classes, V knife (hold E to show it off), T third person, Tab scores.'};
   const over=(r,on)=>{menu.innerHTML='';menu.className='ar-menu on end';el('h2',r.won?'win':'lose',menu).textContent=r.draw?'Draw':r.won?'Victory':'Defeat';
     el('p','xp',menu).textContent=`+${r.xp} XP  from ${r.kills} kills, ${r.heads} headshots`;const s=el('div','ar-board on in',menu);scores(s,r.actors,r.score);
     menu.insertBefore(playerCard(r.mvp),s);rank(menu,r.total);
@@ -98,7 +113,7 @@ export function createHud(host,act){
   let markT=0;
   const moves=el('div','ar-moves',play),range=el('div','ar-range',host);
   return{
-    look,play,board,menu,tb,stick,count,trick,lobby,pause,over,get picking(){return menu.classList.contains('cac')},minimap,drawMap,pop,
+    look,play,board,menu,tb,stick,count,trick,lobby,pause,over,get picking(){return menu.classList.contains('cac')},get editing(){return menu.classList.contains('cards')},minimap,drawMap,pop,
     flash(k){white.style.opacity=k>0?Math.min(1,k):0},
     nades(list){while(near.children.length>list.length)near.lastChild.remove();while(near.children.length<list.length)el('i',null,near);list.forEach((a,i)=>near.children[i].style.setProperty('--a',a+'rad'))},
     killcam(c){cam.classList.toggle('on',!!c);play.classList.toggle('cam',!!c);if(!c)return;const set=(q,v)=>{const e=cam.querySelector(q);if(e.textContent!==v)e.textContent=v};set('h3',c.title);const who=cam.querySelector('.who');if(who.dataset.k!==c.name){who.dataset.k=c.name;who.replaceChildren(playerCard(c.card))}set('span',c.gun+' on '+c.victim);set('.kit',c.perks);set('em',c.skip?'Press jump to skip':'')},

@@ -7,7 +7,8 @@ import {Reflector} from 'three/addons/objects/Reflector.js';
 import {makeToy,TOYS} from '../walkToys.js';
 import {animate} from '../walkAnim.js';
 import {createMoves,TAC,ledge,OPEN} from '../walkMoves.js';
-import {GUNS,CAMOS,CLASSES,SPECIALIST_LEVEL,levelOf,canPlay,load,save,unlocked,loadGuns,makeGun,PERKS,LETHAL,TACTICAL,specFor,usable,applyClass,useChar} from './weapons.js';
+import {GUNS,CAMOS,CLASSES,SPECIALIST_LEVEL,levelOf,canPlay,load,save,unlocked,loadGuns,makeGun,PERKS,LETHAL,TACTICAL,specFor,usable,applyClass,useChar,weapon} from './weapons.js';
+import {KNIVES} from './knives.js';
 import {createLoadout} from './loadout.js';
 import {createGear,COUNT,ITEM} from './gear.js';
 import {MOVES,moveName} from './tricks.js';
@@ -142,6 +143,10 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
   const twin=g=>{if(!g.spec.akimbo)return null;if(!twins.has(g)){const m=makeGun(g.key);m.camo(g.camo);m.attach(g.att);twins.set(g,m)}return twins.get(g)};
   function makeViewGun(g){if(!viewGuns.has(g)){const m=makeGun(g.key);m.camo(g.camo);m.attach(g.att);viewGuns.set(g,m)}return viewGuns.get(g)}
 
+  const knives=new Map();
+  function myKnife(){const key=S.knife;if(!KNIVES[key])return null;if(!knives.has(key))knives.set(key,makeGun(key));const m=knives.get(key),camo=camoFor(key,S.kcamo[key]||'stock');if(m.painted!==camo){m.painted=camo;m.camo(camo)}return m}
+  // Holding the inspect button shows the knife off for as long as you hold it; letting go finishes the move.
+  function inspectKnife(){if(!me.alive||me.melee>0||!KNIVES[S.knife])return false;me.flip=me.flip||.001;me.flipping=true;return true}
   const camoFor=(g,k=S.camo[g]||'stock')=>unlocked(S,g,k)?k:'stock';
   const fill=g=>{g.ammo=g.spec.mag;g.spare=g.key==='premiere'?12:g.spec.spare};
   // Hand a fighter the class: two guns, their equipment and perks.
@@ -191,7 +196,7 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
     const list=map.spawns[a.team],foes=actors.filter(o=>o.team!==a.team&&o.alive);
     let best=list[floor(random()*list.length)],far=-1;
     if(!first)for(const s of list){const d=min(40,...foes.map(o=>hypot(o.x-s.x,o.z-s.z)))+random()*6;if(d>far){far=d;best=s}}else best=list[actors.filter(o=>o.team===a.team).indexOf(a)%list.length];
-    Object.assign(a,{x:best.x,y:0,z:best.z,vx:0,vy:0,vz:0,yaw:best.yaw,pitch:0,alive:true,hp:100,slow:0,burn:0,windup:null,flourish:null,reverse:0,zoom:false,xDown:null,seq:null,chain:[],throwT:0,melee:0,swapT:0,swapTo:null,safe:first?0:1.6,die:0,grounded:true,launched:false,ads:0,cool:0,by:null,nades:COUNT[a.lethal]??2,tacs:COUNT[a.tac]??2,airSpin:0,offHigh:false,blind:0,sprintOut:0,loaded:false,nadeT:6+random()*18,breath:1});a.helpers.clear();a.g.visible=true;a.g.rotation.set(0,best.yaw+PI,0);a.toy.root.rotation.set(0,0,0);
+    Object.assign(a,{x:best.x,y:0,z:best.z,vx:0,vy:0,vz:0,yaw:best.yaw,pitch:0,alive:true,hp:100,slow:0,burn:0,windup:null,flourish:null,reverse:0,zoom:false,xDown:null,seq:null,chain:[],throwT:0,melee:0,flip:0,flipHold:null,swapT:0,swapTo:null,safe:first?0:1.6,die:0,grounded:true,launched:false,ads:0,cool:0,by:null,nades:COUNT[a.lethal]??2,tacs:COUNT[a.tac]??2,airSpin:0,offHigh:false,blind:0,sprintOut:0,loaded:false,nadeT:6+random()*18,breath:1});a.helpers.clear();a.g.visible=true;a.g.rotation.set(0,best.yaw+PI,0);a.toy.root.rotation.set(0,0,0);
     for(const g of a.guns)fill(g);
     if(a.mark){Object.assign(a,{x:a.mark.x,y:a.mark.y,z:a.mark.z,yaw:a.mark.yaw});a.mark=null}
     if(a===me){if(a.nextClass){giveClass(a,myClass());a.nextClass=null}match.cam=null}
@@ -293,7 +298,7 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
       if(me.nemesis===v){medals.push(['Payback',50]);me.nemesis=null}
       for(const[n,p]of medals){xp(n,p,p>=75?'big':'');if(n==='Headshot')match.heads++}if(medals.length)sfx.medal();match.kills++;
       // Every kill counts towards that gun's camos.
-      if(info.key&&GUNS[info.key]){S.kills[info.key]=(S.kills[info.key]||0)+1;save(S);const got=CAMOS.find(c=>c.need&&c.need===S.kills[info.key]);if(got){match.unlocks.push(GUNS[info.key].name+': '+got.name);hud.say('Camo unlocked',got.name+' for the '+GUNS[info.key].name,got.b);sfx.medal()}}
+      if(info.key&&weapon(info.key)){S.kills[info.key]=(S.kills[info.key]||0)+1;save(S);const got=CAMOS.find(c=>c.need&&c.need===S.kills[info.key]);if(got){match.unlocks.push(weapon(info.key).name+': '+got.name);hud.say('Camo unlocked',got.name+' for the '+weapon(info.key).name,got.b);sfx.medal()}}
       if(me.streak===3){me.uav=22;hud.say('UAV online','Enemies show on your map','#46b4ff');sfx.medal()}
       if(me.streak===5){if(me.cls==='premiere'){me.guns[0].spare+=8;hud.say('Resupply','Eight more rounds.','#ff7a1a')}else{const g=arm(me,'premiere','stock',0);g.camo='stock';me.guns[2]=g;me.premiere=true;equip(me,2);hud.say('The Premiere','Four rounds. Make them count.','#ff7a1a')}sfx.medal()}
       if(me.streak===7){match.strike=1.6;hud.say('Reshoot incoming','Air strike on every enemy','#46b4ff');sfx.medal()}
@@ -353,6 +358,7 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
   function trickState(dt){
     const a=me;if(a.flourish){a.flourish.k+=dt/a.flourish.time;if(a.flourish.k>=1)a.flourish=null}
     if(a.reverse){a.reverse+=dt/1.1;if(a.reverse>=1)a.reverse=0}
+    if(a.flip&&(a.reload>0||a.swapT>0||a.windup||a===me&&a.ads>.1))a.flip=0;
     if(a.holdF!=null&&clock-a.holdF>.5){a.holdF=null;a.inspect=0;vm.S.swap=1.3;sfx.clink();sfx.swap();did('canswap')}
     if(a.zoom){if(!a.reload||!a.wantAim)a.zoom=false;else if(a.loaded){cancelReload(a);a.zoom=false;a.ads=.95;a.adsAt=clock;did('zoom')}}
     windup(dt)}
@@ -422,7 +428,7 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
 
   // ---------- killcam ----------
   function record(){const h=match.history;if(h.length&&clock-h[h.length-1].t<1/32)return;
-    h.push({t:clock,a:actors.map(o=>[o.x,o.y,o.z,o.yaw,o.pitch,o.alive,o.speed||0,o.phase||0,o.grounded]),v:actors.map(o=>({gun:o.gun,ads:o.ads,reload:o.reload,bolt:o.bolt,holster:holster(o),fired:o.firedAt,eye:eyeOf(o)[1]-o.y,sprint:!!o.sprinting,sliding:!!o.sliding,melee:o.melee||0,throw:o.throwT||0}))});while(h[0].t<clock-5)h.shift()}
+    h.push({t:clock,a:actors.map(o=>[o.x,o.y,o.z,o.yaw,o.pitch,o.alive,o.speed||0,o.phase||0,o.grounded]),v:actors.map(o=>({gun:o.gun,ads:o.ads,reload:o.reload,bolt:o.bolt,holster:holster(o),fired:o.firedAt,eye:eyeOf(o)[1]-o.y,sprint:!!o.sprinting,sliding:!!o.sliding,melee:o.melee||0,knife:o===me?myKnife():null,flip:o.flip||0,throw:o.throwT||0}))});while(h[0].t<clock-5)h.shift()}
   // A killcam: the last seconds replayed through the killer's eyes. Trick shots and the last kill of the match get one.
   function makeCam(killer,victim,info,wait,kind){
     record();const back=kind==='death'?2.4:3.6,frames=match.history.filter(f=>f.t>=clock-back);if(frames.length<6||killer===victim)return null;
@@ -446,16 +452,16 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
     camera.position.set(k.x,k.y+s.eye,k.z);camera.rotation.set(k.pitch,k.yaw,0,'YXZ');
     const fov=78+(gun.spec.fov-78)*ads;if(abs(camera.fov-fov)>.01){camera.fov=fov;camera.updateProjectionMatrix()}
     const shot=s.fired!==c.fired&&s.fired>=c.frames[0].t-.01;c.fired=s.fired;
-    c.view={gun,shot,state:{t,ads,sprint:s.sprint,sliding:s.sliding,speed:k.speed||0,grounded:k.grounded,side:0,look:[(g.a[K][3]-f.a[K][3])*-60,0],reload:s.reload,empty:false,holster:s.holster,bolt:s.bolt,cycle:0,inspect:0,melee:s.melee,throw:s.throw,landed:0},scoped:gun.key==='sniper'&&ads>.72};
+    c.view={gun,shot,state:{t,ads,sprint:s.sprint,sliding:s.sliding,speed:k.speed||0,grounded:k.grounded,side:0,look:[(g.a[K][3]-f.a[K][3])*-60,0],reload:s.reload,empty:false,holster:s.holster,bolt:s.bolt,cycle:0,inspect:0,melee:s.melee,knife:s.knife,flip:s.flip,throw:s.throw,landed:0},scoped:gun.key==='sniper'&&ads>.72};
     if(shot)sfx.shot(gun.spec.sound,gun.spec.quiet?.4:.9);
     if(!c.bullet&&c.head>=c.end-.12){c.bullet=true;const eye=V(k.x,k.y+s.eye,k.z),to=V(v.x,v.y+(c.head2?1.5:1.05),v.z),dir=to.clone().sub(eye).normalize();
       if(c.gun!=='Knife')fx.bullet(eye.clone().addScaledVector(dir,.9).add(V(0,-.08,0)),to,k.team===0?'#8fd0ff':'#ffb060',{speed:c.kind==='death'?60:24,size:1.8,tail:2.2,wide:1.4,core:.3},()=>{fx.burst(to.x,to.y,to.z,TEAM[v.team].color,40,4,.1,6,.8)})}
     actors.forEach((o,n)=>{[o.x,o.y,o.z,o.yaw,o.pitch,o.alive,o.speed,o.phase,o.grounded,o.die,o.safe]=keep[n]});
   }
 
-  function knife(){if(!me.alive||me.melee>0||me.swapT>0)return;me.melee=.001;cancelReload(me);sfx.swap();
+  function knife(){if(!me.alive||me.melee>0||me.swapT>0)return;me.melee=.001;me.inspect=0;me.flip=0;me.flipHold=null;const k=KNIVES[S.knife];me.swing=(k?.swing||.5)*(me.gun.spec.tknife?.7:1);cancelReload(me);sfx.swap();
     let best=null,bd=2.3;for(const a of actors){if(a.team===me.team||!a.alive||a.safe>0)continue;const dx=a.x-me.x,dz=a.z-me.z,d=hypot(dx,dz);if(d<bd&&(-sin(me.yaw)*dx-cos(me.yaw)*dz)/(d||1)>.5&&abs(a.y-me.y)<1.5){bd=d;best=a}}
-    if(best){me.vx=(best.x-me.x)*5;me.vz=(best.z-me.z)*5;damage(best,135,me,{gun:'Knife',dist:bd})}}
+    if(best){me.vx=(best.x-me.x)*5;me.vz=(best.z-me.z)*5;damage(best,135,me,{gun:'Knife',key:k?S.knife:undefined,dist:bd})}}
 
   const sliding0=m=>m.stance==='slide';
   function player(dt){
@@ -497,13 +503,13 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
     if(a.grounded&&clock-(a.airSpinEnd||0)>1.5)a.airSpin=0;
     const speed=hypot(a.vx,a.vz);if(a.grounded&&!sliding){a.phase+=speed*dt*1.9;const st=floor(a.phase/PI);if(st!==a.stride){a.stride=st;if(speed>2)sfx.step(step.sprinting?1:.55)}}
     if(a.swapT>0){a.swapT-=dt;if(a.swapT<=a.swapDraw&&a.swapTo!=null){equip(a,a.swapTo);a.swapTo=null}if(a.swapT<=0)a.swapT=0}
-    if(a.melee>0){a.melee+=dt/(a.gun.spec.tknife?.32:.5);if(a.melee>=1)a.melee=0}if(a.throwT>0&&!a.windup){a.throwT+=dt/.55;if(a.throwT>=1)a.throwT=0}if(a.inspect>0){a.inspect+=dt/3.2;if(a.inspect>=1)a.inspect=0}
+    if(a.melee>0){a.melee+=dt/(a.swing||.5);if(a.melee>=1)a.melee=0}if(a.throwT>0&&!a.windup){a.throwT+=dt/.55;if(a.throwT>=1)a.throwT=0}if(a.flip>0){const loop=KNIVES[S.knife]?.loop||3,was=a.flip;a.flip+=dt;if(!a.flipping&&(Math.floor(a.flip/loop)>Math.floor(was/loop)||a.flip>loop&&a.flip%loop<.25))a.flip=0;if(!a.alive||a.melee>0)a.flip=0}if(a.flipHold!=null&&clock-a.flipHold>.22){a.flipHold=null;inspectKnife()}if(a.inspect>0){a.inspect+=dt/3.2;if(a.inspect>=1)a.inspect=0}
     if(a.blind>0)a.blind-=dt;
     // Hold your breath to steady a scope.
     const scoped=a.gun.key==='sniper'&&a.ads>.72;a.holding=scoped&&a.breath>0&&(keys.has('ShiftLeft')||keys.has('ShiftRight')||clock<(a.breathUntil||0));
     a.breath=a.holding?max(0,a.breath-dt/(has(a,'steady')?5.5:3.6)):min(1,a.breath+dt/3);if(!scoped)a.breathUntil=0;
     const left=akimbo&&aim;if(left&&!a.triggeredL){if(fire(a,true)!==false){a.triggeredL=true}}if(!left)a.triggeredL=false;
-    if(firing&&(a.gun.spec.auto||!a.triggered)){if(a.inspect)a.inspect=0;if(fire(a)!==false)a.triggered=true}if(!firing)a.triggered=false;
+    if(firing&&(a.gun.spec.auto||!a.triggered)){if(a.inspect)a.inspect=0;a.flip=0;if(fire(a)!==false)a.triggered=true}if(!firing)a.triggered=false;
     if(a.uav>0)a.uav-=dt;
     trickState(dt);if(a.stimmed){a.stimmed=false}
     a.speed=speed;a.sprinting=step.sprinting;a.sliding=sliding;a.diving=diving;a.side=side;
@@ -592,7 +598,7 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
     earn(won?500:150);save(S);endData={won,draw,mvp:[...actors].sort((a,b)=>b.stats.score-a.stats.score).map(a=>a===me?myCard():a.pc)[0],score:[...score],actors,xp:match.xp,total:S.xp,kills:match.kills,heads:match.heads,unlocks:match.unlocks};sfx.end(won);hud.playing(false);hud.scoreboard(null);unlock();
     hud.over(endData,{start:startMatch,lobby:toLobby,leave:onExit});
   }
-  const menus={who:()=>whoName(who()),card:myCard,tag(v){S.tag=v.slice(0,14);save(S)},wear(k,v){sfx.ui();S[k]=v;save(S)},loadout:()=>{sfx.ui();openLoadout()},set(k,v){sfx.ui();S[k]=v;save(S);if(k==='map')preview();hud.lobby(S,menus)},start:()=>startMatch(),practice:()=>startMatch(true),leave:()=>onExit()};
+  const menus={who:()=>whoName(who()),card:myCard,tag(v){S.tag=v.slice(0,14);save(S)},knifeCamo(k){sfx.ui();S.kcamo={...S.kcamo,[S.knife]:k};save(S)},wear(k,v){sfx.ui();S[k]=v;save(S)},loadout:()=>{sfx.ui();openLoadout()},set(k,v){sfx.ui();S[k]=v;save(S);if(k==='map')preview();hud.lobby(S,menus)},start:()=>startMatch(),practice:()=>startMatch(true),leave:()=>onExit()};
   // The menu shows the chosen map turning behind it, with your gun in front.
   async function preview(){const mine=++token;await loadGuns();if(mine!==token||!open||state!=='lobby')return;makeWorld(S.map);orbit=0;previewGun()}
   let showcase=null;
@@ -605,7 +611,7 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
   function pause(){if(state!=='play'||paused)return;paused=true;keys.clear();me.mouseFire=me.mouseAds=false;unlock();pauseMenu()}
   function pauseMenu(){shutArmoury();hud.playing(true);hud.pause({resume:()=>{paused=false;hud.hideMenu();lock()},classes:()=>chooseClass('Create a Class',pauseMenu,me.alive&&!match.count?'Use from next life':'Use this class'),lobby:toLobby,leave:onExit})}
   function press(n){
-    if(state!=='play'){if(n==='b'||n==='pause'){if(hud.picking&&loadout.back())return;if(state==='lobby'){if(hud.picking){shutArmoury();toLobby()}else onExit()}else if(state==='pick')toLobby()}return}
+    if(state!=='play'){if(n==='b'||n==='pause'){if(hud.picking&&loadout.back())return;if(state==='lobby'){if(hud.picking){shutArmoury();toLobby()}else if(hud.editing)toLobby();else onExit()}else if(state==='pick')toLobby()}return}
     if(paused){if(n==='start'||n==='b'||n==='pause'){if(hud.picking){if(!loadout.back())shut()}else{paused=false;hud.hideMenu()}}return}
     const a=me;sfx.wake();
     if(match.cam?.freeze&&match.cam.wait<=0&&!['back','score','start','pause'].includes(n))return;
@@ -614,7 +620,7 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
     if(!a.alive){if(n==='y'||n==='swap'){openLoadout();return}if((n==='a'||n==='jump'||n==='x'||n==='rt')&&skipCam())return}
     if(n==='a'||n==='jump'){a.jumpBuf=.16;a.held=true}
     else if(n==='b'||n==='crouch'){const r=moves.press({grounded:a.grounded,speed:hypot(a.vx,a.vz),yaw:atan2(a.vx,a.vz),sprinting:moves.m.sprinting,P:OPEN});if(r==='slide'){sfx.slide();view.shake=.12}}
-    else if(n==='x'||n==='reload')reloadPress();else if(n==='y'||n==='swap')swapPress();else if(n==='rb'||n==='nade')grenade(false);else if(n==='flash'||n==='lb')grenade(true);else if(n==='left'){a.inspect=.001;a.holdF=clock}else if(n==='r3'||n==='melee')knife();
+    else if(n==='x'||n==='reload')reloadPress();else if(n==='y'||n==='swap')swapPress();else if(n==='rb'||n==='nade')grenade(false);else if(n==='flash'||n==='lb')grenade(true);else if(n==='left'){a.inspect=.001;a.holdF=clock}else if(n==='melee')knife();else if(n==='r3'){if(KNIVES[S.knife])a.flipHold=clock;else knife()}else if(n==='inspect')inspectKnife();
     else if(n==='l3'){if(a.gun.key==='sniper'&&a.ads>.72){a.breathUntil=clock+4;return}if(a.padSprint)moves.m.tac=moves.m.tacLeft>.3;a.padSprint=true}
     else if(n==='rt')keys.add('PadFire');else if(n==='lt')keys.add('PadAds');
     else if(n==='up')view.third=!view.third;else if(n==='down')moves.m.stance=moves.m.stance==='prone'?'crouch':'prone';
@@ -622,14 +628,14 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
   }
   function release(n){
     if(!me||!moves)return;
-    if(n==='a'||n==='jump')me.held=false;else if(n==='b'||n==='crouch')moves.release();else if(n==='rt')keys.delete('PadFire');else if(n==='lt')keys.delete('PadAds');else if(n==='back')wantBoard=false;else if(n==='x'||n==='reload')me.xDown=null;else if(n==='left')me.holdF=null;else if((n==='rb'||n==='nade'||n==='lb'||n==='flash')&&me.windup)me.windup.go=true
+    if(n==='a'||n==='jump')me.held=false;else if(n==='b'||n==='crouch')moves.release();else if(n==='rt')keys.delete('PadFire');else if(n==='lt')keys.delete('PadAds');else if(n==='back')wantBoard=false;else if(n==='x'||n==='reload')me.xDown=null;else if(n==='left')me.holdF=null;else if(n==='r3'){if(me.flipHold!=null){me.flipHold=null;knife()}else me.flipping=false}else if(n==='inspect')me.flipping=false;else if((n==='rb'||n==='nade'||n==='lb'||n==='flash')&&me.windup)me.windup.go=true
   }
-  const kd=e=>{if(!open)return;if(e.code==='Escape'){if(hud.picking&&loadout.back())return;if(state==='play'){if(!paused)pause();else if(hud.picking)shut()}else if(state==='lobby'){if(hud.picking){shutArmoury();toLobby()}else onExit()}else if(state==='pick')toLobby();return}
+  const kd=e=>{if(!open)return;if(e.code==='Escape'){if(hud.picking&&loadout.back())return;if(state==='play'){if(!paused)pause();else if(hud.picking)shut()}else if(state==='lobby'){if(hud.picking){shutArmoury();toLobby()}else if(hud.editing)toLobby();else onExit()}else if(state==='pick')toLobby();return}
     const n=/^Digit([1-5])$/.exec(e.code)?.[1];if(n&&(state==='pick'||state==='play'&&(paused?hud.picking:!me.alive))){pickClass(n-1);return}
     if(e.code==='KeyL'&&(state==='lobby'||state==='play'&&!paused)){openLoadout();return}
-    if(state!=='play'||paused)return;if(/^(Key[WASDCRGVFTZQL]|Arrow|Shift|Space|Tab|Digit)/.test(e.code))e.preventDefault();keys.add(e.code);if(e.repeat)return;sfx.wake();
-    if(e.code==='Space')press('jump');if(e.code==='KeyC'||e.code==='ControlLeft')press('crouch');if(e.code==='KeyZ')press('down');if(e.code==='KeyR')press('reload');if(e.code==='Digit1'||e.code==='Digit2')swapPress();if(e.code==='Digit3')swap(2);if(e.code==='KeyG')press('nade');if(e.code==='KeyQ')press('flash');if(e.code==='KeyV')knife();if(e.code==='KeyF')press('left');if(e.code==='KeyT')view.third=!view.third;if(e.code==='Tab')wantBoard=true;if(e.code==='ShiftLeft'||e.code==='ShiftRight')moves.tapSprint()};
-  const ku=e=>{keys.delete(e.code);if(!open||!me)return;if(e.code==='Space')release('jump');if(e.code==='KeyC'||e.code==='ControlLeft')release('crouch');if(e.code==='KeyG')release('nade');if(e.code==='KeyQ')release('flash');if(e.code==='KeyR')release('reload');if(e.code==='KeyF')release('left');if(e.code==='Tab')wantBoard=false};
+    if(state!=='play'||paused)return;if(/^(Key[WASDCRGVFTZQLE]|Arrow|Shift|Space|Tab|Digit)/.test(e.code))e.preventDefault();keys.add(e.code);if(e.repeat)return;sfx.wake();
+    if(e.code==='Space')press('jump');if(e.code==='KeyC'||e.code==='ControlLeft')press('crouch');if(e.code==='KeyZ')press('down');if(e.code==='KeyR')press('reload');if(e.code==='Digit1'||e.code==='Digit2')swapPress();if(e.code==='Digit3')swap(2);if(e.code==='KeyG')press('nade');if(e.code==='KeyQ')press('flash');if(e.code==='KeyV')knife();if(e.code==='KeyF')press('left');if(e.code==='KeyE')press('inspect');if(e.code==='KeyT')view.third=!view.third;if(e.code==='Tab')wantBoard=true;if(e.code==='ShiftLeft'||e.code==='ShiftRight')moves.tapSprint()};
+  const ku=e=>{keys.delete(e.code);if(!open||!me)return;if(e.code==='Space')release('jump');if(e.code==='KeyC'||e.code==='ControlLeft')release('crouch');if(e.code==='KeyG')release('nade');if(e.code==='KeyQ')release('flash');if(e.code==='KeyR')release('reload');if(e.code==='KeyF')release('left');if(e.code==='KeyE')release('inspect');if(e.code==='Tab')wantBoard=false};
   const md=e=>{e.stopPropagation();if(state!=='play'||paused)return;sfx.wake();
     if(e.pointerType==='mouse'){if(document.pointerLockElement!==hud.look)lock();if(e.button===0)me.mouseFire=true;if(e.button===2)me.mouseAds=true;return}
     const r=host.getBoundingClientRect(),left=e.clientX-r.left<r.width*.45;try{hud.look.setPointerCapture(e.pointerId)}catch{}
@@ -678,7 +684,7 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
         if(state==='play'){const c=camLive()?match.cam:null;hud.killcam(c&&{title:c.kind==='final'?'Final killcam':c.kind==='trick'?(c.spin?c.spin+' trick shot':'Trick shot')+' killcam':'Killcam',name:c.killer===me?'You':c.killer.name,card:c.killer===me?myCard():c.killer.pc,gun:c.gun,victim:c.victim===me?'you':c.victim.name,perks:PERKS.flat().filter(p=>c.killer.perks?.includes(p.key)).map(p=>p.name).join(', '),skip:c.kind==='death'});hud.flash(me.blind>0?me.blind/1.4:0);hud.nades(me.alive?warnings():[]);hud.breath(me.alive&&me.gun.key==='sniper'&&me.ads>.72?me.breath:null)}
         const replay=camLive()?match.cam.view:null;fx.passes.hands.enabled=fx.passes.wipe.enabled=replay?!replay.scoped:fp&&!scoped;
         if(replay){const g=makeViewGun(replay.gun);if(vm.gun!==g)vm.hold(g,twin(replay.gun));if(replay.shot){vm.fired(replay.gun.spec.quiet);g.heat(.3)}vm.update(paused?0:dt,replay.state,camera.aspect);g.tick(t,dt)}
-        if(!replay&&fp){const g=makeViewGun(me.gun);if(vm.gun!==g)vm.hold(g,twin(me.gun));me.gunView=g;vm.update(dt,{t,ads:me.ads,sprint:me.sprinting,sliding:me.sliding,speed:me.speed||0,grounded:me.grounded,side:me.side,look:lastLook,reload:me.reverse?1-me.reverse:me.reload,flourish:me.flourish,empty:me.empty,holster:holster(me),bolt:me.bolt,cycle:me.gun.spec.bolt?0:max(0,1-(clock-me.firedAt)*14),inspect:me.inspect||0,melee:me.melee||0,throw:me.throwT||0,landed:me.landedAt===clock?me.fell:0},camera.aspect);g.tick(t,dt)}
+        if(!replay&&fp){const g=makeViewGun(me.gun);if(vm.gun!==g)vm.hold(g,twin(me.gun));me.gunView=g;vm.update(dt,{t,ads:me.ads,sprint:me.sprinting,sliding:me.sliding,speed:me.speed||0,grounded:me.grounded,side:me.side,look:lastLook,reload:me.reverse?1-me.reverse:me.reload,flourish:me.flourish,empty:me.empty,holster:holster(me),bolt:me.bolt,cycle:me.gun.spec.bolt?0:max(0,1-(clock-me.firedAt)*14),inspect:me.inspect||0,melee:me.melee||0,knife:myKnife(),flip:me.flip||0,throw:me.throwT||0,landed:me.landedAt===clock?me.fell:0},camera.aspect);g.tick(t,dt)}
         const spin=hypot(lastLook[0],lastLook[1]);rush.uniforms.get('amt').value=damp(rush.uniforms.get('amt').value,(me.sliding?.035:0)+(me.launched?.03:0)+(moves.m.tac&&me.sprinting?.022:0)+min(.03,spin/4000)*(1-me.ads),9,dt);
         lastLook[0]=lastLook[1]=0;
         if(state==='play'){

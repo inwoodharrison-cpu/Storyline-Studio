@@ -62,12 +62,13 @@ def wrap(x0, x1, z, ry, rz, mat, turns, stitch='pearl'):
 def splice():
     """SPLICE: a butterfly knife whose two handles are strips of film."""
     for s, a in ((1, .0), (-1, .0)):
-        z = s * .0125
+        z = s * .0125; PART[0] = 'hA' if s > 0 else 'hB'
         prof([(-.125, z + .009), (.0, z + .009), (.006, z), (.0, z - .009), (-.125, z - .009), (-.134, z)], .016, 'blue' if s > 0 else 'dark', bevel=.004, smoothpts=False)
         for i in range(9):
             for side in (-1, 1): box((-.115 + i*.0135, side*.0108, z), (.007, .0012, .0085), 'pearl' if s < 0 else 'film', 0, .0012)
         for side in (-1, 1): strip_z = z + s*.0068; box((-.062, side*.0108, strip_z), (.118, .0012, .0014), 'glow', 0, .0004)
         disc(-.004, z, 0, .0062, .028, 'gold', 24); disc(-.126, z, 0, .0048, .026, 'gold', 24)
+    PART[0] = 'body'
     box((-.138, 0, 0), (.007, .012, .03), 'gold', 0, .0025)
     blade([(.006, .016), (.08, .018), (.135, .017), (.168, .004), (.19, -.006)], [(.006, -.016), (.07, -.019), (.125, -.022), (.165, -.018), (.19, -.006)], .0065)
     for i in range(4): disc(.034 + i*.022, .007, 0, .0048 - i*.0005, .0078, 'glow', 20)
@@ -77,7 +78,7 @@ def hookcut():
     blade([(.0, .022), (.045, .03), (.095, .018), (.128, -.016), (.14, -.066)], [(-.004, -.014), (.032, -.006), (.068, -.014), (.102, -.04), (.14, -.066)], .0075, grind=.42)
     wrap(-.105, -.006, .004, .0105, .019, 'grip', 9, 'orange')
     prof([(-.008, .029), (.008, .027), (.012, -.018), (-.008, -.022)], .03, 'gold', bevel=.004)
-    PART[0] = 'spin'
+    PART[0] = 'ring'
     torus((-.138, 0, .002), .027, .0065, 'gold', 'y'); torus((-.138, 0, .002), .019, .002, 'glow', 'y')
     for i in range(5):
         a = TAU*i/5; disc(-.138 + math.cos(a)*.027, .002 + math.sin(a)*.027, 0, .0036, .0155, 'dark', 12)
@@ -86,10 +87,12 @@ def hookcut():
 def clapstick():
     """CLAPSTICK: a cleaver built like a clapperboard, striped clap bar along the spine."""
     blade([(.01, .058), (.07, .06), (.14, .062), (.2, .06), (.208, .052)], [(.01, -.03), (.08, -.042), (.15, -.045), (.196, -.03), (.208, .052)], .008, grind=.68)
+    PART[0] = 'clap'
     prof([(.008, .058), (.2, .061), (.2, .084), (.008, .08)], .012, 'dark', bevel=.003, smoothpts=False)
     for i in range(6):
         x = .026 + i*.031
         for s in (-1, 1): prof([(x, .06), (x + .014, .06), (x + .026, .081), (x + .012, .081)], .001, 'pearl', y=s*.0083, bevel=.0004, smoothpts=False)
+    PART[0] = 'body'
     disc(.016, .07, 0, .009, .022, 'gold', 24)
     for x in (.06, .1, .14): disc(x, .036, 0, .0055, .0092, 'dark', 24)
     wrap(-.118, -.008, .012, .012, .017, 'grip', 10, 'gold')
@@ -114,23 +117,14 @@ def afterglow():
     torus((-.132, 0, 0), .0215, .002, 'glow')
     for s in (-1, 1):
         prof([(-.004, s*.016), (.03, s*.034), (.06, s*.026), (.036, s*.018), (.02, s*.01)], .016, 'gold', bevel=.003, smoothpts=False)
+    PART[0] = 'beam'
     blade([(.014, .007), (.12, .012), (.2, .012), (.262, 0)], [(.014, -.007), (.12, -.012), (.2, -.012), (.262, 0)], .006, flat='glow', bright='glow')
+    PART[0] = 'body'
     for s in (-1, 1): wire([(.01, 0, s*.014), (.09, 0, s*.019), (.17, 0, s*.018), (.205, 0, s*.015)], .0022, 'steel')
     disc(-.008, 0, .0235, .008, .006, 'glass', 24); disc(-.008, 0, -.0235, .008, .006, 'glass', 24)
 
-def spool():
-    """SPOOL: a ring blade around a film reel, spun on one finger."""
-    n = 5
-    for i in range(n):
-        a = TAU*i/n
-        pt = lambda r, d: (.06 + math.cos(a + d)*r, math.sin(a + d)*r)
-        blade([pt(.064, 0), pt(.067, .4), pt(.071, .72), pt(.104, 1.15)], [pt(.086, -.06), pt(.102, .36), pt(.108, .75), pt(.104, 1.15)], .0055, grind=.4, n=30)
-    torus((.06, 0, 0), .068, .0072, 'dark', 'y'); torus((.06, 0, 0), .059, .0022, 'glow', 'y')
-    reel(.06, 0, 0, .046, .014, 'gold', 5)
-    wrap(-.036, .0, 0, .01, .013, 'grip', 4, 'orange')
-
 MELEE = [('splice', splice, 'SPLICE', 'Butterfly knife'), ('hookcut', hookcut, 'HOOKCUT', 'Claw knife'), ('clapstick', clapstick, 'CLAPSTICK', 'Cleaver'),
-         ('nightshoot', nightshoot, 'NIGHT SHOOT', 'Tanto'), ('afterglow', afterglow, 'AFTERGLOW', 'Light blade'), ('spool', spool, 'SPOOL', 'Ring blade')]
+         ('nightshoot', nightshoot, 'NIGHT SHOOT', 'Tanto'), ('afterglow', afterglow, 'AFTERGLOW', 'Light blade')]
 
 def main():
     out = sys.argv[1]; do = '--render' in sys.argv; only = [a for a in sys.argv[2:] if not a.startswith('--')]
