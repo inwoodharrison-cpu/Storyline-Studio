@@ -122,7 +122,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
     // A phone that closes the page says nothing. A note of how far it got is left behind, and sent on the next visit.
     const mark=at=>{if(!lite)return;try{at?localStorage.setItem('storyline-walk-at',at):localStorage.removeItem('storyline-walk-at')}catch{}};
     try{const at=lite&&localStorage.getItem('storyline-walk-at');if(at)fetch('/walk-stopped?at='+encodeURIComponent(at)).catch(()=>{})}catch{}
-    mark('loading');addEventListener('pagehide',()=>mark(''));
+    const pagehide=()=>mark('');mark('loading');addEventListener('pagehide',pagehide);
     let dressed=false;const dress=()=>{if(dressed)return;dressed=true;world.dress().catch(e=>console.error('dress',e))};if(!lite&&!solo)dress();else if(lite) renderer.capabilities.maxTextureSize=512;
     scene.add(camera);const fx=createFx(scene),hands=createHands(camera),board_=createBoard(),boardMesh=board_.g,ride_=createRide();let climb=0,nitro=1,onRail=false,dry=false;const ahead={p:new THREE.Vector3(),t:new THREE.Vector3(),up:new THREE.Vector3(),side:new THREE.Vector3()},tilt=new THREE.Quaternion(),yawQ=new THREE.Quaternion(),Y=new THREE.Vector3(0,1,0);boardMesh.visible=false;board_.light.intensity=0;scene.add(board_.light,boardMesh,board_.ribbon);
         const player={x:0,z:2.5,y:0,vy:0,vx:0,vz:0,face:Math.PI,phase:0,stride:0,coyote:0,buffer:0,air:0,squash:0,held:false,grounded:true,on:null,board:false,boing:false};scenery();
@@ -541,7 +541,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
     toPick();
     raf=requestAnimationFrame(frame);
     return()=>{studio.stop();atlas?.dispose();arena?.dispose();cancelAnimationFrame(raf);watch.disconnect();if(document.pointerLockElement)document.exitPointerLock();
-      removeEventListener('keydown',down);removeEventListener('keyup',up);removeEventListener('blur',release);document.removeEventListener('pointerlockchange',lock);
+      removeEventListener('keydown',down);removeEventListener('keyup',up);removeEventListener('blur',release);removeEventListener('pagehide',pagehide);mark('');document.removeEventListener('pointerlockchange',lock);
       sound.close();game.dispose();hands.dispose();stage.dispose();look_.dispose();world.dispose();scene.environment?.dispose();deck.dispose();renderer.dispose();renderer.forceContextLoss();canvas.remove();delete window.__walk};
   },[models]);
 

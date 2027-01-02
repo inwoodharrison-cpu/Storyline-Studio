@@ -5,8 +5,9 @@
 //   node tools/render.mjs <story-dir> plan                                         -> prints the shot list (times, camera, who)
 import { chromium } from 'playwright';
 import { spawnSync } from 'node:child_process';
-import { resolve, join, relative, dirname } from 'node:path';
-import { mkdirSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { resolve, join, relative, dirname, isAbsolute } from 'node:path';
+import { createHash } from 'node:crypto';
+import { mkdirSync, rmSync, writeFileSync, existsSync, readFileSync, renameSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const SKILL = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -19,7 +20,7 @@ const RES = +(opt.res || (mode === 'video' ? 1080 : mode === 'sheet' ? 270 : 540
 const page = join(SKILL, 'engine', 'index.html');
 const url = 'http://storyline.local/engine/index.html' + `?w=${W}&h=${H}&dir=/story`;
 const CAST=resolve(SKILL,'../game-ui/src/cast-glb');
-const ARGS = ['--allow-file-access-from-files', '--mute-audio', '--use-angle=swiftshader', '--enable-gpu-rasterization', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'];
+const ARGS = ['--mute-audio','--enable-gpu-rasterization',...(process.platform==='win32'&&process.env.STORYLINE_SOFTWARE_RENDER!=='1'?[]:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist'])];
 const t0 = Date.now();
 
 async function open() {
@@ -32,14 +33,14 @@ async function open() {
     const pathname=decodeURIComponent(new URL(route.request().url()).pathname);
     const [base,name]=pathname.startsWith('/story/')?[DIR,pathname.slice(7)]:pathname.startsWith('/assets/cast/')?[CAST,pathname.slice(13)]:[SKILL,pathname.slice(1)];
     const f=resolve(base,name);
-    if(!f.startsWith(base+'/')||!existsSync(f)){await route.fulfill({status:404,body:'missing'});return;}
+    const rel=relative(base,f);if(!rel||rel==='..'||rel.startsWith('..'+(process.platform==='win32'?'\\':'/'))||isAbsolute(rel)||!existsSync(f)){await route.fulfill({status:404,body:'missing'});return;}
     const ext=f.split('.').pop(),ct={js:'application/javascript',json:'application/json',html:'text/html',glb:'model/gltf-binary',ttf:'font/ttf',wasm:'application/wasm'}[ext]||'application/octet-stream';
     await route.fulfill({path:f,contentType:ct});
   }); await p.goto(url); await p.waitForFunction(() => window.READY || window.FAILED, null, { timeout: 180000 });
   const failed = await p.evaluate(() => window.FAILED); if (failed) { console.error('FAILED:', failed); process.exit(1); }
   return { b, p };
 }
-const grab = async (p,t,path,q=90) => {const data=await p.evaluate(({t,q})=>{window.seek(t);const cs=document.querySelectorAll('#stage canvas');let c=window.__export;if(!c){c=document.createElement('canvas');c.width=cs[0].width;c.height=cs[0].height;window.__export=c;}const g=c.getContext('2d');g.drawImage(cs[0],0,0);g.drawImage(cs[1],0,0);return c.toDataURL('image/jpeg',q/100).split(',')[1];},{t,q});writeFileSync(path,Buffer.from(data,'base64'));};
+const grab = async (p,t,path,q=90) => {const data=await p.evaluate(({t,q})=>{window.seek(t);const cs=document.querySelectorAll('#stage canvas');let c=window.__export;if(!c){c=document.createElement('canvas');c.width=cs[0].width;c.height=cs[0].height;window.__export=c;}const g=c.getContext('2d');g.drawImage(cs[0],0,0);g.drawImage(cs[1],0,0);return c.toDataURL('image/jpeg',q/100).split(',')[1];},{t,q});writeFileSync(path+'.part',Buffer.from(data,'base64')); if(existsSync(path))rmSync(path);renameSync(path+'.part',path);};
 
 const probe = await open(); const DUR = await probe.p.evaluate(() => window.DURATION); const PLAN = await probe.p.evaluate(() => window.PLAN); const CUES = await probe.p.evaluate(() => window.CUES);
 writeFileSync(join(OUT, 'plan.json'), JSON.stringify({ duration: DUR, shots: PLAN, cues: CUES }, null, 1));
@@ -55,9 +56,9 @@ if (mode === 'qa') { // sample every 0.1 s: faces in frame, people in frame, hea
 if (mode === 'stills' || mode === 'sheet') {
   const times = pos.length ? pos[0].split(',').map(Number) : PLAN.map((s) => +(s.start + Math.min(0.6, (s.end - s.start) * 0.6)).toFixed(2));
   const dir = join(OUT, mode === 'sheet' ? 'sheet-frames' : 'stills'); rmSync(dir, { recursive: true, force: true }); mkdirSync(dir, { recursive: true });
-  let i = 0; for (const t of times) await grab(probe.p, t, join(dir, `s_${String(i++).padStart(3, '0')}_${t.toFixed(2)}.jpg`));
+  let i = 0; for (const t of times) await grab(probe.p, t, join(dir, mode==='sheet'?`s_${String(i++).padStart(3,'0')}.jpg`:`s_${String(i++).padStart(3, '0')}_${t.toFixed(2)}.jpg`));
   await probe.b.close();
-  if (mode === 'sheet') { const cols = Math.min(8,times.length); const tile=spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-pattern_type', 'glob', '-i', join(dir, '*.jpg'), '-vf', `tile=${cols}x${Math.ceil(times.length / cols)}:padding=4:color=black`, '-frames:v', '1', join(OUT, 'sheet.jpg')], { stdio: 'inherit' }); if(tile.status!==0)process.exit(1);console.log('sheet ->', join(OUT, 'sheet.jpg')); }
+  if (mode === 'sheet') { const cols = Math.min(8,times.length); const tile=spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-start_number','0','-framerate','1','-i',join(dir,'s_%03d.jpg'), '-vf', `tile=${cols}x${Math.ceil(times.length / cols)}:padding=4:color=black`, '-frames:v', '1', join(OUT, 'sheet.jpg')], { stdio: 'inherit' }); if(tile.status!==0)process.exit(1);console.log('sheet ->', join(OUT, 'sheet.jpg')); }
   else console.log(`${times.length} stills -> ${dir}`);
   process.exit(0);
 }
@@ -65,15 +66,24 @@ await probe.b.close();
 
 // video: frames split across workers, one ffmpeg encode
 const fps = +(opt.fps || 30), workers = +(opt.workers || 3), N = Math.ceil(DUR * fps), tmp = join(OUT, '.frames');
-rmSync(tmp, { recursive: true, force: true }); mkdirSync(tmp, { recursive: true });
-let done = 0;
-await Promise.all(Array.from({ length: workers }, async (_, w) => {
-  const { b, p } = await open();
-  for (let i = w; i < N; i += workers) { await grab(p, i / fps, join(tmp, `f_${String(i).padStart(5, '0')}.jpg`), 93); if (++done % fps === 0 || done===N) console.log(`FRAME ${done} ${N}`); }
-  await b.close();
+// A safe resume key covers the adjusted story, provider timing, renderer and cast bytes.
+const h=createHash('sha256');h.update(JSON.stringify({W,H,fps,N,PLAN,CUES}));
+for(const f of [join(DIR,'story.json'),join(DIR,'voice/words.json'),...readdirSync(join(SKILL,'engine')).filter(x=>x.endsWith('.js')||x.endsWith('.html')).sort().map(x=>join(SKILL,'engine',x)),...readdirSync(CAST).filter(x=>x.endsWith('.glb')).sort().map(x=>join(CAST,x))])h.update(readFileSync(f));
+const key=h.digest('hex'), manifest=join(tmp,'checkpoint.json');
+let valid=false;try{valid=JSON.parse(readFileSync(manifest,'utf8')).key===key}catch{}
+if(!valid)rmSync(tmp,{recursive:true,force:true});
+mkdirSync(tmp,{recursive:true});writeFileSync(manifest,JSON.stringify({key,W,H,fps,N}));
+const frame=i=>join(tmp,`f_${String(i).padStart(5,'0')}.jpg`);
+function complete(f){try{const b=readFileSync(f);return b.length>128&&b[0]===255&&b[1]===216&&b[b.length-2]===255&&b[b.length-1]===217}catch{return false}}
+const kept=new Set();for(let i=0;i<N;i++)if(complete(frame(i)))kept.add(i);
+let done=kept.size;console.log(`RESUME ${done} ${N}`);
+await Promise.all(Array.from({length:workers},async(_,w)=>{
+  if(done===N)return;
+  const {b,p}=await open();
+  try{for(let i=w;i<N;i+=workers){if(kept.has(i))continue;await grab(p,i/fps,frame(i),93);if(++done%fps===0||done===N)console.log(`FRAME ${done} ${N}`);}}finally{await b.close();}
 }));
+if(done!==N)throw Error('Incomplete picture frames');
 const pic = join(OUT, 'picture.mp4');
 const r = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(fps), '-i', join(tmp, 'f_%05d.jpg'), '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '17', '-preset', 'medium', '-movflags', '+faststart', pic], { stdio: 'inherit' });
 if (r.status !== 0) process.exit(1);
-rmSync(tmp, { recursive: true, force: true });
 console.log(`\rpicture -> ${pic}: ${N} frames in ${((Date.now() - t0) / 1000).toFixed(0)} s`);

@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 import copy
+import hashlib
+import time
+from contextlib import contextmanager
 import importlib.util
 import json
 import math
@@ -147,7 +150,7 @@ def _run(cmd, env, pause, progress=None, stage="render", timeout=3600):
             if line is None:
                 break
             log.append(line)
-            if progress and line.startswith("FRAME "):
+            if progress and (line.startswith("FRAME ") or line.startswith("RESUME ")):
                 _,done,total=line.split()
                 progress(stage,int(done),int(total),None)
         if proc.wait(timeout=5) != 0:
@@ -164,21 +167,43 @@ def _run(cmd, env, pause, progress=None, stage="render", timeout=3600):
         reader.join(timeout=2)
         if proc.stdout is not None:proc.stdout.close()
 
+@contextmanager
+def checkpoint_dir(base,story,preview):
+    fingerprint=hashlib.sha256(json.dumps({"story":story,"preview":preview},sort_keys=True,allow_nan=False).encode()).hexdigest()[:20]
+    work=Path(base)/(".world-work-"+fingerprint)
+    work.mkdir(parents=True,exist_ok=True)
+    clock=time.monotonic()
+    try:yield work
+    except BaseException:
+        marker=work/"elapsed.json"
+        try:previous=float(json.loads(marker.read_text()).get("seconds",0))
+        except (ValueError,OSError,TypeError):previous=0.
+        marker.write_text(json.dumps({"seconds":max(0,previous)+max(0,time.monotonic()-clock)}))
+        raise  # retain approved attempt's valid cache for pause/retry
+    else:shutil.rmtree(work,ignore_errors=True)  # only our own completed generated cache
+
 def render_world(plan: dict, path: Path, *, preview: bool, progress=None, pause=None):
     """Return only a complete, decoded, mastered file and evidence receipt."""
     if not available():
         raise RuntimeError("World Story renderer dependencies, browser or exact cast unavailable")
     story=normalized_plan(plan)
+    started=time.monotonic()
     path=Path(path).resolve()
     if path.is_dir() or path.suffix.lower()!=".mp4": path=path/"episode.mp4"
     path.parent.mkdir(parents=True,exist_ok=True)
     env={**os.environ,"STORYLINE_CHROMIUM":browser_path(),"STORYLINE_PYTHON":sys.executable}
     def step(stage, done=0,total=1,picture_path=None):
         if progress: progress(stage,done,total,picture_path)
-    with tempfile.TemporaryDirectory(prefix="storyline-world-",dir=path.parent) as tmp:
-        tmp=Path(tmp)
+    with checkpoint_dir(path.parent,story,preview) as tmp:
+        try:prior_seconds=float(json.loads((tmp/"elapsed.json").read_text()).get("seconds",0))
+        except (ValueError,OSError,TypeError):prior_seconds=0.
         (tmp/"story.json").write_text(json.dumps(story,allow_nan=False),encoding="utf-8")
-        run=lambda args,stage,timeout=3600: _run(args,env,pause,progress,stage,timeout)
+        def relay(stage,done,total,picture=None):
+            if stage=="picture" and done>0:
+                frame=tmp/"out"/".frames"/f"f_{done-1:05d}.jpg"
+                picture=frame if frame.is_file() else None
+            step(stage,done,total,picture)
+        run=lambda args,stage,timeout=3600: _run(args,env,pause,relay if progress else None,stage,timeout)
         step("check")
         run(["node","tools/check.mjs",str(tmp)],"check",30)
         step("voice")
@@ -240,9 +265,9 @@ def render_world(plan: dict, path: Path, *, preview: bool, progress=None, pause=
         _paused(pause)
         from studio.reference import ffprobe
         meta={"media":ffprobe(output),"quality":"preview" if preview else "full","voice_provider":"world_edge",
-              "renderer":{"name":"world-story","version":1,"frame_count":frame_count,"fps":fps,
+              "renderer":{"name":"world-story","version":2,"render_elapsed_seconds":round(max(0,prior_seconds)+time.monotonic()-started,2),"frame_count":frame_count,"fps":fps,
                           "shots":len(picture_receipt["shots"]),
-                          "shot_timing":[{"idx":q["i"],"line":q["line"],"start":q["start"],"end":q["end"]}
+                          "shot_timing":[{"idx":q["i"],"source":q.get("source",q["i"]),"line":q["line"],"start":q["start"],"end":q["end"]}
                                          for q in picture_receipt["shots"][:60]],
                           "action_sound_cues":picture_receipt.get("cues",[])[:60],"qa":{"status":"passed","issues":0,"sampling_seconds":.1,"attempts":attempt+1,"camera_adjustments":adjustments},
                           "voice":{"provider":"edge","word_boundaries":len(voice["words"]),"timing":"provider-aligned"},

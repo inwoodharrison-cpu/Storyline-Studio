@@ -1,0 +1,27 @@
+.wsb{margin:16px 0;border:1px solid rgba(55,214,255,.27);border-radius:12px;min-width:0;text-align:left}
+.wsb-head{display:flex;align-items:center;gap:12px;width:100%;padding:14px 12px;border:0;background:rgba(55,214,255,.065);color:inherit;border-radius:11px;text-align:left;font:inherit;cursor:pointer;min-height:52px}
+.wsb-head>svg,.wsb-head>span:last-child{color:#37d6ff;flex-shrink:0}
+.wsb-head>span:nth-child(2){display:grid;gap:3px;flex:1;min-width:0}
+.wsb-head small{font-size:.76rem;font-weight:400;line-height:1.35}
+.wsb-body{padding:12px;display:grid;gap:14px;min-width:0}
+.wsb-toolbar,.wsb-shot-head{display:flex;align-items:center;gap:8px 12px;justify-content:space-between;flex-wrap:wrap}
+.wsb-toolbar>span{flex:1;min-width:120px;font-size:.8rem}
+.wsb-line{min-width:0;border-top:1px solid rgba(255,255,255,.15);padding-top:12px}
+.wsb-line>header{display:block}
+.wsb-line>header>small{color:#37d6ff;font-size:.72rem;letter-spacing:.08em}
+.wsb-line>header p{margin:4px 0 10px;overflow-wrap:anywhere}
+.wsb-shots{display:grid;gap:8px;padding:0;margin:0;list-style:none}
+.wsb-shot{background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.09);border-radius:8px;padding:10px;min-width:0}
+.wsb-shot-head strong{white-space:nowrap}
+.wsb-cut{font-size:.8rem;overflow-wrap:anywhere;color:#37d6ff;flex:1;min-width:70px}
+.wsb-cut small,.wsb-time{font-size:.72rem;font-variant-numeric:tabular-nums}
+.wsb-shot dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0;font-size:.84rem}
+.wsb-shot dl>div{min-width:0}
+.wsb-shot dt{color:#9aa7bd;font-size:.72rem}
+.wsb-shot dd{margin:2px 0;overflow-wrap:anywhere}
+.wsb-edit{font-size:.78rem;min-height:40px}
+.wsb-form{display:grid;gap:8px;margin-top:10px}
+.wsb-form textarea{width:100%;box-sizing:border-box;background:rgba(0,0,0,.15);border:1px solid rgba(255,255,255,.2);border-radius:7px;color:inherit;font:inherit;padding:8px}
+.wsb-error,.wsb-notice{padding:9px;border-radius:6px;border:1px solid rgba(244,197,115,.55);overflow-wrap:anywhere}
+.wsb-error{color:#f4c573}
+@media(max-width:600px){.wsb-body{padding:8px}.wsb-shot{padding:9px}.wsb-shot dl{grid-template-columns:1fr 1fr}.wsb-edit,.wsb-form .btn{min-height:44px}.wsb-toolbar .btn{min-height:44px}.wsb-shot-head{gap:6px}.wsb-form .row{flex-wrap:wrap}}
