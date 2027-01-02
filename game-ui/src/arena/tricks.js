@@ -1,0 +1,27 @@
+// Every trick shot move, its name and how to do it (controller first, keyboard in brackets).
+export const MOVES=[
+  ['yy','Double tap Y','Tap Y twice quickly (1 twice, or scroll twice)'],
+  ['ots','Over the shoulder','On your secondary: sprint and press Y, stop, press Y again'],
+  ['knifeswap','Knife insta swap','Knife (R3 / V), then Y before the stab ends'],
+  ['reloadnac','Reload nac','Fire once, then press X and Y together (R and 1)'],
+  ['boltnac','Bolt nac','Fire a sniper or shotgun, press Y while it is cycling'],
+  ['skree','Skree nac','Reload, then a bolt nac straight after'],
+  ['adalia','Adalia nac','Fire a sniper or shotgun, start sprinting while it cycles'],
+  ['moni','Moni nac','Fire the shotgun, press Y, then X'],
+  ['fade','Fade','Hold X (R), then tap Y'],
+  ['infade','Infinite fade','Three fades in a row'],
+  ['zoom','Zoom load','Aim, press X, keep holding aim'],
+  ['roll','Barrel roll','Shotgun secondary: sprint, press Y, then double tap Y as it comes up'],
+  ['flip','Tac knife flip','Knife pistol: sprint, press Y, stop, then double tap Y'],
+  ['catwalk','Catwalk','Holding the knife pistol: sprint and double tap Y'],
+  ['twist','Wrist twist','Akimbo: fire both (RT and LT), sprint and press X'],
+  ['righty','Righty tighty','Akimbo: fire only the right (RT), sprint and press X'],
+  ['lefty','Lefty loosey','Akimbo: fire only the left (LT), sprint and press X'],
+  ['silent','Silent shot','Fire the sniper, then throw straight away'],
+  ['axecancel','Axe cancel','Hold RB (G) with the Cutting Axe, press Y'],
+  ['shockcancel','Shock charge cancel','Hold LB (Q) with the Static Charge, press Y'],
+  ['cancel','Equipment cancel','Hold any throwable, press Y'],
+  ['canswap','Can swap','Hold d-pad left (F) to drop and pick up'],
+  ['reverse','Reverse reload','Press X with a full magazine'],
+];
+export const moveName=k=>MOVES.find(m=>m[0]===k)?.[1]||k;

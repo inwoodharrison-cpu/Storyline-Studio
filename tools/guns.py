@@ -514,8 +514,36 @@ def premiere():
     bolts([(-.13, .075), (.18, .075), (.23, .03), (-.1, .012)], .05, .008)
     return dict(muzzle=(.58, 0, .058), sight=(-.2, 0, .14), fore=(.25, 0, -.07))
 
+def shotgun():
+    """CLIFFHANGER: the shotgun. A heavy pump under a ribbed heat shield, a box of shells and a stock folded over the top."""
+    prof([(-.13, .0), (-.12, .085), (.02, .098), (.17, .09), (.19, .02), (.08, -.01), (-.06, -.004)], .058, 'dark', bevel=.016)
+    prof([(-.11, .016), (-.1, .072), (.02, .082), (.15, .072), (.16, .03), (.02, .018)], .066, 'pearl', bevel=.008)
+    plate([(-.09, .03), (-.07, .068), (.01, .072), (-.01, .03)], .066, 'blue'); plate([(.05, .028), (.07, .07), (.14, .064), (.13, .03)], .066, 'orange')
+    grip(rake=.8); guard()
+    # barrel, shell tube and the slotted heat shield
+    cyl(.17, .6, .021, .062, 'steel'); cyl(.17, .53, .018, .02, 'dark'); torus((.6, 0, .062), .022, .005, 'orange'); cyl(.595, .603, .014, .062, 'glow')
+    torus((.53, 0, .02), .018, .005, 'gold')
+    prof([(.18, .078), (.5, .078), (.5, .096), (.18, .1)], .03, 'dark', bevel=.008)
+    for i in range(9):
+        x = .205 + i*.033; torus((x, 0, .064), .029, .0042, 'steel'); box((x, 0, .101), (.016, .018, .004), 'ember', 0, .001)
+    # the pump is the part that moves
+    PART[0] = 'bolt'
+    prof([(.27, -.008), (.28, .036), (.44, .036), (.45, -.008), (.43, -.026), (.29, -.026)], .05, 'grip', bevel=.012)
+    for i in range(7): torus((.29 + i*.022, 0, .006), .033, .0036, 'orange')
+    PART[0] = 'mag'
+    prof([(.06, -.008), (.14, -.008), (.132, -.098), (.064, -.094)], .04, 'dark', bevel=.006)
+    for i in range(3): box((.098, 0, -.03 - i*.024), (.05, .045, .008), 'gold', .04, .002)
+    PART[0] = 'body'
+    # folded hook stock riding over the top
+    wire([(-.13, 0, .07), (-.2, 0, .1), (-.15, 0, .132), (.04, 0, .138), (.17, 0, .122), (.18, 0, .095)], .009, 'steel')
+    wire([(-.2, 0, .1), (-.23, 0, .055), (-.2, 0, .02)], .01, 'grip')
+    box((.02, 0, .148), (.05, .012, .012), 'dark'); box((.49, 0, .112), (.012, .006, .024), 'ember', 0, .002)
+    reel(-.055, .044, .036, .03, .008, 'gold', 5)
+    strip(-.08, .13, .002, .03, h=.004); bolts([(-.1, .075), (.15, .08), (.02, .01)], .034)
+    return dict(muzzle=(.61, 0, .062), sight=(-.02, 0, .152), fore=(.36, 0, -.02))
+
 GUNS = [('sniper', sniper, 'LONGTAKE', 'Sniper rifle'), ('pistol', pistol, 'CLAPPER', 'Pistol'), ('assault', assault, 'FINAL CUT', 'Assault rifle'),
-        ('marksman', marksman, 'FOCAL', 'Marksman rifle'), ('smg', smg, 'JUMPCUT', 'SMG'), ('premiere', premiere, 'THE PREMIERE', 'Rare special')]
+        ('marksman', marksman, 'FOCAL', 'Marksman rifle'), ('smg', smg, 'JUMPCUT', 'SMG'), ('premiere', premiere, 'THE PREMIERE', 'Rare special'), ('shotgun', shotgun, 'CLIFFHANGER', 'Shotgun')]
 
 def finish(points):
     """Apply modifiers, box-map the textures and merge into one mesh per moving part."""

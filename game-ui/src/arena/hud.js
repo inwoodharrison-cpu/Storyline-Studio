@@ -1,0 +1,127 @@
+// Everything on screen in the Arena: loadout, crosshair and scope, hit markers, minimap, health, feed, scoreboard.
+import {GUNS,CLASSES,CAMOS,unlocked,levelOf,canPlay} from './weapons.js';
+import {paintSkins} from './skin.js';
+import {MAPS} from './maps.js';
+import './arena.css';
+import {EMBLEMS,CARDS,emblem,banner as cardArt,playerCard} from './cards.js';
+
+export const TEAM=[{name:"Director's Cut",color:'#1e7bff'},{name:'Final Take',color:'#ff7a1a'}];
+
+export function createHud(host,act){
+  host.innerHTML='';paintSkins(host);
+  const el=(tag,cls,to=host,html)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(html!=null)e.innerHTML=html;to.appendChild(e);return e};
+  const btn=(to,cls,text,fn)=>{const b=el('button',cls,to);b.textContent=text;b.addEventListener('click',e=>{e.stopPropagation();fn()});return b};
+  const look=el('div','ar-look');
+  const play=el('div','ar-play');
+  const vignette=el('div','ar-hurt',play),scope=el('div','ar-scope',play,'<div class="lens"><i class="h"></i><i class="v"></i><i class="dot"></i><b></b></div>'),cross=el('div','ar-cross',play,'<i></i><i></i><i></i><i></i><u></u>'),marker=el('div','ar-marker',play,'<i></i><i></i><i></i><i></i>'),dmg=el('div','ar-dmg',play),pops=el('div','ar-pops',play),banner=el('div','ar-banner',play);
+  const top=el('div','ar-score',play,'<div class="t0"><span></span><b>0</b><i><u></u></i></div><time>6:00</time><div class="t1"><span></span><b>0</b><i><u></u></i></div>');
+  top.querySelector('.t0 span').textContent=TEAM[0].name;top.querySelector('.t1 span').textContent=TEAM[1].name;
+  const mini=el('canvas','ar-mini',play);mini.width=mini.height=360;
+  const feed=el('div','ar-feed',play);
+  const vitals=el('div','ar-vitals',play,'<b>You</b><div class="bar"><u></u></div><span>100</span><div class="streak"></div>');
+  const ammo=el('div','ar-ammo',play,'<div class="num"><b>0</b><span>/ 0</span></div><div class="gun"></div><div class="nades"></div><div class="rl"><u></u></div>');
+  const tip=el('div','ar-tip',play);
+  const white=el('div','ar-flash',play),near=el('div','ar-nades',play),cam=el('div','ar-killcam',play,'<div class="top"><i>Replay</i><h3></h3></div><div class="bot"><div class="who"></div><div class="told"><span></span><div class="kit"></div></div><em></em></div>'),breath=el('div','ar-breath',play,'<span>Hold Shift or L3 to steady</span><u></u>');
+  const dead=el('div','ar-dead',play,'<span>Killed by</span><b></b><i></i><em></em>');
+  const swapClass=el('button','ar-alt',dead);swapClass.textContent='Change class (L or Y)';swapClass.addEventListener('click',e=>{e.stopPropagation();act.loadout()});
+  const board=el('div','ar-board');
+  const menu=el('div','ar-menu');
+  const touch=el('div','ar-touch',play);
+  const stick=el('div','ar-stick',touch,'<i></i>');
+  const tb={};for(const[k,label]of[['fire','Fire'],['ads','Aim'],['jump','Jump'],['crouch','Slide'],['reload','Reload'],['swap','Swap'],['nade','Nade'],['melee','Knife'],['score','Score'],['flash','Tac'],['class','Class'],['pause','II']]){const b=el('button','ar-tbtn ar-'+(k==='score'?'tab':k==='flash'?'flashbtn':k),touch);b.textContent=label;tb[k]=b;
+    b.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();try{b.setPointerCapture(e.pointerId)}catch{}b.classList.add('down');act.touch(k,true,e)});
+    b.addEventListener('pointermove',e=>{if(k==='fire'&&b.classList.contains('down'))act.drag(e)});
+    for(const t of['pointerup','pointercancel'])b.addEventListener(t,e=>{b.classList.remove('down');act.touch(k,false,e)})}
+  const dirs=[];let popN=0;
+
+  // ----- scoreboard: a panel in the middle, like the real thing, not the whole screen -----
+  const table=(team,rows)=>{const w=el('section','t'+team);el('h4',null,w).textContent=TEAM[team].name;const t=el('table',null,w);
+    el('thead',null,t,'<tr><th></th><th>Player</th><th>Score</th><th>Kills</th><th>Deaths</th><th>Assists</th></tr>');const body=el('tbody',null,t);
+    rows.filter(a=>a.team===team).sort((a,b)=>b.stats.score-a.stats.score).forEach((a,i)=>{const r=el('tr',a.you?'you':'',body);for(const v of[i+1,a.name,a.stats.score,a.stats.kills,a.stats.deaths,a.stats.assists])el('td',null,r).textContent=v});return w};
+  const scores=(into,actors,score)=>{const order=score[1]>score[0]?[1,0]:[0,1];for(const t of order){const s=table(t,actors);s.querySelector('h4').insertAdjacentHTML('beforeend','<em>'+score[t]+'</em>');into.appendChild(s)}
+    const mvp=[...actors].sort((a,b)=>b.stats.score-a.stats.score)[0];el('p','mvp',into).textContent='Top of the match: '+mvp.name+', '+mvp.stats.score+' points'};
+
+  // Your level and how far it is to the next one.
+  const rank=(to,xp)=>{const r=levelOf(xp),w=el('div','rank',to);el('b',null,w).textContent='Level '+r.level;el('i',null,w).appendChild(document.createElement('u')).style.width=(r.into/r.need*100)+'%';el('span',null,w).textContent=r.into+' / '+r.need+' XP';return w};
+  // The opening countdown: a brass dial that sweeps once for each number.
+  const dial=el('div','ar-count',play);
+  const count=n=>{dial.innerHTML='';dial.className='ar-count';if(n==null)return;void dial.offsetWidth;dial.className='ar-count on'+(n==='GO'?' go':'');el('i',null,dial);el('b',null,dial).textContent=n;el('span',null,dial).textContent=n==='GO'?'Fight':'Get ready'};
+  // A trick shot kill: rays, two film reels, a shockwave and solid 3D letters.
+  const stage=el('div','ar-trick',play);
+  const trick=spin=>{stage.innerHTML='';stage.className='ar-trick';if(!spin)return;void stage.offsetWidth;stage.className='ar-trick on'+(spin>=720?' mega':'');
+    el('i','rays',stage);el('i','ring',stage);el('i','reel left',stage);el('i','reel right',stage);
+    const word=el('div','word',stage);[...'SHIT ON'].forEach((ch,i)=>{const b=el('b',ch===' '?'gap':'',word);b.textContent=ch;b.style.setProperty('--i',i);b.dataset.ch=ch});
+    el('span','sub',stage).textContent=spin+' trick shot';
+    for(let i=0;i<34;i++){const s=el('u',null,stage),a=i/34*Math.PI*2,d=240+(i*53%200);s.style.setProperty('--dx',Math.cos(a)*d+'px');s.style.setProperty('--dy',Math.sin(a)*d*.6+'px');s.style.setProperty('--c',['#ffd23f','#ff7a1a','#46b4ff','#f3f1ec'][i%4])}};
+  // ----- loadout -----
+  const lobby=(S,on)=>{menu.innerHTML='';menu.className='ar-menu on lobby';
+    const head=el('header',null,menu);el('h2',null,head).textContent='Storyline Arena';el('p',null,head).textContent='Team deathmatch, 5 against 5. First to 50.';btn(head,'ar-x','Leave',on.leave);
+    const col=el('div','cols',menu),left=el('div','col',col),right=el('div','col right',col);
+    const group=(to,title,items,now,pick)=>{const g=el('div','grp',to);el('h5',null,g).textContent=title;const r=el('div','opts',g);for(const[key,label,sub,locked,color]of items){const b=btn(r,'opt'+(key===now?' sel':'')+(locked?' locked':''),label,()=>{if(!locked)pick(key)});if(color)b.style.setProperty('--c',color);if(sub)el('small',null,b).textContent=sub;b.setAttribute('aria-pressed',key===now)}};
+    group(left,'Map',Object.entries(MAPS).map(([k,m])=>[k,m.name,m.say]),S.map,k=>on.set('map',k));
+    group(left,'Bots',[['recruit','Recruit'],['regular','Regular'],['veteran','Veteran']],S.skill,k=>on.set('skill',k));
+    rank(head,S.xp);el('p','who',head).textContent='Playing as '+on.who();
+    const g=el('div','grp',right);el('h5',null,g).textContent='Your class';const cur=S.classes[S.slot];
+    el('p','cur',g).textContent=cur.name+': '+GUNS[cur.gun].name+' and '+GUNS.pistol.name;
+    btn(g,'ar-alt','Create a Class',on.loadout);
+    const pg=el('div','grp',right);el('h5',null,pg).textContent='Your player card';pg.appendChild(playerCard(on.card()));btn(pg,'ar-alt','Edit player card',()=>editCard(S,on));
+    const go=btn(menu,'ar-go','Start match',on.start);btn(menu,'ar-alt range','Practice Range',on.practice);go.focus({preventScroll:true})};
+  // Player card editor: name, emblem and the art behind them. Locked ones show the level that opens them.
+  const editCard=(S,on)=>{menu.innerHTML='';menu.className='ar-menu on cards';const level=levelOf(S.xp).level;
+    const head=el('header',null,menu);el('h2',null,head).textContent='Player card';btn(head,'ar-x','Done',()=>lobby(S,on));
+    const show=el('div','preview',menu),draw=()=>show.replaceChildren(playerCard(on.card()));draw();
+    const name=el('input','ar-name',menu);name.maxLength=14;name.placeholder='Your name';name.value=S.tag||'';name.setAttribute('aria-label','Your name on the card');name.addEventListener('input',()=>{on.tag(name.value);draw()});
+    const row=(title,items,now,art,key)=>{const g=el('div','grp',menu);el('h5',null,g).textContent=title;const r=el('div','opts k-'+key,g);for(const[k,it]of Object.entries(items)){const locked=level<it.lvl,b=btn(r,'opt'+(k===now?' sel':''),'',()=>{if(locked)return;on.wear(key,k);editCard(S,on)});b.innerHTML=art(k)+'<strong></strong><small></small>';b.querySelector('strong').textContent=it.name;b.querySelector('small').textContent=locked?'Level '+it.lvl:'';b.disabled=locked}};
+    row('Emblem',EMBLEMS,S.emblem||'reel',emblem,'emblem');row('Calling card',CARDS,S.card||'strip',cardArt,'card')};
+  const pause=on=>{menu.innerHTML='';menu.className='ar-menu on small';el('h2',null,menu).textContent='Paused';btn(menu,'ar-go','Resume',on.resume).focus();btn(menu,'ar-alt','Change class',on.classes);btn(menu,'ar-alt','Change loadout',on.lobby);btn(menu,'ar-alt','Leave the Arena',on.leave);
+    el('p','keys',menu).textContent='Mouse: fire and aim. WASD, Shift (twice for tactical), Space, C slide and dive, Z prone, R reload, 1 and 2 weapons, G lethal, Q tactical, L classes, V knife, T third person, Tab scores.'};
+  const over=(r,on)=>{menu.innerHTML='';menu.className='ar-menu on end';el('h2',r.won?'win':'lose',menu).textContent=r.draw?'Draw':r.won?'Victory':'Defeat';
+    el('p','xp',menu).textContent=`+${r.xp} XP  from ${r.kills} kills, ${r.heads} headshots`;const s=el('div','ar-board on in',menu);scores(s,r.actors,r.score);
+    menu.insertBefore(playerCard(r.mvp),s);rank(menu,r.total);
+    for(const u of r.unlocks)el('p','unlock',menu).textContent='New camo unlocked: '+u;
+    const row=el('div','row',menu);btn(row,'ar-go','Play again',on.start).focus({preventScroll:true});menu.scrollTop=0;btn(row,'ar-alt','Change loadout',on.lobby);btn(row,'ar-alt','Leave',on.leave)};
+
+  // ----- minimap: turns with you, walls drawn once -----
+  let walls=null,scaleM=1;
+  const drawMap=map=>{scaleM=9;walls=document.createElement('canvas');walls.width=map.X*2*scaleM;walls.height=map.Z*2*scaleM;const g=walls.getContext('2d'),X=x=>(x+map.X)*scaleM,Z=z=>(z+map.Z)*scaleM;
+    g.fillStyle='#16203f';for(let i=0;i<walls.width;i+=scaleM)for(let j=0;j<walls.height;j+=scaleM)if(map.ground(i/scaleM-map.X+.5,j/scaleM-map.Z+.5))g.fillRect(i,j,scaleM,scaleM);
+    g.fillStyle='#8f9cc8';for(const b of map.boxes)if(b.y0<1.4&&b.y1>.45&&!b.roof)g.fillRect(X(b.x0),Z(b.z0),(b.x1-b.x0)*scaleM,(b.z1-b.z0)*scaleM);g.strokeStyle='#46b4ff';g.lineWidth=3;g.strokeRect(1,1,walls.width-2,walls.height-2)};
+  const minimap=(map,me,actors,uav,now)=>{const g=mini.getContext('2d'),R=180,zoom=1.15;g.clearRect(0,0,360,360);g.save();g.beginPath();g.arc(R,R,R-4,0,7);g.clip();g.fillStyle='rgba(6,10,26,.82)';g.fillRect(0,0,360,360);
+    g.translate(R,R);g.rotate(me.yaw);g.scale(zoom,zoom);g.translate(-(me.x+map.X)*scaleM,-(me.z+map.Z)*scaleM);g.globalAlpha=.9;g.drawImage(walls,0,0);g.globalAlpha=1;
+    for(const a of actors){if(a===me||!a.alive)continue;const mate=a.team===me.team;if(!mate&&!(uav&&!(a.perks?.includes('offcam')&&a.speed>1))&&!(now-a.firedAt<1.2&&!a.gun.spec.quiet))continue;g.save();g.translate((a.x+map.X)*scaleM,(a.z+map.Z)*scaleM);g.rotate(-a.yaw);g.fillStyle=mate?'#46b4ff':'#ff3b30';g.beginPath();if(mate){g.moveTo(0,-9);g.lineTo(7,7);g.lineTo(0,3);g.lineTo(-7,7)}else g.arc(0,0,6.5,0,7);g.fill();g.restore()}
+    g.restore();g.fillStyle='#fff';g.beginPath();g.moveTo(R,R-13);g.lineTo(R+10,R+10);g.lineTo(R,R+4);g.lineTo(R-10,R+10);g.fill();
+    if(uav){const s=(now*1.6%1);g.strokeStyle=`rgba(70,180,255,${1-s})`;g.lineWidth=3;g.beginPath();g.arc(R,R,s*R,0,7);g.stroke()}
+    g.strokeStyle='#d7a854';g.lineWidth=5;g.beginPath();g.arc(R,R,R-4,0,7);g.stroke();g.strokeStyle='#46b4ff';g.lineWidth=2;g.beginPath();g.arc(R,R,R-9,0,7);g.stroke();
+    g.save();g.translate(R,R);g.rotate(me.yaw);g.fillStyle='#fff';g.font='700 22px "Mona Sans Variable",system-ui';g.textAlign='center';g.textBaseline='middle';g.translate(0,-(R-24));g.rotate(-me.yaw);g.fillText('N',0,0);g.restore()};
+
+  const pop=(text,xp,kind='')=>{const e=el('div','pop '+kind,pops,`<b></b><span></span>`);e.querySelector('b').textContent=xp?'+'+xp:'';e.querySelector('span').textContent=text;e.style.animationDelay=(popN++%4)*.09+'s';setTimeout(()=>e.remove(),1900);while(pops.children.length>5)pops.firstChild.remove()};
+  let markT=0;
+  const moves=el('div','ar-moves',play),range=el('div','ar-range',host);
+  return{
+    look,play,board,menu,tb,stick,count,trick,lobby,pause,over,get picking(){return menu.classList.contains('cac')},minimap,drawMap,pop,
+    flash(k){white.style.opacity=k>0?Math.min(1,k):0},
+    nades(list){while(near.children.length>list.length)near.lastChild.remove();while(near.children.length<list.length)el('i',null,near);list.forEach((a,i)=>near.children[i].style.setProperty('--a',a+'rad'))},
+    killcam(c){cam.classList.toggle('on',!!c);play.classList.toggle('cam',!!c);if(!c)return;const set=(q,v)=>{const e=cam.querySelector(q);if(e.textContent!==v)e.textContent=v};set('h3',c.title);const who=cam.querySelector('.who');if(who.dataset.k!==c.name){who.dataset.k=c.name;who.replaceChildren(playerCard(c.card))}set('span',c.gun+' on '+c.victim);set('.kit',c.perks);set('em',c.skip?'Press jump to skip':'')},
+    scope(on,style){scope.className='ar-scope'+(on?' on '+style:'')},
+    move(name){const e=el('div','pop move',moves,'');e.textContent=name;setTimeout(()=>e.remove(),2200);while(moves.children.length>4)moves.firstChild.remove()},
+    range(list,done){range.classList.toggle('on',!!list);if(!list)return;range.innerHTML='';el('h4',null,range).textContent='Practice Range: '+done.size+' of '+list.length;for(const[k,name,how]of list){const r=el('div',done.has(k)?'got':'',range);el('b',null,r).textContent=name;el('span',null,r).textContent=how}},
+    breath(k){breath.classList.toggle('on',k!=null);if(k!=null)breath.style.setProperty('--k',k)},
+    hideMenu(){menu.className='ar-menu';menu.innerHTML=''},
+    hit(head,kill){marker.className='ar-marker';void marker.offsetWidth;marker.className='ar-marker on'+(kill?' kill':head?' head':'');clearTimeout(markT);markT=setTimeout(()=>marker.className='ar-marker',kill?380:180)},
+    from(angle){const d=el('i',null,dmg);d.style.transform=`rotate(${angle}rad)`;setTimeout(()=>d.remove(),900)},
+    feed(by,victim,gun,head){const e=el('div','row',feed);const a=el('b','t'+by.team,e);a.textContent=by.name;el('span',null,e).textContent=gun+(head?' ✦':'');el('b','t'+victim.team,e).textContent=victim.name;if(by.you||victim.you)e.classList.add('you');setTimeout(()=>e.remove(),5200);while(feed.children.length>5)feed.firstChild.remove()},
+    say(text,sub,color){banner.innerHTML='';el('b',null,banner).textContent=text;if(sub)el('span',null,banner).textContent=sub;banner.style.setProperty('--c',color||'#46b4ff');banner.className='ar-banner';void banner.offsetWidth;banner.className='ar-banner on'},
+    tip(t){if(tip.textContent!==t)tip.textContent=t},
+    update(s){
+      top.querySelector('.t0 b').textContent=s.score[0];top.querySelector('.t1 b').textContent=s.score[1];for(const t of[0,1])top.querySelector('.t'+t+' u').style.width=Math.min(100,s.score[t]*2)+'%';const t=Math.max(0,Math.ceil(s.time));top.querySelector('time').textContent=Math.floor(t/60)+':'+String(t%60).padStart(2,'0');
+      vitals.querySelector('u').style.width=Math.max(0,s.hp)+'%';vitals.querySelector('span').textContent=Math.max(0,Math.round(s.hp));vitals.classList.toggle('low',s.hp<40);vignette.style.opacity=Math.max(0,(70-s.hp)/70);
+      const st=vitals.querySelector('.streak'),sk=`${s.streak}`;if(st.dataset.n!==sk){st.dataset.n=sk;st.innerHTML=[[3,'UAV'],[5,'The Premiere'],[7,'Reshoot']].map(([n,name])=>`<span class="${s.streak>=n?'got':''}">${n} ${name}</span>`).join('')}
+      ammo.querySelector('b').textContent=s.ammo;ammo.querySelector('.num span').textContent='/ '+s.spare;ammo.querySelector('.gun').textContent=s.gun;ammo.querySelector('.nades').textContent=('● '.repeat(s.nades)+'  '+'◆ '.repeat(s.tacs||0)).trim();ammo.querySelector('.rl u').style.width=(s.reload*100)+'%';ammo.classList.toggle('low',s.ammo<=s.mag*.25);
+      cross.style.setProperty('--g',(5+s.spread*620)+'px');cross.style.opacity=s.scoped||s.ads>.6&&!s.keepCross?0:1;
+      const a=s.sniper&&s.ads>.72;scope.className='ar-scope'+(a?' on '+s.style:'');if(a)scope.querySelector('b').textContent=s.range?Math.round(s.range)+' m':'';
+    },
+    dead(info){dead.classList.toggle('on',!!info);if(info){if(dead.dataset.k!==info.by){dead.dataset.k=info.by;dead.querySelector('.ar-pcard')?.remove();if(info.card)dead.insertBefore(playerCard(info.card),dead.querySelector('b'))}dead.querySelector('b').hidden=!!info.card;dead.querySelector('b').textContent=info.by;dead.querySelector('i').textContent=info.gun;dead.querySelector('em').textContent=(info.in>0?'Back in '+Math.ceil(info.in):'Back now')+(info.next?'. Next life: '+info.next:'. Keys 1 to 5 change class.')}},
+    scoreboard(actors,score){board.className='ar-board'+(actors?' on':'');board.innerHTML='';if(actors)scores(board,actors,score)},
+    playing(v){play.classList.toggle('on',v);look.classList.toggle('on',v)}
+  };
+}

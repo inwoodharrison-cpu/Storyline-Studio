@@ -28,7 +28,7 @@ export function createMoves(){
     },
     release(){m.down=false;m.fresh=0},
     // Out of a slide early, with the tactical sprint given back.
-    cancel(){if(m.stance!=='slide')return false;m.stance='stand';m.slide=0;m.tacLeft=TAC;m.boost=max(m.boost,1.6);m.cool=.18;return true},
+    cancel(){if(m.stance!=='slide')return false;m.stance='stand';m.slide=0;m.tacLeft=m.tacMax||TAC;m.boost=max(m.boost,1.6);m.cool=.18;return true},
     // The jump button. Returns what the jump should do: 'up' to leave the ground, 'stand' if it only got you up.
     jump(s){
       if(m.stance==='prone'){m.stance='crouch';return'stand'}
@@ -57,7 +57,7 @@ export function createMoves(){
       if(m.want&&s.grounded&&m.stance==='stand'&&s.speed>P.walk*1.1&&m.cool<=0){m.want=0;slide(s.speed,s.yaw,P);m.fresh=0;events.push('slide')}
       if(m.stance==='slide'){m.slide-=dt;if(m.slide<=0){m.stance=m.down||!s.roomToStand?'crouch':'stand';m.slide=0;m.cool=.22}}
       if(m.stance==='dive'){m.dive-=dt;if(s.grounded&&m.dive<.55){m.stance='prone';m.flop=.4;events.push('flop')}}
-      if(m.tac){m.tacLeft=max(0,m.tacLeft-dt);if(!m.tacLeft)m.tac=false}else if(!sprinting)m.tacLeft=min(TAC,m.tacLeft+dt*.8);
+      if(m.tac){m.tacLeft=max(0,m.tacLeft-dt);if(!m.tacLeft)m.tac=false}else if(!sprinting)m.tacLeft=min(m.tacMax||TAC,m.tacLeft+dt*.8);
       // Borrowed speed grinds away on the floor, barely at all in the air, and not in the instant you land.
       m.boost=max(0,m.boost-dt*(s.grounded?(m.landed<.16?0:m.stance==='slide'?2:7):.35));
       // Backwards and sideways are slower than forwards.

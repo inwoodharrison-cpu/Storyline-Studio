@@ -24,6 +24,7 @@ export const PLACES_ON_MAP=[
   {id:'wardrobe',name:'Costume House',say:'Outfits for the cast',color:'#ff5fa8',at:[-.5,-6.1],to:['backlot',-5,-49,0]},
   {id:'props',name:'Prop Store',say:'Everything the sets need',color:'#ffd23f',at:[6.7,-2.9],to:['backlot',56,-28,H]},
   {id:'games',name:'Games Room',say:'Play something',color:'#9b7bff',at:[6.6,1.3],to:['backlot',53,13,H]},
+  {id:'arena',name:'Storyline Arena',say:'5 against 5 team deathmatch',color:'#ff7a1a',at:[5.6,5.4],to:['arena'],r:1.1},
   {id:'cinema',name:'Cinema',say:'Watch your finished clips',color:'#ff5a4d',at:[1.5,6.2],to:['backlot',14,50,PI]},
   {id:'post',name:'Post Room',say:'Send your videos out',color:'#4fe0c0',at:[-2.5,6.2],to:['backlot',-24,50,PI]},
   {id:'shop',name:'Shop',say:'Boards, trails and boosts',color:'#ff9b3d',at:[-6.3,-1.8],to:['backlot',-52,-18,-H]},
@@ -186,6 +187,7 @@ export function createMap(renderer,host,{onGo,onClose,level='high'}){
       const stick=grp(g,-.14,.42,0);cyl(stick,M.steel,.05,.06,.55,0,.26,0,20);ball(stick,soft('#ff5a4d',.35),.17,0,.62,0);tick.push(t=>{stick.rotation.z=sin(t*1.7)*.22;stick.rotation.x=cos(t*1.3)*.18});
       [['#ffd23f',.24,.16],['#7cf29a',.36,-.06],[GLOW,.14,.34]].forEach(([c,x,z])=>{cyl(g,M.dark,.085,.085,.05,x,.44,z,24);ball(g,lit(c,1.8),.062,x,.48,z,.6)});
       const cubes=[0,1,2,3].map(i=>box(g,soft([GLOW,ORANGE,'#ff5fa8','#7cf29a'][i],.8),.1,.1,.1,0,0,0,.02));tick.push(t=>cubes.forEach((c,i)=>{const a=t*.8+i*PI/2;c.position.set(cos(a)*.68,.75+sin(t*2+i)*.12,sin(a)*.68);c.rotation.set(t+i,t*1.3,0)}))},
+    arena(g){cyl(g,M.dark,1.05,1.15,.14,0,.07,0,8);for(const[x,c]of[[-.55,'#1e7bff'],[.55,'#ff7a1a']]){box(g,M.white,.34,.42,.7,x,.35,0,.1);box(g,lit(c,3),.36,.05,.72,x,.58,0,.01)}box(g,M.dark,.4,.26,.18,0,.27,.34,.06);box(g,M.dark,.4,.26,.18,0,.27,-.34,.06);const ring=tor(g,lit('#46b4ff',3),1,.025,0,.17,0);ring.rotation.x=PI/2;const bowl=cyl(g,M.glass||M.white,.98,.8,.34,0,.31,0,40);bowl.material=new THREE.MeshPhysicalMaterial({color:'#a9d8ff',transparent:true,opacity:.18,roughness:.05,side:THREE.DoubleSide,depthWrite:false})},
     cinema(g){box(g,M.dark,2.1,.12,1.4,0,.06,0,.04);box(g,town('#ff5a4d',9,2,'#e8e2ea'),1.75,.62,.62,0,.43,-.3,.12);const roof=cyl(g,M.white,.5,.5,1.72,0,.72,-.3,40,0,0,PI/2);roof.scale.z=.62;
       box(g,M.brass,1.35,.86,.07,0,1.05,.08,.03);const c=document.createElement('canvas');c.width=256;c.height=144;const x=c.getContext('2d'),tx=new THREE.CanvasTexture(c);tx.colorSpace=THREE.SRGBColorSpace;const scr=new THREE.MeshBasicMaterial({map:tx,color:new THREE.Color(1.5,1.5,1.5)});add(g,new THREE.PlaneGeometry(1.24,.74),scr,0,1.05,.12).castShadow=false;
       let was=-1;tick.push(t=>{const f=floor(t*8);if(f===was)return;was=f;const gr=x.createLinearGradient(0,0,256,144);gr.addColorStop(0,'hsl('+(215+sin(t*.4)*30)+',90%,45%)');gr.addColorStop(1,'hsl('+(25+sin(t*.6)*20)+',95%,55%)');x.fillStyle=gr;x.fillRect(0,0,256,144);x.fillStyle='rgba(255,255,255,.9)';x.beginPath();x.moveTo(108,46);x.lineTo(160,72);x.lineTo(108,98);x.fill();x.fillStyle='rgba(255,255,255,.18)';x.fillRect((t*90)%300-40,0,22,144);tx.needsUpdate=true});

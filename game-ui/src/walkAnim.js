@@ -34,6 +34,9 @@ export const TAKES={
 };
 // Poses for powers and dances. They sit on top of whatever the legs are doing.
 export const POSES={
+  aim(s,o){const r=s.reload?Math.sin(Math.min(1,s.reload*1.1)*Math.PI):0,w=s.swap||0;
+    // Reloading drops the support hand to the belt for a fresh magazine; swapping lowers both.
+    o.arms=[[-1.38+w*.8,.02],[-1.12+r*.75+w*.7,.16+r*.12]];o.elbows=[[-.22-w*.3,0],[-.62-r*.85,0]];o.headX=-(s.look||0)*.5+r*.22},
   shout(s,o){o.arms=[[-1.75,.25],[-.5,.9]];o.elbows=[[-.35,0],[-.3,0]];o.lean=-.14;o.headX=-.18},
   cheer(s,o){o.arms=[[-.2,2.5],[-.2,2.5]];o.headX=-.15},
   glide(s,o){const f=sin(s.t*9)*.14;o.arms=[[0,1.5+f],[0,1.5+f]];o.legs=[.5,.35];o.lean=.42;o.headX=-.35},
