@@ -178,7 +178,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
       Object.assign(player,{x:STAGE.x,z:STAGE.z,y:me.g.position.y,vx:0,vz:0,vy:7.4,grounded:false,face,on:null,board:false,slide:0});const reach=2.3+me.t.info.height*1.4;Object.assign(cam,{yaw:0,pitch:.24,dist:reach,arm:reach});focus.set(player.x,1.5,player.z);from.copy(camera.position);fromAim.copy(stage.aim);game.travel('backlot',{x:0,y:13,z:18,yaw:0})};
     const from=new THREE.Vector3(),fromAim=new THREE.Vector3(),aim=new THREE.Vector3(),toward=new THREE.Vector3();
     const dust=[...Array(14)].map(()=>{const m=new THREE.Mesh(new THREE.SphereGeometry(.16,8,6),new THREE.MeshBasicMaterial({color:'#f7e3c4',transparent:true,opacity:0,depthWrite:false}));scene.add(m);return{m,life:0}});let puffAt=0;
-    const keys=new Set(),stickV={x:0,y:0};let raf=0,last=performance.now(),slow=0,frames=0,near=null,nearKey='';
+    const keys=new Set(),stickV={x:0,y:0};let raf=0,last=performance.now(),slow=0,hot=0,frames=0,near=null,nearKey='';
 
     const free=(x,z,r)=>!(Math.abs(x)>HALL.x-.5-r||Math.abs(z)>HALL.z-.5-r)&&!world.boxes.some(b=>x>b.x0-r&&x<b.x1+r&&z>b.z0-r&&z<b.z1+r);
     // Slide along things instead of stopping dead against them.
@@ -351,7 +351,11 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
         if(!shown){shown=true;setReady(true)}
         return}
       // The Arena takes the whole screen and runs on its own.
-      if(l.screen==='arena'){if(!shed){shed=true;unload()}const a=theArena();if(!a.open)a.show();a.muted=document.body.classList.contains('smackops')?false:!o.sound;a.frame(dt,t);a.render(dt);if(!shown){shown=true;setReady(true)}return}
+      if(l.screen==='arena'){if(!shed){shed=true;unload()}const a=theArena();if(!a.open)a.show();a.muted=document.body.classList.contains('smackops')?false:!o.sound;
+        // A slow picture is what makes the controls feel late, so a match draws fewer pixels until it keeps up. Resized before drawing, or that frame is blank.
+        if(a.playing){slow=slow*.95+(dt>.022?1:0)*.05;if(++hot>90&&slow>.5&&ratio>.7){ratio=Math.max(.7,ratio-.15);renderer.setPixelRatio(ratio);a.resized();slow=0;hot=0}}
+        a.frame(dt,t);a.render(dt);if(!shown){shown=true;setReady(true)}
+        return}
       shed=false;if(arena?.open){arena.hide();ratio=0;size()}
       step(dt,t,l,o);
       const target=l.next?.index??-1;if(game.place.key==='factory'&&frames%4===0)draw(target);frames++;

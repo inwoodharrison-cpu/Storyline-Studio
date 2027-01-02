@@ -786,6 +786,7 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
     hide(){if(!open)return;online.leave();const keep=state==='lobby'&&map;open=false;token++;state='off';host.hidden=true;removeEventListener('keydown',kd);removeEventListener('keyup',ku);document.removeEventListener('pointerlockchange',plc);keys.clear();unlock();hud.playing(false);hud.hideMenu();if(keep){if(showcase){vm.scene.remove(showcase.root);showcase=null}fresh=map.key}else clear()},
     press,release,
     set muted(m){sfx.muted=m},get sound(){return sfx.state},
+    resized(){sized[0]=sized[1]=0},
     frame(dt,t){
       if(!open)return;
       if(smack&&state==='lobby'&&stage&&!armoury){stage.tick(t,dt,host);return}
