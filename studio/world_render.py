@@ -21,6 +21,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 KIT = ROOT / "video-maker"
 CAST_DIR = ROOT / "game-ui" / "src" / "cast-glb"
+SHARED_STUDIO = ROOT / "game-ui" / "src" / "factory-world.glb"
 CAST = {
     "ears": ("big-ears", "adult"),
     "ginger": ("ginger-man", "tall"),
@@ -82,7 +83,8 @@ def normalized_plan(plan):
         raise ValueError("Pause outside supported range.")
     if p.get("narrator","narrator") not in {*CAST, "narrator"}:
         raise ValueError("Unknown narrator.")
-    p["cast"] = {k: {"existing": model, "kind": kind} for k,(model,kind) in CAST.items()}
+    from studio.world_story import cast_plan
+    p["cast"] = cast_plan(p.get("cast"))
     for line in p["lines"]:
         line.pop("chorus", None)
     p["music"] = "none"
@@ -187,6 +189,9 @@ def render_world(plan: dict, path: Path, *, preview: bool, progress=None, pause=
     if not available():
         raise RuntimeError("World Story renderer dependencies, browser or exact cast unavailable")
     story=normalized_plan(plan)
+    from studio.world_story import shared_set
+    if shared_set(story) and not SHARED_STUDIO.is_file():
+        raise RuntimeError("Shared walkable studio model missing; install the updated worker assets.")
     started=time.monotonic()
     path=Path(path).resolve()
     if path.is_dir() or path.suffix.lower()!=".mp4": path=path/"episode.mp4"
@@ -265,13 +270,15 @@ def render_world(plan: dict, path: Path, *, preview: bool, progress=None, pause=
         _paused(pause)
         from studio.reference import ffprobe
         meta={"media":ffprobe(output),"quality":"preview" if preview else "full","voice_provider":"world_edge",
-              "renderer":{"name":"world-story","version":2,"render_elapsed_seconds":round(max(0,prior_seconds)+time.monotonic()-started,2),"frame_count":frame_count,"fps":fps,
+              "renderer":{"name":"world-story","version":3,"render_elapsed_seconds":round(max(0,prior_seconds)+time.monotonic()-started,2),"frame_count":frame_count,"fps":fps,
                           "shots":len(picture_receipt["shots"]),
                           "shot_timing":[{"idx":q["i"],"source":q.get("source",q["i"]),"line":q["line"],"start":q["start"],"end":q["end"]}
                                          for q in picture_receipt["shots"][:60]],
                           "action_sound_cues":picture_receipt.get("cues",[])[:60],"qa":{"status":"passed","issues":0,"sampling_seconds":.1,"attempts":attempt+1,"camera_adjustments":adjustments},
                           "voice":{"provider":"edge","word_boundaries":len(voice["words"]),"timing":"provider-aligned"},
                           "loudness":loudness,"music":False,"cut_sounds":False,"cast":list(CAST)}}
+        meta["renderer"]["wardrobe"]={k:v.get("outfit",0) for k,v in story["cast"].items()}
+        if shared_set(story):meta["renderer"]["shared_studio_sha256"]=hashlib.sha256(SHARED_STUDIO.read_bytes()).hexdigest()
         output.replace(path)
         step("complete",1,1,None)
         return path,meta

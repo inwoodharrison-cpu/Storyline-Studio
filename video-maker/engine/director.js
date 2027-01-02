@@ -4,7 +4,7 @@ import { makeChar, applyPose } from './char.js';
 import { existingChar } from './existing.js';
 import { buildPack, placePack, makeHarness, placeHarness } from './tab-props.js';
 import { poseAt, GESTURE } from './anim.js';
-import { buildPlace, makeThing } from './world.js';
+import { buildPlace, makeThing, prepareSharedPlaces } from './world.js';
 
 const ease = (x) => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
 const clean = (w) => String(w).toLowerCase().replace(/[^a-z0-9$%']/g, '');
@@ -29,6 +29,7 @@ export async function start({ story, words, env, W, H, root = '' }) {
 
   // ---------- places ----------
   const placeSpecs = story.places || { here: { kind: 'suburb' } };
+  await prepareSharedPlaces(placeSpecs);
   const places = {}; let pi = 0;
   for (const [name, spec] of Object.entries(placeSpecs)) { const p = buildPlace(spec, pi); p.origin = new THREE.Vector3(pi * 3000, 0, 0); p.group.position.copy(p.origin); p.group.visible = false; scene.add(p.group); places[name] = p; pi++; }
   const firstPlace = Object.keys(places)[0];
@@ -100,6 +101,23 @@ export async function start({ story, words, env, W, H, root = '' }) {
   const seqChange = (s, te) => { if (!s.faceSeq) return null; let c = null; for (const [ft, fe] of s.faceSeq) if (ft > 0 && te >= ft - 0.05) c = { ft, fe, dt: te - ft }; return c; }; // a face change mid-shot reads as a reaction
   // ---------- staging ----------
   function lanes(n) { return { 1: [0], 2: [-1.7, 1.7], 3: [-3.2, 0, 3.2], 4: [-4.8, -1.6, 1.6, 4.8], 5: [-6.2, -3.1, 0, 3.1, 6.2] }[Math.min(n, 5)] || [0]; }
+  // Keep conversational screen geography in a continuous location. A
+  // close reaction or object cutaway does not teleport a returning actor
+  // to the opposite side of the set. Explicit staging always wins.
+  const continuity=new Map();let previousPlace=null,positions=new Map();
+  for(const s of shots){
+    if(s.place!==previousPlace){positions=new Map();previousPlace=s.place;}
+    if(['insert','sign','aerial','top'].includes(s.cam))continue;
+    const who=s.who,ls=lanes(who.length),prior=new Map(positions),row=new Map();
+    if(who.every(n=>prior.has(n))&&s.cam!=='ots'){
+      for(const n of who)row.set(n,prior.get(n));
+    }else for(let i=0;i<who.length;i++){
+      const x=who.length===2?ls[i]*.78:ls[i],z=who.length===2?(i===0?.55:-.55):0;
+      row.set(who[i],[x,z]);
+    }
+    for(const [name,p] of row){if(s.pos?.[name])row.set(name,s.pos[name]);else if(name===who[0]&&s.at)row.set(name,s.at);}
+    continuity.set(s.idx,row);for(const [n,p] of row)positions.set(n,p);
+  }
   function stage(s, t) {
     const te = t - s.start, P = places[s.place], O = P.origin, who = s.who.slice(0, 6), out = [];
     const L = lanes(who.length), two = s.cam === 'two' || s.cam === 'ots';
@@ -108,10 +126,11 @@ export async function start({ story, words, env, W, H, root = '' }) {
       let x = L[i] * (who.length > 1 ? Math.max(1, ...who.map((n) => traitsAt(n, t).st.size)) : 1), z = 0, ry = 0;
       if (who.length === 2) { x = x * 0.78; z = i === 0 ? 0.55 : -0.55; ry = (i === 0 ? 1 : -1) * (two ? 0.55 : 0.32); }
       if (who.length >= 3) ry = -L[i] * 0.06;
+      const stable=continuity.get(s.idx)?.get(name);if(stable&&s.cam!=='ots'){x=stable[0]*(who.length>1?Math.max(1,...who.map(n=>traitsAt(n,t).st.size)):1);z=stable[1];if(who.length>1)ry=x<0?.38:x>0?-.38:0;}
       if (s.cam === 'ots' && i === 1) { x = 1.4; z = 2.2; ry = Math.PI - 0.5; }
       if (s.cam === 'ots' && i === 0) { x = -0.6; z = -1.4; ry = 0.35; }
       const holdTall = s.hold && (() => { const th = thingFor(s, 'hold'); return th && th.g.userData.h * (th.o.scale || 1) > 2.2; })();
-      let act = i === 0 ? (s.do || (s.hold ? (holdTall ? 'holdside' : 'hold') : s.talk ? 'talk' : 'idle')) : (s.acts?.[name] || 'idle');
+      let act = i === 0 ? (s.hold && (!s.do || ['idle','talk'].includes(s.do)) ? (holdTall ? 'holdside' : 'hold') : s.do || (s.talk ? 'talk' : 'idle')) : (s.acts?.[name] || 'idle');
       if (act === 'idle' && s.gesture !== false && story.gestures !== false && !(tr.st.float > 0.3) && !['insert', 'sign', 'aerial', 'top', 'face'].includes(s.cam)) { // acting: no "do" -> a gesture that fits the face
         let fe = typeof s.face === 'object' && s.face ? s.face[name] : (i === 0 || !s.faces ? s.face : s.faces[name]); if (i === 0 && s.faceSeq) for (const [ft, f2] of s.faceSeq) if (te >= ft) fe = f2;
         let g = GESTURE[fe || tr.face]; if (who.length > 1 && ({ openarms: 1, handsup: 1, headhold: 1, fistpump: 1 })[g]) g = { openarms: 'clap', handsup: 'wring', headhold: 'wring', fistpump: 'fists' }[g]; if (g) act = g; else if (i === 0 && (lines[s.line]?.speaker || narrator) === name && s.cam !== 'face') act = 'talk'; }
@@ -131,7 +150,7 @@ export async function start({ story, words, env, W, H, root = '' }) {
 
   // ---------- camera ----------
   const tmpV = new THREE.Vector3();
-  function frameCam(s, staged, t) {
+  function frameCam(s, staged, t, fitProps=false) {
     const te = t - s.start, P = places[s.place], O = P.origin, main = staged[0];
     const cam = s.cam || 'medium', side = (s.idx % 2 ? 1 : -1);
     const changing = !!s.set && main && s.set[main.name];
@@ -162,6 +181,18 @@ export async function start({ story, words, env, W, H, root = '' }) {
     if (s.track && main && !['insert', 'sign', 'aerial', 'top'].includes(cam)) { const dy = (liveHead() - headY) * (typeof s.track === 'number' ? s.track : 1); target.y += dy; camY += dy; } // follow the moving head
     if(main?.C.spec.existing && !['insert','sign','aerial','top','wide','two','group'].includes(cam)){ const real=liveHead();if(cam==='medium'){target.y=main.C.height()*.51;camY=target.y+.3;frameH=main.C.height()*1.22;}else if(cam==='close'||cam==='face'){target.y=real-.05;camY=target.y+.16;frameH=main.C.height()*.56; if(main.C.spec.existing==='tiny-grandad'){target.x=mx-.40;frameH=2.55;}} }
     if(s.pack && !['close','face','insert','sign'].includes(cam)){ const sz={coffee:1.2,breakfast:3.9,chair:3.5,fridge:5.0,cafe:11}[s.pack];frameH=Math.max(frameH, (s.pack==='cafe'?20:main.C.height()+sz)*1.02);target.y=Math.max(target.y, s.pack==='cafe'?6.2:main.C.height()*.55);camY=target.y+.45;target.x+=Math.sin(main.C.root.rotation.y)*-sz*.18;}
+    // For a held item or pack the camera composes the head and physical
+    // object together; do not crop the story's actual visual punchline.
+    if(fitProps&&main&&!['insert','sign','top','aerial'].includes(cam)){
+      const th=s.hold?thingFor(s,'hold'):null,packed=s.pack?packLib[s.pack]:null,prop=th?.g?.visible?th.g:packed?.visible?packed:null;
+      if(prop){
+        const b=new THREE.Box3().setFromObject(prop);b.union(new THREE.Box3().setFromObject(main.C.P.head));
+        if(!b.isEmpty()){
+          const size=b.getSize(new THREE.Vector3()),mid=b.getCenter(new THREE.Vector3()),need=Math.max(size.y*1.45,size.x*H/W*1.38);
+          if(need>frameH*.83){target.x=mid.x;target.y=mid.y;camY=target.y+.25;frameH=Math.max(frameH,need);}
+        }
+      }
+    }
     if (s.frame) frameH *= s.frame; // manual tighten/loosen
     // headroom: every head (with hair) inside the frame with a margin, unless the shot is meant to lose them (still)
     const f0 = typeof s.face === 'string' ? s.face : s.faceSeq ? s.faceSeq[0][1] : null;
@@ -298,11 +329,18 @@ export async function start({ story, words, env, W, H, root = '' }) {
     if (s.hold && staged[0]) { const th = thingFor(s, 'hold'); if (th) { // in the hands: small things in both hands at chest height, tall things gripped in the right hand
       const C = staged[0].C, k = C.scaleK * staged[0].tr.st.size; C.root.updateMatrixWorld(true);
       const hp = (arm) => { const v = new THREE.Vector3(); C.P[arm].userData.hand.getWorldPosition(v); return v; };
-      const L = hp('armL'), Rh = hp('armR'), h0 = th.g.userData.h, w0 = th.g.userData.w || 1, fwd = new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), C.root.rotation.y);
+      const L = hp('armL'), Rh = C.spec.existing==='tiny-grandad' ? L.clone().add(new THREE.Vector3(.18*k,0,0)) : hp('armR'), h0 = th.g.userData.h, w0 = th.g.userData.w || 1, fwd = new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), C.root.rotation.y);
       th.g.visible = true; th.g.rotation.set(0, C.root.rotation.y, 0);
       if ((th.o.thing || th.o.name) === 'sign') { const sc = (th.o.scale || 0.42) * k; th.g.scale.setScalar(sc); th.g.position.copy(L).add(Rh).multiplyScalar(0.5).add(fwd.clone().multiplyScalar(0.45 * k)); th.g.position.y -= 2.6 * sc; }
       else if (h0 * (th.o.scale || 1) > 2.2) { const sc = (th.o.scale || 1) * k * 0.85; th.g.scale.setScalar(sc); th.g.position.copy(Rh).add(fwd.clone().multiplyScalar(0.25 * k)); th.g.position.y -= h0 * sc * 0.42; }
       else { const gap = L.distanceTo(Rh), sc = (th.o.scale || Math.min(1.1, Math.max(0.35, (gap * 0.95) / Math.max(w0, 0.5)) / k)) * k; th.g.scale.setScalar(sc); th.g.position.copy(L).add(Rh).multiplyScalar(0.5).add(fwd.clone().multiplyScalar(0.12 * k)); th.g.position.y -= (th.g.userData.cy || 0.5) * sc * 0.9; }
+      if((th.o.thing||th.o.name)==='sign'){
+        const bb=new THREE.Box3().setFromObject(th.g),headBox=new THREE.Box3().setFromObject(C.P.head);
+        if(!bb.isEmpty()&&!headBox.isEmpty()&&bb.max.y>headBox.min.y-.05*k){
+          const drop=bb.max.y-headBox.min.y+.10*k;th.g.position.y-=drop;
+          if(C.spec.existing==='tiny-grandad'){th.g.scale.multiplyScalar(.82);th.g.position.x-=.17*k;}
+        }
+      }
       if (th.o.pop) { const pt = th.o.popAt ?? 0.5, k2 = te - pt; if (k2 >= 0) { th.g.visible = false; if (k2 < 1.0) popFx = { p: th.g.position.clone(), k2, color: th.o.color || '#e8462f' }; } else th.g.scale.multiplyScalar(1 + 0.2 * ease((te - pt + 0.3) / 0.3)); }
     } }
     // things placed with the people (has)
@@ -322,7 +360,7 @@ export async function start({ story, words, env, W, H, root = '' }) {
       const mid = a.clone().add(b).multiplyScalar(0.5); tether.visible = true; tether.position.copy(mid); tether.scale.set(1.6, a.distanceTo(b), 1.6); tether.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize()); } }
     if (s.tether && staged[0] && s.has) { const th = thing([].concat(s.has)[0], 'has' + s.idx), C = staged[0].C; C.root.updateMatrixWorld(true); const a = th.g.position.clone(); a.y += th.g.userData.h * th.g.scale.x * 0.85; const b = new THREE.Vector3(); C.P.armR.userData.hand.getWorldPosition(b);
       const mid = a.clone().add(b).multiplyScalar(0.5), len = a.distanceTo(b); tether.visible = true; tether.position.copy(mid); tether.scale.set(1, len, 1); tether.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize()); }
-    frameCam(s, staged, t);
+    frameCam(s, staged, t, true);
     // fx
     const fx = [].concat(s.fx || []).concat(s.poof ? ['poof'] : []);
     if (s.catch) { const A = lastStaged.find((c) => c.name === s.catch[0]), B = lastStaged.find((c) => c.name === s.catch[1]), th = thingFor(s, 'catch');

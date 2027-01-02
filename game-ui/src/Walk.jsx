@@ -3,7 +3,7 @@ import {compact} from './walkSlim.js';
 import React,{useEffect,useRef,useState} from 'react';
 import * as THREE from 'three';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
-import {ArrowUp,Camera,ChevronsDown,Clapperboard,DoorOpen,Eye,Hand,Map as MapIcon,Megaphone,Music,Settings,Trophy,Volume2,VolumeX,Wind,Zap} from 'lucide-react';
+import {ArrowUp,Camera,ChevronsDown,Clapperboard,DoorOpen,Eye,Globe,Hand,Map as MapIcon,Megaphone,Music,Settings,Trophy,Volume2,VolumeX,Wind,Zap} from 'lucide-react';
 import {NAMES} from './cast.js';
 import {loadToys} from './walkToys.js';
 import {animate,DANCES} from './walkAnim.js';
@@ -32,6 +32,38 @@ import {createLook,autoLevel,LEVEL,LEVELS} from './walkGfx.js';
 import {createWorld,signFont,HALL,PLACES,NORTH_BELT,SOUTH_BELT} from './walkWorld.js';
 import './walk.css';
 import './game.css';
+
+// World Story uses the worker's word-timed renderer, not the legacy clay
+// camera. Observe the actual film jobs here without starting or simulating one.
+function WorldFilmDesk({onClose,onEpisode}){
+  const [state,setState]=useState(null),[error,setError]=useState('');
+  useEffect(()=>{let active=true,controller;
+    const refresh=async()=>{controller?.abort();const c=new AbortController();controller=c;
+      try{const r=await fetch('/api/factory',{credentials:'same-origin',cache:'no-store',signal:c.signal});if(!r.ok)throw Error('Studio returned '+r.status);const d=await r.json();if(!Array.isArray(d.episodes))throw Error('Invalid studio record');if(active&&!c.signal.aborted){setState(d);setError('')}}
+      catch(e){if(active&&!c.signal.aborted)setError(e.message||'Studio unavailable')}};
+    refresh();const timer=setInterval(refresh,5000);return()=>{active=false;clearInterval(timer);controller?.abort()}},[]);
+  const connected=!error&&state?.worker_last_seen_seconds!=null&&state.worker_last_seen_seconds<120;
+  const rows=(state?.episodes||[]).filter(e=>e.format==='world'&&e.approval!=='rejected').slice(0,12);
+  return <div className="g-veil st-veil" role="dialog" aria-label="World Story film desk"><div className="g-card st-card">
+    <header><h2><Globe size={22}/>World Story film desk</h2><button className="g-x" onClick={onClose} aria-label="Close film desk">✕</button></header>
+    <p>Separate from the clay camera stage. The PC's word-timed production renderer films these approved scripts.</p>
+    {error&&<p className="st-error" role="alert">{error}{state?' Last reported records below.':''}</p>}
+    {!state&&!error&&<p className="st-empty" role="status">Checking production records…</p>}
+    {state&&<><p role="status">{error?'Connection unavailable':connected?'Worker connected':'Worker not connected'}</p>
+      {!rows.length?<p className="st-empty">No World Story records on the current production floor.</p>:<ul className="st-list">{rows.map(e=>{
+        const job=e.render_job,frames=job?.frames_rendered,total=job?.frames_total;
+        const verified=Number.isInteger(frames)&&frames>=0&&Number.isInteger(total)&&total>0&&frames<=total;
+        const showFrame=connected&&job?.stage==='picture'&&job?.pictures>0&&verified&&frames>0;
+        const status=e.video_missing?'Registered video file missing':e.video?'Rendered video available':job?.status==='running'?(connected&&job.work_active===true?'Rendering':error?'Connection unavailable':!connected?'Waiting for worker':job.waiting_reason||'Waiting for actual progress'):job?.status==='failed'?'Render failed':e.needs_ok?'Awaiting individual script approval':job?.status==='queued'?'Queued for renderer':'Awaiting worker';
+        return <li key={e.id}><div><b>{e.title}</b><small>{status}</small>
+          {job?.stage&&<small>{job.stage}</small>}
+          {showFrame&&<img className="world-live-frame" alt="Latest actual rendered frame" src={'/api/episodes/'+e.id+'/live.jpg?v='+frames+'-'+job.pictures} onError={ev=>{ev.currentTarget.style.display='none'}}/>}
+          {verified&&<><progress value={frames} max={total} aria-label={'Recorded frames for '+e.title}/><small>{frames.toLocaleString('en-GB')} / {total.toLocaleString('en-GB')} frames reported</small></>}
+        </div>{e.video?<a className="btn outline" href={'/api/episodes/'+e.id+'/video'} target="_blank" rel="noreferrer">Watch rendered video</a>:e.needs_ok&&<button className="btn outline" onClick={()=>onEpisode(e.id)}>Review script</button>}</li>
+      })}</ul>}
+    </>}
+  </div></div>
+}
 
 const damp=(a,b,rate,dt)=>a+(b-a)*(1-Math.exp(-rate*dt));
 const turn=(a,b,rate,dt)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*(1-Math.exp(-rate*dt));
@@ -92,18 +124,18 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
       if(!r.ok||j.error)return j.error||j.detail||'The studio did not take that. Try again.';note('idea',j.episode_id);setToast('Sent to Research');return''}catch{return'Could not reach the studio. Try again.'}};
   const live=useRef({}),api=useRef({}),atlasEl=useRef(null),arenaEl=useRef(null);
   const pickOne=i=>{if(i===who)return;setWho(i);save('who',i);api.current.choose?.(i)};
-  const [filming,setFilming]=useState(false);
+  const [filming,setFilming]=useState(false),[worldDesk,setWorldDesk]=useState(false);
   // A panel on top needs a real pointer: let the mouse go whenever one opens.
-  useEffect(()=>{if((blocked||filming||menu||result||(screen&&screen!=='arena'))&&document.pointerLockElement)document.exitPointerLock()},[blocked,filming,menu,result,screen]);
-  live.current={pickOne,note,claim,screen:screen||result||(filming?'studio':''),board,tracked,data,next,words,blocked,opts,menu,run,who,onStation,onEpisode,onNext,reels};
+  useEffect(()=>{if((blocked||filming||worldDesk||menu||result||(screen&&screen!=='arena'))&&document.pointerLockElement)document.exitPointerLock()},[blocked,filming,worldDesk,menu,result,screen]);
+  live.current={pickOne,note,claim,screen:screen||result||((filming||worldDesk)?'studio':''),board,tracked,data,next,words,blocked,opts,menu,run,who,onStation,onEpisode,onNext,reels};
   useEffect(()=>{save('opts',opts)},[opts]);
-  useEffect(()=>{if(blocked||menu||screen||result||filming){if(document.pointerLockElement)document.exitPointerLock();api.current.release?.()}},[blocked,menu,screen,result,filming]);
+  useEffect(()=>{if(blocked||menu||screen||result||filming||worldDesk){if(document.pointerLockElement)document.exitPointerLock();api.current.release?.()}},[blocked,menu,screen,result,filming,worldDesk]);
   useEffect(()=>{if(!toast)return;const t=setTimeout(()=>setToast(''),3200);return()=>clearTimeout(t)},[toast]);
 
   const offered=useRef(new Set());
-  useEffect(()=>{if(phase!=='play'||!opts.autofilm||filming||hud.place!=='factory')return;
+  useEffect(()=>{if(phase!=='play'||!opts.autofilm||filming||worldDesk||hud.place!=='factory')return;
     const check=()=>studioQueue().then(l=>{const s=l.find(x=>x.approved&&!offered.current.has(x.id));const now=live.current;if(!s||now.blocked||now.menu||now.screen||document.hidden)return;offered.current.add(s.id);setFilming(true)}).catch(()=>{});
-    const first=setTimeout(check,8000),every=setInterval(check,60000);return()=>{clearTimeout(first);clearInterval(every)}},[phase,opts.autofilm,filming,hud.place]);
+    const first=setTimeout(check,8000),every=setInterval(check,60000);return()=>{clearTimeout(first);clearInterval(every)}},[phase,opts.autofilm,filming,worldDesk,hud.place]);
   const [models,setModels]=useState(null);
   useEffect(()=>{let gone=false;Promise.all([loadToys(),signFont()]).then(([toys])=>{if(!gone)setModels(toys)}).catch(()=>{if(!gone)setFailed('The characters did not download. Check your connection and walk in again.')});return()=>{gone=true}},[]);
 
@@ -571,6 +603,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
       <button onClick={()=>setMenu(m=>!m)} aria-expanded={menu} aria-label="Game settings"><Settings size={20}/></button>
       <button onClick={()=>set('sound',!opts.sound)} aria-label={opts.sound?'Mute':'Sound on'}>{opts.sound?<Volume2 size={20}/>:<VolumeX size={20}/>}</button>
       {hud.place==='factory'&&<button onClick={()=>setFilming(true)} aria-label="Film studio"><Clapperboard size={20}/></button>}
+      {!smack&&hud.place==='factory'&&<button onClick={()=>setWorldDesk(true)} aria-label="World Story film desk"><Globe size={20}/></button>}
       <button onClick={()=>setScreen('map')} aria-label="City map"><MapIcon size={20}/></button>
       <button onClick={()=>setScreen('worlds')} aria-label="Worlds, shop and trophies"><Trophy size={20}/></button>
       <button onClick={()=>api.current.boogie()} aria-label="Dance"><Music size={20}/></button>
@@ -615,6 +648,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
     {screen&&screen!=='map'&&screen!=='arena'&&<GameMenu tab={screen} onTab={setScreen} won={won} place={hud.place} onGo={k=>{setScreen('');api.current.travel(k)}} onBuy={k=>api.current.buy(k)} onWear={k=>api.current.wear(k)} onClose={()=>setScreen('')}/>}
     {result&&<Results r={result} won={won} onRetry={()=>{setResult(null);api.current.retry()}} onNext={k=>{setResult(null);api.current.travel(k)}} onHome={()=>{setResult(null);api.current.travel('backlot')}}/>}
     </div>
+    {worldDesk&&!smack&&<WorldFilmDesk onClose={()=>setWorldDesk(false)} onEpisode={id=>{setWorldDesk(false);onEpisode?.(id)}}/>}
     {filming&&api.current.studio&&<StudioPanel studio={api.current.studio} auto={opts.autofilm} onAuto={v=>set('autofilm',v)} onClose={()=>setFilming(false)} onNote={s=>setToast('“'+s.title+'” has been filmed and cut')}/>}
     <div className="atlas" ref={atlasEl} hidden/>
     <div className="arena" ref={arenaEl} hidden/>

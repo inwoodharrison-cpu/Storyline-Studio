@@ -2,7 +2,7 @@ import React,{useEffect,useState,useRef} from 'react';
 import {Archive,Download,Globe,RefreshCw,ScrollText} from 'lucide-react';
 import './worldStory.css';
 
-const labels={queued:'Queued',awaiting_approval:'Needs script approval',rendering:'Rendering',completed:'Complete'};
+const labels={queued:'Ready to queue',queued_pc:'Waiting for PC pickup',waiting_worker:'PC offline',paused:'Filming paused',preview_ready:'Preview ready, full render pending',worker_update:'Worker update needed',missing_video:'Video missing',failed:'Failed',rejected:'Binned',unverified_quality:'Quality receipt unavailable',awaiting_approval:'Needs script approval',rendering:'Rendering',completed:'Full video ready'};
 const label=s=>labels[s]||String(s||'Unknown').replaceAll('_',' ');
 const count=n=>Number.isInteger(n)&&n>=0?n.toLocaleString('en-GB'):'—';
 const finite=n=>typeof n==='number'&&Number.isFinite(n)&&n>=0;
@@ -79,7 +79,7 @@ export default function WorldStoryPanel({onRead}){
           {daily&&typeof daily.goal_met==='boolean'&&<span className={'ws-state '+(available&&daily.goal_met?'ready':'')}>{!available?'Last report':daily.goal_met?'Goal met':'Working towards goal'}</span>}</div>
         {daily?<><p className="muted">Goal: final videos approved today. Scripts and renders alone do not count.</p>
           {progress!==null&&<div className="ws-progress"><b>{count(daily.approved)} / {count(target)} final videos approved</b><progress aria-label="Approved final videos today" value={progress} max={target}/><small>{count(daily.remaining)} remaining</small></div>}
-          <div className="ws-metrics">{[['Scripts written',daily.scripted],['Filmed',daily.filmed],['Final videos approved',daily.approved],['Rejected',daily.rejected]].map(([name,value])=><div key={name}><strong>{count(value)}</strong><span>{name}</span></div>)}</div>
+          <div className="ws-metrics">{[['Scripts written',daily.scripted],['Full films',daily.filmed],['Final videos approved',daily.approved],['Rejected',daily.rejected]].map(([name,value])=><div key={name}><strong>{count(value)}</strong><span>{name}</span></div>)}</div>
           <div className="ws-summary-line"><span>Render time <b>{duration(daily.render_seconds)}</b></span><span>Video duration <b>{duration(daily.video_seconds)}</b></span></div>
           {targetKnown&&<form className="ws-target" onSubmit={e=>{e.preventDefault();const n=Number(draft);if(Number.isInteger(n)&&n>=5&&n<=10&&n!==target)settings({target:n})}}>
             <label htmlFor="ws-target">Daily approved-video target</label><select id="ws-target" value={draft} onChange={e=>setTargetDraft(e.target.value)} disabled={!available||busy}>{[5,6,7,8,9,10].map(n=><option key={n} value={n}>{n} videos</option>)}</select>
@@ -89,8 +89,8 @@ export default function WorldStoryPanel({onRead}){
         {batch&&<div className="ws-batch"><h3>Current batch</h3><div className="ws-summary-line"><span>Batch status <b>{!available?'Unknown':batch.running===true?'Running':batch.running===false?'Not running':'Unknown'}</b></span><span>Requested <b>{count(batch.requested)}</b></span><span>Target <b>{count(batch.target)}</b></span><span>Remaining <b>{count(batch.remaining)}</b></span></div></div>}
       </section>
       <section className="panel"><h2>Production line</h2><p className="muted">Current World Story records. Counts from the studio, not estimates.</p>
-        <div className="ws-metrics">{[['Queued scripts',data.queued_scripts],['Needs approval',data.awaiting_approval],['In render',data.in_render],['Completed',data.completed]].map(([name,value])=><div key={name}><strong>{count(value)}</strong><span>{name}</span></div>)}</div>
-        <div className="ws-workers">{[['PC worker',worker.online],['Writer',worker.writer],['Renderer',worker.renderer]].map(([name,v])=><span key={name}><i className={available&&v===true?'ready':''}/>{name} · {!available?'Unknown':v===true?'Ready':v===false?'Not ready':'Unknown'}</span>)}</div>
+        <div className="ws-metrics">{[['Queued scripts',data.queued_scripts],['Needs approval',data.awaiting_approval],['In render',data.in_render],['Full videos',data.completed],['Awaiting final review',data.awaiting_video_review],['Paused',data.paused],['Failed',data.failed],['Missing files',data.missing_artifacts]].map(([name,value])=><div key={name}><strong>{count(value)}</strong><span>{name}</span></div>)}</div>
+        <div className="ws-workers">{[['PC worker',worker.online],['Writer',worker.writer],['Renderer',worker.renderer],['Wardrobe / studio set renderer',worker.wardrobe]].map(([name,v])=><span key={name}><i className={available&&v===true?'ready':''}/>{name} · {!available?'Unknown':v===true?'Ready':v===false?'Not ready':'Unknown'}</span>)}</div>
         {data.blockers.length>0&&<div className="ws-blockers"><h3>What is blocking production</h3><ul>{data.blockers.map((s,i)=><li key={i}>{String(s)}</li>)}</ul></div>}
       </section>
       <section className="panel ws-writer"><div className="ws-section-head"><div><div className="ws-kicker">QUALITY CONTROL</div><h2>Writer review history</h2></div></div>

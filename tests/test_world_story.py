@@ -152,6 +152,74 @@ class WorldStoryTests(unittest.TestCase):
         with self.assertRaises(WorkflowError):
             self.pipeline.submit(r["token"],{"lease_id":r["lease_id"],"plan":plan_fixture()})
         self.assertTrue(self.pipeline.renew(renewed["token"],renewed["lease_id"]))
+    def test_wardrobe_is_part_of_exact_approval_and_legacy_unchanged(self):
+        from studio.world_render import normalized_plan
+        original=world_story.validate(plan_fixture())
+        self.assertEqual(world_story.validate(original),original)
+        dressed=plan_fixture();dressed["cast"]={"ears":{"outfit":1,"existing":"wrong.glb"},"grandad":{"outfit":3}}
+        plan=world_story.validate(dressed)
+        self.assertEqual(plan["cast"]["ears"],{"existing":"big-ears","kind":"adult","outfit":1})
+        self.assertEqual(normalized_plan(plan)["cast"],plan["cast"])
+        self.assertTrue(world_story.needs_wardrobe(plan))
+        self.assertNotEqual(world_story.digest(plan),world_story.digest(original))
+        self.style.green(1,{"storyboard":{"world_plan":original}})
+        self.assertTrue(self.style.needs_ok({"id":1,"storyboard":{"world_plan":plan}}))
+        for bad in (-1,4,True,"2"):
+            dressed["cast"]["ears"]["outfit"]=bad
+            with self.assertRaises(WorkflowError):world_story.validate(dressed)
+    def test_shared_hq_uses_current_renderer_and_does_not_change_old_plans(self):
+        p=plan_fixture();p["places"]["shop"]["kind"]="studio_hq"
+        checked=world_story.validate(p)
+        self.assertTrue(world_story.shared_set(checked))
+        self.assertTrue(world_story.needs_current_renderer(checked))
+        self.assertFalse(world_story.shared_set(world_story.validate(plan_fixture())))
+    def test_queued_worker_paused_active_stale_and_wardrobe_state(self):
+        import time
+        self.style.choose({"world_story_enabled":True})
+        t=self.pipeline.claim(True,True);p=plan_fixture();p["cast"]={"ears":{"outfit":2}}
+        e=self.pipeline.submit(t["token"],{"lease_id":t["lease_id"],"plan":p})["episode_id"]
+        self.style.green(e,self.store.get_episode(e))
+        self.assertIsNone(world_story.eligible(self.store,self.style,wardrobe_ready=False))
+        self.assertEqual(self.pipeline.status(wardrobe_ready=False)["recent"][0]["status"],"worker_update")
+        self.store.start_render_job(e,"full","world_edge")
+        self.assertEqual(self.pipeline.status()["recent"][0]["status"],"queued_pc")
+        live={e:{"status":"running","stage":"Paused while using PC","progress_at":time.time()}}
+        self.assertEqual(self.pipeline.status(live)["paused"],1)
+        self.assertFalse(self.pipeline.status(live)["batch"]["running"])
+        live[e].update(stage="Encoding",progress_at=time.time())
+        self.assertEqual(self.pipeline.status(live)["in_render"],1)
+        self.assertTrue(self.pipeline.status(live)["batch"]["running"])
+        live[e]["progress_at"]=time.time()-100
+        self.assertEqual(self.pipeline.status(live)["in_render"],0)
+    def test_full_render_alerts_exclude_preview_and_missing_and_batch_once(self):
+        import shutil,subprocess
+        if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):self.skipTest("FFmpeg unavailable")
+        from unittest.mock import patch
+        self.style.choose({"world_story_enabled":True})
+        t=self.pipeline.claim(True,True);e=self.pipeline.submit(t["token"],{"lease_id":t["lease_id"],"plan":plan_fixture()})["episode_id"]
+        self.style.green(e,self.store.get_episode(e))
+        self.store.render_root.mkdir(parents=True,exist_ok=True)
+        path=self.store.render_root/"preview.mp4"
+        subprocess.run(["ffmpeg","-v","error","-f","lavfi","-i","color=c=red:s=360x640:d=0.1:r=10","-c:v","libx264","-pix_fmt","yuv420p",str(path)],check=True,timeout=20)
+        self.store.record_render(e,path,{"quality":"preview"})
+        self.assertEqual(self.pipeline.alerts(),[])
+        self.assertEqual(self.pipeline.daily()["filmed"],0)
+        self.assertEqual(self.pipeline.daily()["previews"],1)
+        self.assertEqual(self.pipeline.status()["recent"][0]["status"],"preview_ready")
+        full=self.store.render_root/"full.mp4"
+        subprocess.run(["ffmpeg","-v","error","-f","lavfi","-i","color=c=blue:s=1080x1920:d=0.1:r=10","-threads","1","-c:v","libx264","-pix_fmt","yuv420p",str(full)],check=True,timeout=20)
+        self.store.record_render(e,full,{"quality":"full"})
+        a=self.pipeline.alerts()
+        self.assertEqual(len(a),1);self.assertEqual(a[0]["kind"],"review")
+        self.assertEqual(self.pipeline.daily()["filmed"],1)
+        self.assertEqual(self.pipeline.status()["awaiting_video_review"],1)
+        full.unlink()
+        self.assertEqual(self.pipeline.alerts(),[])
+        self.assertEqual(self.pipeline.status()["missing_artifacts"],1)
+        self.assertEqual(self.pipeline.status()["completed"],0)
+        with patch.object(self.pipeline,"daily",return_value={"date":"2027-01-02","approved":5,"target":5,"goal_met":True}):
+            self.pipeline.goal_receipt();self.pipeline.goal_receipt()
+        self.assertEqual([x["kind"] for x in self.pipeline.alerts()],["batch"])
     def test_worker_failure_no_fake_draft(self):
         self.style.choose({"world_story_enabled":True});task=self.pipeline.claim(True,True)
         self.pipeline.submit(task["token"],{"lease_id":task["lease_id"],"error":"No local model response"})

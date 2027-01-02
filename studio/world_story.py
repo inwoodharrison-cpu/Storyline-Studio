@@ -8,7 +8,30 @@ from zoneinfo import ZoneInfo
 from studio.engine import WorkflowError
 
 CAST={"ears":"big-ears","ginger":"ginger-man","wide":"wide-head","pine":"pineapple-man","grandad":"tiny-grandad"}
-KINDS=set("living kitchen classroom bedroom hallway hospital shop office cafeteria hall dark suburb street square park hill forest school beach space sky".split())
+OUTFITS={
+    "ears":("Crochet classic","Snowy day crochet","Strawberry crochet","Bumblebee crochet"),
+    "ginger":("Pink suit","White tuxedo","Emerald silk","Velvet showman"),
+    "wide":("Rugby stripes","Away kit","Keeper kit","Champions"),
+    "pine":("Blue puffer","Solid gold puffer","Tropical puffer","Midnight puffer"),
+    "grandad":("Frog onesie","Blueberry frog","Grape frog","Strawberry frog"),
+}
+def cast_plan(raw):
+    # Preserve the canonical shape of historical originals, including their approval digest.
+    out={k:{"existing":v,"kind":("tall" if k=="ginger" else "kid" if k in ("wide","grandad") else "adult")} for k,v in CAST.items()}
+    if isinstance(raw,dict):
+        for k,info in raw.items():
+            if k not in out or not isinstance(info,dict) or "outfit" not in info:continue
+            idx=info["outfit"]
+            if type(idx) is not int or not 0<=idx<len(OUTFITS[k]):fail("unsupported wardrobe selection")
+            if idx:out[k]["outfit"]=idx
+    return out
+def needs_wardrobe(plan):
+    return any(isinstance(v,dict) and v.get("outfit",0)>0 for v in (plan.get("cast") or {}).values())
+def shared_set(plan):
+    return any(p.get("kind")=="studio_hq" for p in (plan.get("places") or {}).values() if isinstance(p,dict))
+def needs_current_renderer(plan):
+    return needs_wardrobe(plan) or shared_set(plan)
+KINDS=set("living kitchen classroom bedroom hallway hospital shop office cafeteria hall dark suburb street square park hill forest school beach space sky studio_hq".split())
 CAMS=set("aerial close face medium two group ots low top wide insert sign".split())
 ACTS=set("idle talk wave point cheer shrug facepalm cry laugh jump walk run think scared clap dance nod no fall sit hold give hug stomp flex bow knock look peek scream sleep carry type eat throw grab shiver float holdside lie climb pull shout squeeze catch hips crossed rub fistpump headhold openarms pointup handsup fists droop chin wring".split())
 FACES=set("neutral smile happy grin laugh smirk sad cry angry mad shock scared worried love cool sleep dead evil determined bored cute tongue proud nervous confused yell thrilled shook".split())
@@ -153,7 +176,7 @@ def validate(plan, *, min_words=105, min_shots=20):
     keys=[txt(k,24) for k in keys]
     return {"title":title,"narrator":"narrator","music":"none","captionWords":1,"keys":keys,
             "voice":{"provider":"free","free":"en-GB-RyanNeural","rate":"-3%"},
-            "cast":{k:{"existing":v,"kind":("tall" if k=="ginger" else "kid" if k in ("wide","grandad") else "adult")} for k,v in CAST.items()},
+            "cast":cast_plan(plan.get("cast")),
             "places":clean_places,"lines":out}
 
 def plan_for(episode):
@@ -188,6 +211,8 @@ def prompt(recent):
     return f"""You are Storyline's writer, director and storyboard artist, producing a wholly original funny vertical 45–60 second short.
 Start the FIRST line exactly: {OPENER} Then state one weird visual rule; show a number and real consequence. Show three distinct examples with named recurring cast, narrator as exception, a meaningful disruption, escalation, a one-line twist/callback. Talk naturally like a British mate, clean for now. NEVER copy people, jokes, openers, dialogue or copyrighted characters. Use exact cast keys: {json.dumps(CAST)}. No narrator on screen needed.
 Write 12–18 lines, 125–170 words total; no line >220 characters. Each line 1–3 specific shots, at least 22 shots total, roughly 45% close/face, 25% insert/sign, 20% people together, 10% wide. Shot on = integer zero-based word index in that line, first starts at 0, others strictly increasing. Opening shows the actual rule happening. Each named object and action on the spoken word. Use 2–4 authored places. Use visible body trait changes where meaningful, no unsupported props.
+Wardrobe: choose an episode-wide outfit index 0 (original) through 3 for each cast member. Pick only an outfit that fits the setting; retain the same clothing throughout. These are the exact palette choices: {json.dumps(OUTFITS)}. Example top-level "cast": {{"ears":{{"outfit":1}},"ginger":{{"outfit":0}}}}. Never use apparel assets or filenames from outside this cast.
+The optional studio_hq location is the real walkable Storyline HQ model. Use it when it naturally fits a behind-the-scenes or studio story; ordinary stories still use authored locations.
 Allowed place kinds: {', '.join(sorted(KINDS))}.
 Allowed cameras: {', '.join(sorted(CAMS))}; actions: {', '.join(sorted(ACTS))}; expressions: {', '.join(sorted(FACES))}.
 Allowed props: {', '.join(sorted(THINGS))}. Prop is a string or {{ "thing":"card", "text":"...", "scale":1 }}. For insert use thing; for holding use hold; for nearby use has:[{{"thing":"chair","at":[1,0]}}]. Character traits set on shot: {{ "ears":{{"size":2,"float":2}} }}. A sign shot needs sign. Literal visual change during shot, not just labels. No guns, graphic or unsafe content, no copied jokes. No background music, no effects on cuts or captions. Soft bonk only if actually appropriate.
@@ -254,7 +279,7 @@ def generate_revision(ask,revision,review_ask=None):
     touched={t["line"] for t in targets}
     last=None
     for _ in range(3):
-        request = ("Revise the existing World Story. Keep the original premise, cast and ending except as requested. "
+        request = ("Revise the existing World Story. Keep the original premise, cast, each original wardrobe index, and ending except as requested. "
                    "For marked frames edit ONLY the indicated zero-based lines, keeping all others unchanged. If visual_only is true change ONLY the marked shot_index in that line, preserve all spoken words, pauses, shot count, cut words and global settings. Return the entire JSON. "
                    "Owner request: "+revision["instruction"]+" Exact shot targets: "+json.dumps(targets)+
                    " Original plan: "+json.dumps(original,ensure_ascii=False))
@@ -270,11 +295,11 @@ def generate_revision(ask,revision,review_ask=None):
         except WorkflowError as exc:last=exc
     raise last
 
-def eligible(store,style):
+def eligible(store,style,*,wardrobe_ready=True):
     if any(j.get("status")=="running" for j in store.render_job_state().values()):return None
     with store.connect() as c:
         failed=dict(c.execute("SELECT episode_id,COUNT(*) FROM render_job_attempts WHERE status='failed' GROUP BY episode_id"))
-    candidates=[e["id"] for e in store.state()["episodes"] if plan_for(e) and e.get("render_handoff") and (not e.get("render") or (e["render"].get("metadata") or {}).get("quality")=="preview") and not e.get("approval") and not style.needs_ok(e) and failed.get(e["id"],0)<2]
+    candidates=[e["id"] for e in store.state()["episodes"] if plan_for(e) and (wardrobe_ready or not needs_current_renderer(plan_for(e))) and e.get("render_handoff") and (not e.get("render") or (e["render"].get("metadata") or {}).get("quality")=="preview") and not e.get("approval") and not style.needs_ok(e) and failed.get(e["id"],0)<2]
     return min(candidates,default=None)
 
 class Pipeline:
@@ -307,12 +332,13 @@ class Pipeline:
         episodes=episodes if episodes is not None else [e for e in self.store.state()["episodes"] if plan_for(e)]
         date=(now or datetime.now(timezone.utc)).astimezone(ZoneInfo("Europe/London")).date().isoformat()
         target=self.style.read()["world_daily_target"]
-        scripted=filmed=approved=rejected=0;video_seconds=0.;render_seconds=0.;unknown_render_time=False
+        scripted=filmed=approved=rejected=previews=0;video_seconds=0.;render_seconds=0.;unknown_render_time=False
         ids={e["id"] for e in episodes}
         for e in episodes:
             scripted+=self._london_day(e.get("created_at"))==date
             r=e.get("render") or {};a=e.get("approval") or {}
-            if r and self._london_day(r.get("registered_at"))==date and self._render_present(r):
+            if r and self._london_day(r.get("registered_at"))==date and self._render_present(r) and (r.get("metadata") or {}).get("quality")=="preview":previews+=1
+            if r and self._london_day(r.get("registered_at"))==date and self._render_present(r) and (r.get("metadata") or {}).get("quality")=="full":
                 filmed+=1;video_seconds+=float((r.get("video_probe") or {}).get("duration_seconds") or 0)
                 elapsed=(r.get("metadata") or {}).get("renderer",{}).get("render_elapsed_seconds")
                 if type(elapsed) in (int,float) and math.isfinite(elapsed) and elapsed>=0:render_seconds+=elapsed
@@ -320,7 +346,7 @@ class Pipeline:
             if a and self._london_day(a.get("at"))==date:
                 approved+=a.get("decision")=="approved" and bool(r) and (r.get("metadata") or {}).get("quality")=="full" and self._render_present(r)
                 rejected+=a.get("decision")=="rejected" and not str(a.get("notes","")).startswith("Replaced by episode")
-        return {"date":date,"scripted":scripted,"filmed":filmed,"approved":approved,"rejected":rejected,"target":target,"remaining":max(0,target-approved),"goal_met":approved>=target,"render_seconds":None if unknown_render_time else round(render_seconds),"video_seconds":round(video_seconds,1)}
+        return {"date":date,"scripted":scripted,"filmed":filmed,"previews":previews,"approved":approved,"rejected":rejected,"target":target,"remaining":max(0,target-approved),"goal_met":approved>=target,"render_seconds":None if unknown_render_time else round(render_seconds),"video_seconds":round(video_seconds,1)}
     def history(self):
         with self.store.connect() as c:
             rows=c.execute("SELECT title,status,scores,reason,at FROM world_writer_attempts ORDER BY at DESC,seq DESC LIMIT 25").fetchall()
@@ -349,29 +375,81 @@ class Pipeline:
             c.execute("INSERT INTO world_batch_days VALUES(?,?,?)",(daily["date"],daily["target"],daily["approved"]))
             self.store._event(c,"scheduler","world_batch_goal","complete",f"World Story daily goal reached: {daily['approved']} finished videos approved. New drafts pause until the next UK day.",details=daily)
 
-    def status(self):
+    def alerts(self):
+        # Stable event ids; a restored studio or another device may safely read
+        # the same event without creating a duplicate event or posting externally.
+        with self.store.connect() as c:
+            rows=c.execute("""SELECT ev.id,ev.episode_id,ev.action,ev.details,ev.created_at,e.title,e.render
+                             FROM events ev LEFT JOIN episodes e ON e.id=ev.episode_id
+                             WHERE ev.status='complete' AND (ev.action='world_batch_goal' OR
+                             (ev.action IN ('render_recorded','preview_upgraded') AND e.approval IS NULL
+                             AND json_type(e.storyboard,'$.world_plan')='object'
+                             AND json_extract(e.render,'$.metadata.quality')='full'))
+                             ORDER BY ev.id DESC LIMIT 40""").fetchall()
+        out=[];seen=set()
+        for event in rows:
+            if event["action"]=="world_batch_goal":
+                try:
+                    d=json.loads(event["details"] or "{}");n=d["approved"];day=d["date"]
+                    if type(n) is not int or n<5 or not isinstance(day,str):continue
+                    out.append({"id":event["id"],"kind":"batch","title":"Daily production goal met","body":f"{n} final videos approved on {day}.","at":event["created_at"]})
+                except (KeyError,ValueError,TypeError):continue
+            else:
+                ident=event["episode_id"]
+                if not ident or ident in seen:continue
+                seen.add(ident)
+                try:r=json.loads(event["render"] or "{}")
+                except (TypeError,ValueError):continue
+                if not self._render_present(r):continue
+                # The original preview event must not announce a later full upload.
+                if r.get("registered_at","")>event["created_at"]:continue
+                out.append({"id":event["id"],"kind":"review","title":"Full video ready for review","body":str(event["title"])[:140],"episode_id":ident,"at":event["created_at"]})
+            if len(out)>=20:break
+        return out
+
+    def status(self,live_jobs=None,wardrobe_ready=True):
+        live_jobs=live_jobs or {}
         with self.store.connect() as c:
             w=c.execute("SELECT * FROM world_worker WHERE id=1").fetchone()
-            writer_claimed=bool(c.execute("SELECT 1 FROM world_writer_jobs WHERE state='claimed' AND issued>? LIMIT 1",(time.time()-1200,)).fetchone())
-        online=bool(w and time.time()-w["seen"]<180); writer=bool(online and w["writer"]); renderer=bool(online and w["renderer"])
-        e=[x for x in self.store.state()["episodes"] if plan_for(x)]
-        jobs=self.store.render_job_state(); recent=[]; queued=waiting=running=done=0
-        for ep in e:
-            p=plan_for(ep); approved=not self.style.needs_ok(ep); job=jobs.get(str(ep["id"]),{}); r=ep.get("render")
-            if r: status="complete";done+=1
-            elif job.get("status")=="running":status="rendering";running+=1
-            elif job.get("status")=="failed":status="failed"
+            now=time.time()
+            writer_claimed=bool(c.execute("SELECT 1 FROM world_writer_jobs WHERE state='claimed' AND issued>? AND claimed_at>? AND lease_id IS NOT NULL LIMIT 1",(now-1200,now-3600)).fetchone())
+        online=bool(w and time.time()-w["seen"]<180);writer=bool(online and w["writer"]);renderer=bool(online and w["renderer"])
+        episodes=[x for x in self.store.state()["episodes"] if plan_for(x)]
+        jobs=self.store.render_job_state();recent=[];queued=waiting=running=done=missing=previews=review=paused=failed=wardrobe_wait=0
+        for ep in episodes:
+            p=plan_for(ep);ident=ep["id"];approved=not self.style.needs_ok(ep);job=jobs.get(str(ident),{});runtime=live_jobs.get(ident,live_jobs.get(str(ident),{}));r=ep.get("render")
+            available=bool(r and self._render_present(r));quality=(r.get("metadata") or {}).get("quality") if available else None
+            stage=runtime.get("stage") if runtime.get("status")=="running" and type(runtime.get("progress_at")) in (int,float) and now-runtime["progress_at"]<90 else None
+            if ep.get("approval",{}) and ep["approval"].get("decision")=="rejected":
+                status="rejected"
+            elif r and not available:
+                status="missing_video";missing+=1
+            elif job.get("status")=="running":
+                if not renderer:status="waiting_worker";queued+=1
+                elif stage and str(stage).lower().startswith("paused"):status="paused";paused+=1
+                elif stage:status="rendering";running+=1
+                else:status="queued_pc";queued+=1
+            elif available and quality=="full":
+                status="completed";done+=1
+                if not ep.get("approval"):review+=1
+            elif job.get("status")=="failed":
+                status="failed";failed+=1
             elif not approved:status="awaiting_approval";waiting+=1
+            elif not wardrobe_ready and needs_current_renderer(p):status="worker_update";queued+=1;wardrobe_wait+=1
+            elif available and quality=="preview":status="preview_ready";queued+=1;previews+=1
+            elif available:status="unverified_quality"
             else:status="queued";queued+=1
-            recent.append({"episode_id":ep["id"],"title":ep["title"],"status":status,"shots":sum(len(l["shots"]) for l in p["lines"]),"words":sum(len(l["say"].split()) for l in p["lines"]),"render_available":bool(r and self._render_present(r)),"script_approved":approved})
+            recent.append({"episode_id":ident,"title":ep["title"],"status":status,"shots":sum(len(l["shots"]) for l in p["lines"]),"words":sum(len(l["say"].split()) for l in p["lines"]),"render_available":available,"script_approved":approved,"render_quality":quality})
         enabled=self.style.read().get("world_story_enabled",False)
         blockers=[]
         if not enabled:blockers.append("World Story generation is paused; clay videos remain available.")
         if not online:blockers.append("Start the updated PC worker; no worker is currently reporting.")
         elif not writer:blockers.append("Install or start a local Ollama writing model.")
         if online and not renderer:blockers.append("Set up the free browser renderer and voice dependencies on the PC.")
-        daily=self.daily(e)
-        return {"daily":daily,"writer_history":self.history(),"batch":{"running":bool((writer and writer_claimed) or running>0),"requested":daily["scripted"],"target":daily["target"],"remaining":daily["remaining"]},"enabled":enabled,"format":"world" if enabled else "clay","ready":bool(enabled and writer and renderer),"worker":{"online":online,"writer":writer,"renderer":renderer},"queued_scripts":queued,"awaiting_approval":waiting,"in_render":running,"completed":done,"blockers":blockers,"target":{"min":5,"max":10},"recent":list(reversed(recent))[:15]}
+        if wardrobe_wait:blockers.append("Update the PC worker to film selected wardrobes or the shared studio set.")
+        if missing:blockers.append(f"{missing} registered video file(s) are missing or changed. Check the backup manifest.")
+        daily=self.daily(episodes)
+        return {"daily":daily,"writer_history":self.history(),"batch":{"running":bool((writer and writer_claimed) or running>0),"requested":daily["scripted"],"target":daily["target"],"remaining":daily["remaining"]},"enabled":enabled,"format":"world" if enabled else "clay","ready":bool(enabled and writer and renderer),"worker":{"online":online,"writer":writer,"renderer":renderer,"wardrobe":bool(renderer and wardrobe_ready)},"queued_scripts":queued,"awaiting_approval":waiting,"in_render":running,"completed":done,"paused":paused,"failed":failed,"awaiting_video_review":review,"missing_artifacts":missing,"preview_ready":previews,"blockers":blockers,"target":{"min":5,"max":10},"recent":list(reversed(recent))[:15]}
     def request_revision(self,episode_id,instruction,*,moments=None,note_ids=None,shot_idx=None,visual_only=False):
         ep=self.store.get_episode(episode_id);plan=plan_for(ep)
         if not plan:fail("not a World Story episode")

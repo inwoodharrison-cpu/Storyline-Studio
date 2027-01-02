@@ -149,6 +149,29 @@ class ServerUploadTests(unittest.TestCase):
         self.assertEqual(response.status_code,200,response.text)
         self.assertEqual(response.json()["registered_sha256"],sha)
         self.assertEqual(self.client.get(self.base+"/status").json()["registered_sha256"],sha)
+    def test_world_progress_never_counts_qa_as_filmed_frames(self):
+        import base64
+        self.queue.add(self.attempt,self.ident,False,"local","world_story")
+        pic=base64.b64encode(b"\xff\xd8fixture").decode()
+        self.assertEqual(self.client.post(self.base+"/progress",json={"stage":"contact-sheet","frames_rendered":2,"frames_total":3,"frame":pic}).status_code,200)
+        self.assertEqual(self.jobs[self.ident]["frames_total"],0)
+        self.assertEqual(self.jobs[self.ident]["pictures"],0)
+        self.assertEqual(self.client.post(self.base+"/progress",json={"stage":"picture","frames_rendered":12,"frames_total":100,"frame":pic}).status_code,200)
+        self.assertEqual(self.jobs[self.ident]["frames_rendered"],12)
+        self.assertEqual(self.jobs[self.ident]["pictures"],1)
+        self.assertEqual(self.client.post(self.base+"/progress",json={"stage":"Paused","frames_rendered":0,"frames_total":0}).status_code,200)
+        self.assertEqual(self.jobs[self.ident]["frames_rendered"],12)
+        self.assertEqual(self.jobs[self.ident]["frames_total"],100)
+    def test_progress_frame_cache_clears_on_completion(self):
+        self.queue.frames[self.ident]=[(1,b"fixture")]
+        self.queue.pace[self.ident]=(0,0)
+        self.client.post(self.base+"/fail",json={"error":"fixture"})
+        self.assertNotIn(self.ident,self.queue.frames)
+        self.assertNotIn(self.ident,self.queue.pace)
+    def test_worker_look_retained_during_alive(self):
+        self.client.get("/api/worker/job?providers=world_edge&look=4")
+        self.client.post("/api/worker/alive",json={})
+        self.assertEqual(self.queue.look(),4)
     def test_old_world_worker_not_advertised(self):
         self.client.get("/api/worker/job?providers=world_edge&look=2")
         self.assertNotIn("world_edge",self.queue.providers())
