@@ -351,7 +351,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
         if(!shown){shown=true;setReady(true)}
         return}
       // The Arena takes the whole screen and runs on its own.
-      if(l.screen==='arena'){if(!shed){shed=true;unload()}const a=theArena();if(!a.open)a.show();a.muted=!o.sound;a.frame(dt,t);a.render(dt);if(!shown){shown=true;setReady(true)}return}
+      if(l.screen==='arena'){if(!shed){shed=true;unload()}const a=theArena();if(!a.open)a.show();a.muted=document.body.classList.contains('smackops')?false:!o.sound;a.frame(dt,t);a.render(dt);if(!shown){shown=true;setReady(true)}return}
       shed=false;if(arena?.open){arena.hide();ratio=0;size()}
       step(dt,t,l,o);
       const target=l.next?.index??-1;if(game.place.key==='factory'&&frames%4===0)draw(target);frames++;

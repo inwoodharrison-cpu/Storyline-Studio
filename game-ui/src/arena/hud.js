@@ -12,7 +12,7 @@ export const TEAM=[{name:"Director's Cut",color:'#1e7bff'},{name:'Final Take',co
 export function createHud(host,act){
   host.innerHTML='';paintSkins(host);
   const el=(tag,cls,to=host,html)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(html!=null)e.innerHTML=html;to.appendChild(e);return e};
-  const btn=(to,cls,text,fn)=>{const b=el('button',cls,to);b.textContent=text;b.addEventListener('click',e=>{e.stopPropagation();fn()});return b};
+  const btn=(to,cls,text,fn)=>{const b=el('button',cls,to);b.textContent=text;b.addEventListener('click',e=>{e.stopPropagation();act.click?.();fn()});return b};
   const look=el('div','ar-look');
   const play=el('div','ar-play');
   const vignette=el('div','ar-hurt',play),scope=el('div','ar-scope',play,'<div class="lens"><i class="h"></i><i class="v"></i><i class="dot"></i><b></b></div>'),cross=el('div','ar-cross',play,'<i></i><i></i><i></i><i></i><u></u>'),marker=el('div','ar-marker',play,'<i></i><i></i><i></i><i></i>'),dmg=el('div','ar-dmg',play),pops=el('div','ar-pops',play),banner=el('div','ar-banner',play);
@@ -129,7 +129,7 @@ export function createHud(host,act){
     }else if(page==='barracks'){
       el('p','who',body).textContent='Playing as '+on.who();const pg=el('div','grp',body);el('h5',null,pg).textContent='Your player card';pg.appendChild(playerCard(on.card()));btn(pg,'ar-alt','Edit player card',()=>editCard(S,on));
       const kg=el('div','grp',body);el('h5',null,kg).textContent='Your special melee';el('p','cur',kg).textContent=KNIVES[S.knife]?KNIVES[S.knife].name:'Standard tactical knife';btn(kg,'ar-alt','Knife Store',()=>store(S,on));
-    }else group('Left fire button',[['off','Off'],['on','On']],S.leftFire?'on':'off',k=>{on.left(k==='on');go('settings')}),group('Look speed',[['0.7','Slow'],['1','Normal'],['1.3','Fast'],['1.6','Very fast']],String(S.sens||1),k=>set('sens',+k));
+    }else group('Sound volume',[['0','Off'],['0.35','Low'],['0.7','Medium'],['1','Full']],String(S.vol??1),k=>set('vol',+k)),group('Music',[['off','Off'],['on','On']],S.music===false?'off':'on',k=>set('music',k==='on')),group('Announcer',[['off','Off'],['on','On']],S.voice===false?'off':'on',k=>set('voice',k==='on')),group('Left fire button',[['off','Off'],['on','On']],S.leftFire?'on':'off',k=>{on.left(k==='on');go('settings')}),group('Look speed',[['0.7','Slow'],['1','Normal'],['1.3','Fast'],['1.6','Very fast']],String(S.sens||1),k=>set('sens',+k));
     (was&&body.querySelector('.opt.sel')||first||side.querySelector('.so-item.sel'))?.focus({preventScroll:true});
     if(was)[...menu.querySelectorAll('.so-body,.so-body .opts')].forEach((e,i)=>{if(was[i])[e.scrollTop,e.scrollLeft]=was[i]})};
   // Player card editor: name, emblem and the art behind them. Locked ones show the level that opens them.
