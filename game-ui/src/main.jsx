@@ -1,2 +1,2 @@
 import './phoneImages.js';
-import '@fontsource-variable/mona-sans/standard.css';import React from 'react';import {createRoot} from 'react-dom/client';import App from './App.jsx';import './style.css';createRoot(document.getElementById('root')).render(<App/>);
+import '@fontsource-variable/mona-sans/standard.css';import React from 'react';import {createRoot} from 'react-dom/client';import App from './App.jsx';import './style.css';import Smack from './Smack.jsx';const own=/\/smackops\/?$/.test(location.pathname);if(own)document.body.classList.add('smackops');createRoot(document.getElementById('root')).render(own?<Smack/>:<App/>);

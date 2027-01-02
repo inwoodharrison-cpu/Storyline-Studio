@@ -1,0 +1,2 @@
+// The working stations, shared by the factory and by anything that builds its world.
+export const STATIONS=[['research','Research','research','#37d6ff'],['script','Script','writer','#ff3d9a'],['storyboard','Storyboard','storyboard','#ffc24b'],['review','Quality check','reviewer','#b085ff'],['render','Filming','renderer','#ff7a45'],['approval','Your approval','scheduler','#7cf29a'],['publish','Publish','publisher','#5f9bff'],['done','Results','analytics','#48e0c2']];

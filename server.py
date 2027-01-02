@@ -146,7 +146,11 @@ def smack_ops():
     # The same files, under its own name: its own tab title, boot screen and Home Screen app.
     index=GAME/"index.html"
     if not index.is_file():return studio_game()
-    html=index.read_text(encoding="utf-8").replace("/manifest.webmanifest","/smackops.webmanifest").replace("Loading Storyline…","Loading Smack Ops 2…").replace("Storyline","Smack Ops 2").replace("#080b20","#0b0b0a").replace("#1e7bff","#6b6a60")
+    html=index.read_text(encoding="utf-8").replace("/manifest.webmanifest","/smackops.webmanifest").replace("Storyline","Smack Ops 2").replace('content="#2a0d78"','content="#05070c"')
+    # The first frame is already the game's loading screen, the same markup as loadCover.js.
+    boot=('<div id="root"><div class="lc" style="position:fixed"><div class="so-back"></div><img class="so-logo" src="/game-assets/real/ui/smackops.svg" alt="Smack Ops 2">'
+          '<div class="so-foot"><p class="lc-line">Loading</p><div class="lc-bar"><u></u></div></div></div></div></body>')
+    html=re.sub(r'<div id="root">.*</div></body>',lambda m:boot,html,flags=re.S).replace("<body>",'<body class="smackops">')
     # Nothing of the studio is fetched ahead for the game.
     html=re.sub(r'<link rel="preload" as="fetch"[^>]*/>',"",html).replace('href="/icon-48.png"','href="/game-assets/real/ui/smack-192.png"').replace('href="/apple-touch-icon.png"','href="/game-assets/real/ui/smack-192.png"')
     return HTMLResponse(html,headers={"Content-Security-Policy":FLOOR_CSP})

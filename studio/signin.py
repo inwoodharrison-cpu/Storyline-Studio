@@ -77,9 +77,26 @@ async def answer(request, secret):
     return response
 
 
+def _smack(page_html):
+    """Smack Ops has its own sign-in look. Its pictures are written into the page, so nothing new is public."""
+    ui = Path(__file__).resolve().parents[1] / "web" / "game" / "real" / "ui"
+    try:
+        back, logo = (base64.b64encode((ui / n).read_bytes()).decode() for n in ("loading.jpg", "smackops.svg"))
+    except OSError:
+        return page_html
+    css = (f"html{{background:#05070c}}body{{background:linear-gradient(rgba(4,7,14,.35),rgba(4,7,14,.75)),url(data:image/jpeg;base64,{back}) 66% center/cover fixed}}"
+           "main{background:rgb(10 14 24/.92);border-radius:8px}img{width:100%;height:auto;border-radius:0}h1{font-size:22px}p{color:#c4cde0}"
+           "input[name=password],.go{border-radius:4px}.go{background:#ff7a1a;color:#140700}:focus-visible{outline-color:#ffb066}"
+           "@media (max-height:520px){body{padding:8px}main{padding:16px 24px}img{width:130px;margin:0 auto}h1{margin-top:4px;font-size:18px}p{margin-bottom:8px}.go{margin-top:8px}}")
+    page_html = re.sub(r'<img src="/icon-192.png" alt="">', lambda m: f'<img src="data:image/svg+xml;base64,{logo}" alt="Smack Ops 2">', page_html)
+    page_html = re.sub(r'<link rel="(?:icon|apple-touch-icon|manifest)"[^>]*>', "", page_html)
+    return page_html.replace("</style>", css + "</style>").replace("#2a0d78\"", "#05070c\"").replace("Sign in to Storyline", "Sign in to Smack Ops 2")
+
+
 def page(to="/game", problem="", status=401):
     said = f'<p class="problem" role="alert">{html.escape(problem)}</p>' if problem else ""
-    return HTMLResponse(PAGE.replace("{to}", html.escape(_safe(to))).replace("{problem}", said).replace("{font}", FONT), status_code=status,
+    body = PAGE.replace("{to}", html.escape(_safe(to))).replace("{problem}", said).replace("{font}", FONT)
+    return HTMLResponse(_smack(body) if _safe(to).startswith("/smackops") else body, status_code=status,
                         headers={"Cache-Control": "no-store", "X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "same-origin"})
 
 

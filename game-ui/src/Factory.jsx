@@ -26,6 +26,7 @@ import './factory.css';
 import './hud.css';
 import Walk from './Walk.jsx';
 import {topics} from './talk.js';
+import {STATIONS} from './stations.js';
 
 const PC=seen=>seen==null?'Your PC has not connected yet, so nothing can be filmed.':seen<120?'Your PC is connected.':'Your PC was last seen '+Math.round(seen/60)+' min ago.';
 const time=v=>v?new Date(v).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'';
@@ -192,7 +193,6 @@ function Room({index,data,crew,onLine}){
   </section>;
 }
 
-const STATIONS=[['research','Research','research','#37d6ff'],['script','Script','writer','#ff3d9a'],['storyboard','Storyboard','storyboard','#ffc24b'],['review','Quality check','reviewer','#b085ff'],['render','Filming','renderer','#ff7a45'],['approval','Your approval','scheduler','#7cf29a'],['publish','Publish','publisher','#5f9bff'],['done','Results','analytics','#48e0c2']];
 const GAP=5.2;
 const ABOUT={research:'Looks at what people are watching and comes up with impossible situations.',script:'Turns an idea into six lines you can hear once and get.',storyboard:'Picks what you see for every line: the place, the camera and who is in it.',review:'Reads every script like a bored viewer and sends weak ones back.',render:'Films it on your PC, one line at a time.',approval:'Finished videos wait here for you.',publish:'Approved videos, ready for you to post.',done:'Posted videos and how they did.'};
 const WRITERS_ROOM={research:'Robin',script:'Wren',storyboard:'Sketch',review:'Quinn'};
