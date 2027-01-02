@@ -30,6 +30,18 @@ CAST = {
     "grandad": ("tiny-grandad", "kid"),
 }
 
+def use_packaged_node():
+    """Put the free packaged Node.js on PATH when the PC has none installed."""
+    if shutil.which("node"):
+        return
+    spec = importlib.util.find_spec("nodejs_wheel")
+    if not spec or not spec.origin:
+        return
+    folder = Path(spec.origin).parent
+    if os.name != "nt":
+        folder = folder / "bin"
+    os.environ["PATH"] = os.pathsep.join([os.environ.get("PATH", ""), str(folder)])
+
 def browser_path():
     def usable(path):
         if not path or not Path(path).is_file(): return False
@@ -61,6 +73,7 @@ def browser_path():
         return None
 
 def available():
+    use_packaged_node()
     return bool(
         all(shutil.which(x) for x in ("node", "ffmpeg", "ffprobe"))
         and all(importlib.util.find_spec(x) for x in ("edge_tts", "numpy", "scipy"))
