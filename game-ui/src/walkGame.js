@@ -58,15 +58,15 @@ export function createGame({scene,factory,player,fx,sound,hud,store,who,tall,say
   // Close the curtain, change the set behind it, open it again.
   // A fast-travel spot that something is standing on gets shifted to the nearest clear ground.
   function nudge(a){const clear=(x,z)=>!api.blocked(x,z,.5,0,1.6)&&place.floor(x,z)>-1e9;if(clear(a.x,a.z))return;for(let r=1;r<9;r+=.6)for(let i=0;i<16;i++){const x=a.x+sin(i*PI/8)*r,z=a.z+cos(i*PI/8)*r;if(clear(x,z)){warp(x,a.y,z,a.yaw);return}}}
-  function travel(key,at){if(key==='arena'){armed=false;api.onArena?.();return}if(travelling)return;travelling=true;armed=false;release();sound.whoosh();wipe(true);const done=()=>{travelling=false;setTimeout(()=>wipe(false),20)};
+  function travel(key,at){if(key==='arena'){armed=false;api.onArena?.();return}if(travelling)return;travelling=true;armed=false;release();sound.whoosh();wipe(key);const done=()=>{travelling=false;setTimeout(()=>wipe(false),20)};
     // The curtain stays shut until that world's models have arrived.
-    Promise.all([key==='factory'?null:places.load(key),new Promise(r=>setTimeout(r,140))]).then(()=>{try{if(place.rail?.on)place.rail.off();enter(key,at);api.warm?.()}finally{done()}},e=>{console.error(e);done();say('That world would not load. Check your connection and try again')})}
+    Promise.all([key==='factory'?null:places.load(key),new Promise(r=>setTimeout(r,750))]).then(()=>{try{if(place.rail?.on)place.rail.off();enter(key,at);api.warm?.()}finally{done()}},e=>{console.error(e);done();say('That world would not load. Check your connection and try again')})}
 
   function hurt(x,z){if(invul>0||powers().safe>0||!run||run.over)return;hearts--;invul=1.7;sound.ouch();shake(.7);hitch(.08);const d=hypot(player.x-x,player.z-z)||1;player.vx=(player.x-x)/d*11;player.vz=(player.z-z)/d*11;player.vy=6;player.grounded=false;fx.burst(player.x,player.y+1,player.z,16,{color:['#ff3d5f','#fff']});hud({hearts});if(hearts<=0)again()}
   function fall(){sound.splash();shared.splash.value.set(player.x,player.z,shared.time.value);fx.burst(player.x,place.fallAt+1,player.z,30,{color:place.splash||['#fff'],speed:7,up:9});shake(.4);
     if(run&&!run.over){hearts--;hud({hearts});if(hearts<=0)return again()}const a=run?run.at:safeSpot;warp(a.x,a.y+.2,a.z,a.yaw??0);api.powers.stop();invul=1.5}
   let safeSpot={x:0,y:0,z:30,yaw:0};
-  function again(){travelling=true;release();wipe(true);say('Out of hearts. Back to the start');setTimeout(()=>{reset();const a=place.spawn;warp(a.x,a.y,a.z,a.yaw);hud({hearts,full:full()});showCoins();travelling=false;wipe(false)},500)}
+  function again(){travelling=true;release();wipe(place.key);say('Out of hearts. Back to the start');setTimeout(()=>{reset();const a=place.spawn;warp(a.x,a.y,a.z,a.yaw);hud({hearts,full:full()});showCoins();travelling=false;wipe(false)},500)}
   function squash(f,x,z){f.dead=1;f.fx=x;f.fz=z;sound.pop();hitch(.045);fx.burst(f.x,f.y+.6,f.z,20,{color:f.kind==='spike'?['#ff5a2e','#ffd21f','#fff']:f.kind==='fly'?['#b085ff','#7cf29a','#fff']:['#ff3d9a','#37d6ff','#fff'],speed:8,size:1.3});fx.ring(f.x,f.y+.4,f.z,{color:'#fff',to:2.2,life:.3});change(v=>{v.squashed++;v.coins++})}
   function win(){if(run.over)return;run.over=true;const l=level(),got=place.coins.filter(c=>c.got).length,need=Math.ceil(place.coins.length*.8),t=run.t,bits=1|(got>=need?2:0)|(t<=l.par?4:0);
     sound.win();shake(.4);api.cheer?.();for(let i=0;i<5;i++)setTimeout(()=>fx.burst(player.x+(Math.random()-.5)*4,player.y+2+Math.random()*2,player.z+(Math.random()-.5)*4,26,{color:['#ffd84d','#ff4d9d','#37d6ff','#7cf29a','#fff'],speed:8,up:5,size:1.4,life:1.3}),i*180);

@@ -39,7 +39,7 @@
 .g-result li{display:flex;gap:9px;align-items:center;justify-content:center;padding:4px;font-weight:600;color:#c6c1ec}.g-result li.ok{color:#fff}.g-result li.ok svg{color:#7cf29a}.g-result em{font-style:normal;color:#ffd978}
 .g-row{display:flex;gap:10px}.g-row button{flex:1}.walk .g-card .g-go{min-height:58px;font-size:18px;font-weight:780;color:#0b0620;background:linear-gradient(in oklch 100deg,var(--c),color-mix(in oklab,var(--c) 55%,#fff));box-shadow:inset 0 2px 0 rgb(255 255 255/.55),0 7px 0 color-mix(in oklab,var(--c) 50%,#150744)}
 /* The curtain between worlds closes to a point and opens again. */
-.g-wipe{position:absolute;inset:0;z-index:9;pointer-events:none;background:#1b0a55;clip-path:circle(0 at 50% 50%);transition:clip-path .13s ease-out}.g-wipe.on{clip-path:circle(75% at 50% 50%)}
+.g-wipe{position:absolute;inset:0;z-index:9;pointer-events:none;background:#1b0a55;clip-path:circle(0 at 50% 50%);transition:clip-path .13s ease-out}.g-wipe.on{clip-path:circle(75% at 50% 50%);pointer-events:auto}
 .walk .walk-prompt{bottom:calc(74px + env(safe-area-inset-bottom))}.walk .walk-toast{bottom:auto;top:calc(20% + 74px)}.walk .walk-help{left:calc(50% + 120px);max-width:min(620px,calc(100% - 340px));line-height:2}
 @media (min-width:760px){.jobs{max-height:calc(100% - 360px)}}
 .walk .walk-side{gap:9px}.walk-pad .slip{width:56px}

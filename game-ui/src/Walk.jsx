@@ -46,6 +46,11 @@ const join=(a,b)=>{if(!b)return a;const levels={};for(const k of new Set([...Obj
   const all=k=>[...new Set([...(a[k]||[]),...(b[k]||[])])],quick=[a.race,b.race].filter(t=>t>0);return{...blank(),coins:Math.max(a.coins,b.coins),goals:Math.max(a.goals,b.goals),squashed:Math.max(a.squashed,b.squashed),race:quick.length?Math.min(...quick):0,trail:a.trail||b.trail||'',board:a.board||b.board||'',levels,own:all('own'),trophies:all('trophies'),cast:all('cast')}};
 
 import LoadScreen from './LoadScreen.jsx';
+import {cover} from './loadCover.js';
+import {LEVELS as WORLDS} from './walkPlaces.js';
+// What the curtain says while a place gets ready, so waiting never looks like a freeze.
+const PLACE_NAMES={factory:['The factory','Opening the studio doors'],backlot:['The city','Rolling out the streets'],map:['World map','Drawing the map. Only slow the first time.'],arena:['Storyline Arena','Clearing the town out to make room']};
+const waiting=key=>{const w=WORLDS.find(l=>l.key===key);return cover(...(w?[w.title,w.say]:PLACE_NAMES[key]||['Loading','Nearly there']))};
 export default function Walk({data,stations,next,words,blocked,onStation,onEpisode,onNext,onLeave}){
   const box=useRef(),map=useRef(),arrow=useRef(),stick=useRef(),knob=useRef();
   // On a phone the Arena runs on a page of its own, with none of the town in memory behind it.
@@ -142,14 +147,14 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
     // Phones keep their own buttons where the instruments would sit.
     const touchOnly=matchMedia('(pointer:coarse)').matches,deck=createDeck(renderer);
     // The map is built the first time it is opened.
-    let atlas=null;const theMap=()=>atlas||(atlas=createMap(renderer,atlasEl.current,{level:live.current.opts.graphics==='low'?'low':'high',onClose:()=>setScreen(''),onGo:p=>{setScreen('');sound.grow();const[world,x,z,yaw]=p.to;if(world==='arena'){release();setScreen('arena');return}game.travel(world,x==null?{...(world==='factory'?{x:0,y:0,z:2.5,yaw:0}:{})}:{x,y:0,z,yaw})}}));
+    let atlas=null;const theMap=()=>atlas||(atlas=createMap(renderer,atlasEl.current,{level:live.current.opts.graphics==='low'?'low':'high',onClose:()=>setScreen(''),onGo:p=>{setScreen('');sound.grow();const[world,x,z,yaw]=p.to;if(world==='arena'){game.onArena();return}game.travel(world,x==null?{...(world==='factory'?{x:0,y:0,z:2.5,yaw:0}:{})}:{x,y:0,z,yaw})}}));
     // What the instruments show, read from the game each frame.
     const drawDeck=(dt,t,l,o)=>{const w=l.who,m=moves.m,sp=Math.hypot(player.vx,player.vz),st_=m.mantle?'mantle':player.board?'ride':m.stance!=='stand'?m.stance:!player.grounded?'air':m.sprinting?(m.tac?'tac':'sprint'):sp>.5?'walk':'stand';
       let turn=cam.yaw-deckYaw;turn=Math.atan2(Math.sin(turn),Math.cos(turn))/(dt||1);deckYaw=cam.yaw;
       deck.frame(dt,t,{who:w,speed:sp,stance:st_,air:!player.grounded,vy:player.vy,phase:player.phase,turn,tac:m.tacLeft/TAC,hearts:game.hearts,full:game.full,coins:game.wallet,pad:pad.state.on,look:OUTFITS[w][worn[w]||0],env:scene.environment,
         powers:[0,1].map(i=>({name:POWERS[w][i].name,ready:powers.ready[i],cool:POWERS[w][i].cool}))});deck.render()};
-    let deckYaw=0;
-    let arena=null;const theArena=()=>arena||(arena=createArena(renderer,arenaEl.current,{toys:models,pad,who:()=>live.current.who,whoName:i=>NAMES[i],level:()=>'low',onExit:()=>{if(solo){history.replaceState(null,'','#walk');location.reload();return}setScreen('')}}));
+    let deckYaw=0,mapWait=0;
+    let arena=null;const theArena=()=>arena||(arena=createArena(renderer,arenaEl.current,{toys:models,pad,who:()=>live.current.who,whoName:i=>NAMES[i],level:()=>'low',onExit:()=>{if(solo){history.replaceState(null,'','#walk');location.reload();return}setClosing(game.place.key);setScreen('');setTimeout(()=>setClosing(false),700)}}));
     const moves=createMoves(),pad=createPad();let padSprint=false,navWait=0,proneK=0,wasSprint=false,tacPose=0;
     // The same sliding along things for you, in whichever world you are in. If something has moved into you, you can always walk out.
     const glide=(dx,dz)=>{const r=RADIUS,h=player.tall*moves.m.body,hit=(x,z)=>!game.inside(x,z,r)||game.blocked(x,z,r,player.y,h),stuck=game.blocked(player.x,player.z,r,player.y,h),ok=(x,z)=>game.inside(x,z,r)&&(stuck||!game.blocked(x,z,r,player.y,h));if(ok(player.x+dx,player.z))player.x+=dx;if(ok(player.x,player.z+dz))player.z+=dz};
@@ -216,7 +221,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
     // Only what is on screen, plus the board, has its shaders built. Drawing everything at once ran graphics memory out.
     const warmUp=()=>{const rt=new THREE.WebGLRenderTarget(4,4,{type:THREE.HalfFloatType}),was=renderer.getRenderTarget(),shown=[boardMesh,board_.ribbon].map(o=>[o,o.visible]);
       for(const[o]of shown)o.visible=true;camera.updateMatrixWorld();renderer.setRenderTarget(rt);renderer.compile(scene,camera);renderer.setRenderTarget(was);rt.dispose();for(const[o,v]of shown)o.visible=v};
-    game.warm=()=>{try{warmUp()}catch(e){console.warn('warm-up',e)}};game.onArena=()=>{release();if(lite&&!solo){history.replaceState(null,'','#arena');location.reload();return}setScreen('arena')};
+    game.warm=()=>{try{warmUp()}catch(e){console.warn('warm-up',e)}};game.onArena=()=>{release();setClosing('arena');if(lite&&!solo){setTimeout(()=>{history.replaceState(null,'','#arena');location.reload()},200);return}setTimeout(()=>{setScreen('arena');setTimeout(()=>setClosing(false),600)},150)};
     // The factory and the city are built and warmed before the game is shown, so neither stops the game later.
     let warming=true;
     (lite?Promise.reject(null):Promise.all([world.dress(),game.places.load('backlot')])).catch(e=>e&&console.warn('load',e)).then(async()=>{const frame_=()=>new Promise(r=>setTimeout(r,30));
@@ -310,7 +315,8 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
       slow=slow*.95+(dt>.024?1:0)*.05;if(slow>.6&&frames>150){if(ratio>1){ratio=Math.max(1,ratio-.2);size()}else if(o.graphics==='auto'&&auto!=='low'){auto=LEVELS[LEVELS.indexOf(auto)-1];size()}slow=0;frames=150}
       if(o.graphics!==graphics){graphics=o.graphics;ratio=0;size()}
       look_.follow(player.x,player.z,game.place.key==='factory'?0:player.y);game.place.sky?.position.copy(camera.position);look_.drain(powers.st.freeze>0?Math.min(1,powers.st.freeze*2):0);
-      if(l.screen==='map'){const m=theMap();if(!m.open)m.show({place:game.place.key,x:player.x,z:player.z});m.stick(pad.state.lx,pad.state.ly,pad.state.rx,pad.state.ry,dt);m.frame(dt,t);m.render(dt)}
+      if(l.screen==='map'&&!atlas&&mapWait<3){if(!mapWait++)setClosing('map')}
+      else if(l.screen==='map'){const m=theMap();if(mapWait){mapWait=0;setClosing(false)}if(!m.open)m.show({place:game.place.key,x:player.x,z:player.z});m.stick(pad.state.lx,pad.state.ly,pad.state.rx,pad.state.ry,dt);m.frame(dt,t);m.render(dt)}
       else{if(atlas?.open)atlas.hide();if(!l.blocked){look_.render(dt);if(mode==='play'&&!l.menu&&!l.screen&&!touchOnly)drawDeck(dt,t,l,o)}}
       if(photo){photo=false;sound.shutter();canvas.toBlob(b=>{if(!b)return;const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='storyline-'+Date.now()+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000);setToast('Photo saved')},'image/png')}
       if(!shown){shown=true;setReady(true)}
@@ -601,6 +607,6 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
     {filming&&api.current.studio&&<StudioPanel studio={api.current.studio} auto={opts.autofilm} onAuto={v=>set('autofilm',v)} onClose={()=>setFilming(false)} onNote={s=>setToast('“'+s.title+'” has been filmed and cut')}/>}
     <div className="atlas" ref={atlasEl} hidden/>
     <div className="arena" ref={arenaEl} hidden/>
-    <div className={'g-wipe'+(closing?' on':'')} aria-hidden="true"/>
+    <div className={'g-wipe'+(closing?' on':'')} aria-hidden={!closing}>{closing&&<div className="lc" role="status" dangerouslySetInnerHTML={{__html:waiting(closing)}}/>}</div>
   </div>;
 }

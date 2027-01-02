@@ -61,6 +61,7 @@ export function createHud(host,act){
     const group=(to,title,items,now,pick)=>{const g=el('div','grp',to);el('h5',null,g).textContent=title;const r=el('div','opts',g);for(const[key,label,sub,locked,color]of items){const b=btn(r,'opt'+(key===now?' sel':'')+(locked?' locked':''),label,()=>{if(!locked)pick(key)});if(color)b.style.setProperty('--c',color);if(sub)el('small',null,b).textContent=sub;b.setAttribute('aria-pressed',key===now)}};
     group(left,'Map',Object.entries(MAPS).map(([k,m])=>[k,m.name,m.say]),S.map,k=>on.set('map',k));
     group(left,'Bots',[['recruit','Recruit'],['regular','Regular'],['veteran','Veteran']],S.skill,k=>on.set('skill',k));
+    group(left,'Look speed',[['0.7','Slow'],['1','Normal'],['1.3','Fast'],['1.6','Very fast']],String(S.sens||1),k=>on.set('sens',+k));
     rank(head,S.xp);el('p','who',head).textContent='Playing as '+on.who();
     const g=el('div','grp',right);el('h5',null,g).textContent='Your class';const cur=S.classes[S.slot];
     el('p','cur',g).textContent=cur.name+': '+GUNS[cur.gun].name+' and '+GUNS.pistol.name;

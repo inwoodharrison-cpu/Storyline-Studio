@@ -285,3 +285,14 @@
  .arena .cac .pick-panel .list>.glvl{font-size:12px}
  .arena .cac .pick-panel .done{flex-shrink:0;padding:6px}
 }
+/* Map loading screen */
+.arena .mapload{position:absolute;inset:0;z-index:60;background:#070b1c;overflow:hidden;transition:opacity .35s}
+.arena .mapload.out{opacity:0;pointer-events:none}
+.arena .ml-shot{position:absolute;inset:0;background-size:cover;background-position:center;animation:mlzoom 6s ease-out both}
+.arena .mapload::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,rgba(5,8,22,.88),rgba(5,8,22,.25) 55%,rgba(5,8,22,0)),linear-gradient(0deg,rgba(5,8,22,.75),transparent 45%)}
+.arena .ml-text{position:absolute;left:max(24px,env(safe-area-inset-left));bottom:24px;z-index:1;color:#f3f1ec;font-family:"Mona Sans Variable",system-ui;max-width:min(520px,80%)}
+.arena .ml-text h2{margin:0;font-size:clamp(30px,7vw,64px);font-weight:900;font-stretch:125%;line-height:1;text-shadow:0 3px 14px #000}
+.arena .ml-mode{margin:0 0 4px;color:#ff7a1a;font-weight:800;font-size:15px}.arena .ml-say{margin:8px 0 2px;font-size:15px}.arena .ml-goal{margin:0 0 12px;font-size:13px;color:#b9c2de}
+.arena .ml-bar{display:block;height:6px;border-radius:4px;width:min(360px,70vw);background:linear-gradient(90deg,#1e7bff,#46b4ff) no-repeat rgba(243,241,236,.18);background-size:0 100%;animation:mlbar 2.6s ease-in-out forwards}
+@keyframes mlbar{40%{background-size:55% 100%}100%{background-size:100% 100%}}
+@keyframes mlzoom{from{transform:scale(1.12)}to{transform:scale(1)}}

@@ -39,7 +39,7 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
   let fx=null,view={third:false,fov:78,shake:0,recoil:0,roll:0},match=null,lastLook=[0,0],orbit=0,ready=false;
 
   const hud=createHud(host,{loadout:()=>openLoadout(),touch:(k,down,e)=>{if(k==='fire'){touch.fire=down;if(down){touch.lx=e.clientX;touch.ly=e.clientY}}else if(k==='ads'){if(me?.gun.spec.akimbo)touch.ads=down;else if(down)touch.ads=!touch.ads}else if(k==='drop'){if(down)press('left');else release('left')}else if(down)press(k);else release(k)},
-    drag:e=>{turn((e.clientX-touch.lx)*.006*flick(e.clientX-touch.lx),(e.clientY-touch.ly)*.006);touch.lx=e.clientX;touch.ly=e.clientY}});
+    drag:e=>{turn((e.clientX-touch.lx)*.006*flick(e.clientX-touch.lx)*air(e.clientX-touch.lx)*(S.sens||1)*assist(),(e.clientY-touch.ly)*.006*(S.sens||1)*assist());touch.lx=e.clientX;touch.ly=e.clientY}});
 
   // ---------- the world ----------
   function clear(){
@@ -270,7 +270,7 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
     for(const a of actors){if(!a.alive||a.safe>0||(a.team===by.team&&a!==by))continue;const r=hypot(a.x-p.x,a.y+1-p.y,a.z-p.z);if(r>radius)continue;const s=V(a.x-p.x,a.y+1-p.y,a.z-p.z).normalize();const w=trace([p.x,p.y+.15,p.z],[s.x,s.y,s.z],r);if(w.t<r-.5)continue;damage(a,power*(1-r/radius*.6)*(a===by?.4:1),by,{gun,key,blast:true,dist:hypot(by.x-a.x,by.z-a.z)})}
   }
   // 360 or 720 if you jumped off something (a ledge, a roof, a launch pad), span that far and are still in the air, or only just down.
-  function trickSpin(){if(!me.offHigh||(me.grounded&&clock-(me.landedAt||0)>.25))return 0;const turns=abs(me.airSpin||0)/TAU;return turns>=1.9?720:turns>=.92?360:0}
+  function trickSpin(){if(!me.offHigh||(me.grounded&&clock-(me.landedAt||0)>.25))return 0;const turns=abs(me.airSpin||0)/TAU;return turns>=3.9?1440:turns>=2.9?1080:turns>=1.9?720:turns>=.92?360:0}
   function damage(a,amount,by,info={}){
     if(!a.alive||state!=='play'||match.ending>0)return false;
     const full=a.hp>=100;if(info.blast&&has(a,'screen'))amount*=.45;
@@ -294,7 +294,7 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
       const blink=info.ads!=null;sfx.kill();if(info.head)sfx.head();
       xp('Kill',100);const medals=[];if(info.head)medals.push(['Headshot',50]);
       if(info.key==='sniper'){if(info.ads<.2)medals.push(['No scope',100]);else if(info.quick)medals.push(['Quickscope',75])}
-      if(info.spin)medals.push([info.spin+' trick shot',info.spin>=720?300:150]);if(info.air)medals.push([info.pad?'Pad shot':'Mid-air',50]);if(info.slide)medals.push(['Slide kill',25]);if(info.dist>30&&blink)medals.push(['Longshot',50]);if(info.collateral)medals.push(['Collateral',100]);if(info.wallbang)medals.push(['Wallbang',50]);
+      if(info.spin)medals.push([info.spin+' trick shot',info.spin>=1440?750:info.spin>=1080?500:info.spin>=720?300:150]);if(info.air)medals.push([info.pad?'Pad shot':'Mid-air',50]);if(info.slide)medals.push(['Slide kill',25]);if(info.dist>30&&blink)medals.push(['Longshot',50]);if(info.collateral)medals.push(['Collateral',100]);if(info.wallbang)medals.push(['Wallbang',50]);
       if(has(me,'unit')){for(const w of me.guns)w.spare=min(w.spec.spare,w.spare+w.spec.mag);me.nades=min(2,me.nades+1);me.tacs=min(2,me.tacs+1)}
       if(!match.first){match.first=true;medals.push(['First blood',50])}
       me.multi=clock-me.lastKill<4?me.multi+1:1;me.lastKill=clock;if(me.multi>1)medals.push([['','','Double kill','Triple kill','Fury kill','Frenzy kill'][min(5,me.multi)],me.multi*25]);
@@ -390,9 +390,11 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
     let spread=spec.ads+(spec.hip-spec.ads)*(1-min(1,max(0,(aimed-.45)/.4)));
     if(a===me&&g.key==='sniper'&&aimed>.55&&clock-me.adsAt<spec.aim*1.7)spread=0;   // the quickscope window
     const moving=hypot(a.vx,a.vz);if(aimed<.5){spread*=1+min(1,moving/8)*.5+(a.grounded?0:.35);if(a===me&&moves.m.stance!=='stand')spread*=.65}
+    // A trick shot is a no scope: spun off a drop and fired from the hip. The rifle holds a tight cone for it, so it lands when you are on them.
+    const noScope=aimed<.2,spun=a===me&&noScope?trickSpin():0;if(spun&&g.key==='sniper')spread=.008;
     const drift=swayNow(a),yaw=a.yaw+drift[0]+(random()-.5)*spread*2,pitch=a.pitch+drift[1]+(a===me?view.recoil:0)+(random()-.5)*spread*2;
     const dir=V(-sin(yaw)*cos(pitch),sin(pitch),-cos(yaw)*cos(pitch));
-    const info=a===me?{ads:aimed,quick:clock-me.adsAt<spec.aim+.35,air:!a.grounded,pad:a.launched,spin:trickSpin(),slide:moves.m.stance==='slide'}:{};
+    const info=a===me?{ads:aimed,quick:clock-me.adsAt<spec.aim+.35,air:!a.grounded,pad:a.launched,spin:spun,slide:moves.m.stance==='slide'}:{};
     if(spec.pellets)blast(a,origin,dir,info);else shoot(a,origin,dir,info);
     const d=me?hypot(me.x-a.x,me.z-a.z):0;sfx.shot(spec.sound,(spec.quiet?.4:1)*(a===me?1:max(0,.55-d/90)),a===me||d<.1?0:max(-.85,min(.85,((a.x-me.x)*cos(me.yaw)-(a.z-me.z)*sin(me.yaw))/d)));
     if(a===me&&a.gun.key==='shotgun')a.shotAt=clock;if(a===me&&spec.akimbo){if(left)a.fireL=clock;else a.fireR=clock}
@@ -483,7 +485,7 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
     view.rx=damp(view.rx||0,pk.rx||0,pk.rx?30:60,dt);view.ry=damp(view.ry||0,pk.ry||0,pk.ry?30:60,dt);
     let slow=1;if(pk.rx||pk.ry){const o=eyeOf(a),d=[-sin(a.yaw)*cos(a.pitch),sin(a.pitch),-cos(a.yaw)*cos(a.pitch)];for(const e of actors)if(e.team!==a.team&&e.alive){const t=raySphere(o,d,e.x,e.y+1.1,e.z,.9);if(t!=null&&sees(o,e)){slow=.6;break}}}
     view.slow=damp(view.slow||1,slow,14,dt);
-    if(abs(view.rx)>.001||abs(view.ry)>.001){const q=(1+(pk.turn||0)*.6*(1-a.ads))*view.slow*(1-.15*a.ads);turn(view.rx*3.4*q*dt,view.ry*2.4*q*dt)}
+    if(abs(view.rx)>.001||abs(view.ry)>.001){const q=(1+(pk.turn||0)*.6*(1-a.ads))*view.slow*(1-.15*a.ads);turn(view.rx*3.4*q*dt*assist()*(S.sens||1)*(!me.grounded&&Math.abs(view.rx)>.92?6.8:1),view.ry*2.4*q*dt*assist()*(S.sens||1))}
     if(a.padSprint&&(pk.lm||0)<.5)a.padSprint=false;
     if(!a.alive){a.respawn-=dt;hud.dead(camLive()?null:{...match.killer,in:a.respawn,next:a.nextClass?S.classes[S.slot].name:null});if(a.respawn<=0)spawn(a);return}
     // Aiming down the sight. Sprinting lets go of it.
@@ -574,8 +576,20 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
   }
 
   // ---------- the match ----------
+  // The way Call of Duty does it: a picture of the map you are dropping into, its name and the mode, and a bar filling.
+  function mapScreen(practice){
+    host.querySelector(':scope>.mapload')?.remove();
+    let shot='';
+    try{if(map&&map.key===S.map){camera.position.set(map.X*.95,19,map.Z*.95);camera.lookAt(0,0,0);camera.fov=62;camera.updateProjectionMatrix();composer.render(0);shot=renderer.domElement.toDataURL('image/jpeg',.84)}}catch(e){console.warn('map picture',e)}
+    const d=document.createElement('div'),el=(tag,cls,to,text)=>{const e=document.createElement(tag);e.className=cls;if(text)e.textContent=text;to.appendChild(e);return e},at=performance.now();
+    d.className='mapload';if(shot)el('div','ml-shot',d).style.backgroundImage='url('+shot+')';
+    const box=el('div','ml-text',d);el('p','ml-mode',box,practice?'Practice range':'Team deathmatch');el('h2','',box,MAPS[S.map].name);el('p','ml-say',box,MAPS[S.map].say);
+    el('p','ml-goal',box,practice?'No timer. Try anything.':'First team to '+GOAL+' kills wins');el('i','ml-bar',box);host.append(d);
+    return hold=>setTimeout(()=>{d.classList.add('out');setTimeout(()=>d.remove(),350)},Math.max(0,hold-(performance.now()-at)));
+  }
   async function startMatch(practice=false){practice=practice===true;
     const mine=++token;state='loading';fresh=null;hud.hideMenu();hud.say('Loading',MAPS[S.map].name);await loadGuns();if(mine!==token||!open)return;
+    const done=mapScreen(practice);await new Promise(r=>setTimeout(r,80));if(mine!==token||!open){done(0);return}
     makeWorld(S.map);moves=createMoves();score=[0,0];time=LENGTH;clock=0;paused=false;acc=0;view.third=false;view.fov=78;viewGuns.clear();
     const mineToy=who()%TOYS.length,others=TOYS.map((_,i)=>i).filter(i=>i!==mineToy),names=[...NAMES].sort(()=>random()-.5);
     actors=[];me=makeActor('You',0,mineToy,true);actors.push(me);
@@ -596,7 +610,7 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
     hud.drawMap(map);
     await new Promise(r=>setTimeout(r,40));if(mine!==token||!open)return;fit();
     try{warm(scene,()=>warm(vm.scene,()=>composer.render(.016)))}catch(e){console.warn('arena warm-up',e)}
-    state='pick';ready=true;
+    done(2600);state='pick';ready=true;
     chooseClass('Choose your class',toLobby,'Deploy');
   }
   // Still targets in front of you, and everything topped up.
@@ -656,15 +670,23 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
     if(state!=='play'||paused)return;if(/^(Key[WASDCRGVFTZQLE]|Arrow|Shift|Space|Tab|Digit)/.test(e.code))e.preventDefault();keys.add(e.code);if(e.repeat)return;sfx.wake();
     if(e.code==='Space')press('jump');if(e.code==='KeyC'||e.code==='ControlLeft')press('crouch');if(e.code==='KeyZ')press('down');if(e.code==='KeyR')press('reload');if(e.code==='Digit1'||e.code==='Digit2')swapPress();if(e.code==='Digit3')swap(2);if(e.code==='KeyG')press('nade');if(e.code==='KeyQ')press('flash');if(e.code==='KeyV')knife();if(e.code==='KeyF')press('left');if(e.code==='KeyE')press('inspect');if(e.code==='KeyT')view.third=!view.third;if(e.code==='Tab')wantBoard=true;if(e.code==='ShiftLeft'||e.code==='ShiftRight')moves.tapSprint()};
   const ku=e=>{keys.delete(e.code);if(!open||!me)return;if(e.code==='Space')release('jump');if(e.code==='KeyC'||e.code==='ControlLeft')release('crouch');if(e.code==='KeyG')release('nade');if(e.code==='KeyQ')release('flash');if(e.code==='KeyR')release('reload');if(e.code==='KeyF')release('left');if(e.code==='KeyE')release('inspect');if(e.code==='Tab')wantBoard=false};
+  // In the air a fast flick carries a bit further again, enough for a 1440 with quick swipes. Aiming slowly is unchanged.
+  const air=d=>me&&!me.grounded&&Math.abs(d)>20?1.35:1;
   // A quick flick turns further than a slow drag, so a thumb can spin all the way round in mid air.
-  function flick(d){return 1+Math.min(2.2,Math.max(0,Math.abs(d)-7)/9)}
+  // Follows the finger's real speed, not the size of each event, so a slow drag is exact and a flick turns the same on any phone.
+  let flickAt=0;
+  function flick(d){const now=performance.now(),ms=Math.min(60,Math.max(8,now-flickAt));flickAt=now;return 1+Math.min(2.2,Math.max(0,Math.abs(d)/ms-.6)*1.5)}
+  // Aim assist, as Call of Duty gives thumbs and sticks: the look slows a little while an enemy you can see is under the crosshair. Never for a mouse, and never mid air.
+  function assist(){if(!me||!me.grounded||state!=='play')return 1;const eye=eyeOf(me);
+    return actors.some(o=>{if(!o.alive||o.team===me.team)return false;const x=o.x-eye[0],z=o.z-eye[2],d=Math.hypot(x,z);if(d>45||d<1)return false;const off=Math.atan2(-x,-z)-me.yaw;
+      return Math.abs(Math.atan2(Math.sin(off),Math.cos(off)))<Math.atan(.8/d)&&Math.abs(Math.atan2(o.y+1-eye[1],d)-me.pitch)<Math.atan(1.3/d)&&sees(eye,o)})?.6:1}
   const md=e=>{e.stopPropagation();if(state!=='play'||paused)return;sfx.wake();
     if(e.pointerType==='mouse'){if(document.pointerLockElement!==hud.look)lock();if(e.button===0)me.mouseFire=true;if(e.button===2)me.mouseAds=true;return}
     const r=host.getBoundingClientRect(),left=e.clientX-r.left<r.width*.45;try{hud.look.setPointerCapture(e.pointerId)}catch{}
     if(left&&touch.id==null){touch.id=e.pointerId;touch.ox=e.clientX;touch.oy=e.clientY;Object.assign(hud.stick.style,{opacity:1,left:e.clientX-r.left+'px',top:e.clientY-r.top+'px'})}else if(touch.lid==null){touch.lid=e.pointerId;touch.lx=e.clientX;touch.ly=e.clientY}};
-  const mv=e=>{if(document.pointerLockElement===hud.look){if(Math.abs(e.movementX)+Math.abs(e.movementY)<500)turn(e.movementX*.0022,e.movementY*.0022);return}
+  const mv=e=>{if(document.pointerLockElement===hud.look){if(Math.abs(e.movementX)+Math.abs(e.movementY)<500)turn(e.movementX*.0022*(S.sens||1),e.movementY*.0022*(S.sens||1));return}
     if(e.pointerId===touch.id){let dx=e.clientX-touch.ox,dy=e.clientY-touch.oy;const d=hypot(dx,dy),k=55;if(d>k){dx*=k/d;dy*=k/d}touch.mx=dx/k;touch.my=dy/k;hud.stick.firstChild.style.transform=`translate(${dx}px,${dy}px)`}
-    else if(e.pointerId===touch.lid){turn((e.clientX-touch.lx)*.0062*flick(e.clientX-touch.lx),(e.clientY-touch.ly)*.0062);touch.lx=e.clientX;touch.ly=e.clientY}};
+    else if(e.pointerId===touch.lid){turn((e.clientX-touch.lx)*.0062*flick(e.clientX-touch.lx)*air(e.clientX-touch.lx)*(S.sens||1)*assist(),(e.clientY-touch.ly)*.0062*(S.sens||1)*assist());touch.lx=e.clientX;touch.ly=e.clientY}};
   const mu=e=>{if(e.pointerType==='mouse'){if(me){if(e.button===0)me.mouseFire=false;if(e.button===2)me.mouseAds=false}return}if(e.pointerId===touch.id){touch.id=null;touch.mx=touch.my=0;hud.stick.style.opacity=0;hud.stick.firstChild.style.transform=''}if(e.pointerId===touch.lid)touch.lid=null};
   const wheel=e=>{e.preventDefault();if(state==='play'&&!paused&&!match.count)swapPress()};
   const plc=()=>{if(document.pointerLockElement===hud.look)locked=true;else{if(locked&&open&&state==='play')pause();locked=false}};
@@ -697,6 +719,7 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
       // Small fixed steps keep fast bullets and jumps honest on a slow machine.
       tick(min(.05,dt));if(!open||!composer)return;
       if(armoury){const c=loadout.viewing;armoury.frame(dt,t,null,c?.gun||S.primary,true);return}
+      if(state==='loading')return;
       for(const f of map.ticks)f(t,dt);fx.tick(paused?0:dt);
       const fp=state==='play'&&me.alive&&!view.third&&!camLive();
       if(state==='lobby'){orbit+=dt*.06;const r=map.X*1.15;camera.position.set(cos(orbit+.7)*r,13+sin(orbit*1.7)*2,sin(orbit+.7)*r*.75);camera.lookAt(0,0,0);camera.fov=host.clientWidth<host.clientHeight?80:55;camera.updateProjectionMatrix();
