@@ -40,26 +40,61 @@ const send=async(url,body)=>{const r=await fetch(url,{method:'POST',credentials:
 const APPS={tiktok:'TikTok',instagram_reels:'Instagram',youtube_shorts:'YouTube'};
 
 function PostIt({e}){
-  const [info,setInfo]=useState(null),[text,setText]=useState(''),[note,setNote]=useState(''),[app,setApp]=useState('tiktok'),[url,setUrl]=useState(''),[views,setViews]=useState('');
-  useEffect(()=>{fetch('/api/episodes/'+e.id+'/post',{credentials:'same-origin'}).then(r=>r.json()).then(j=>{setInfo(j);setText(j.caption||'')}).catch(()=>setNote('Could not load the caption.'))},[e.id]);
-  const file=useRef(null);
-  // Fetched ahead so sharing still counts as a tap.
-  useEffect(()=>{fetch('/api/episodes/'+e.id+'/video',{credentials:'same-origin'}).then(r=>r.ok?r.blob():null).then(b=>{if(b)file.current=new File([b],'video-'+e.id+'.mp4',{type:'video/mp4'})}).catch(()=>{})},[e.id]);
-  const share=async()=>{
-    navigator.clipboard?.writeText(text).catch(()=>{});
-    if(file.current&&navigator.canShare?.({files:[file.current]})){try{await navigator.share({files:[file.current],text});setNote('Caption copied too.')}catch{}}
-    else{const a=document.createElement('a');a.href='/api/episodes/'+e.id+'/video';a.download='video-'+e.id+'.mp4';a.click();setNote('Video downloading. Caption copied.')}
+  const [info,setInfo]=useState(null),[drafts,setDrafts]=useState({}),[note,setNote]=useState(''),[app,setApp]=useState('tiktok'),[url,setUrl]=useState(''),[views,setViews]=useState('');
+  const [busy,setBusy]=useState(''),[prepared,setPrepared]=useState(false),[error,setError]=useState('');
+  const file=useRef(null),prep=useRef(null),alive=useRef(false),operation=useRef(false);
+  const base='/api/episodes/'+e.id;
+  useEffect(()=>{alive.current=true;const ctrl=new AbortController();setInfo(null);setDrafts({});setPrepared(false);file.current=null;
+    fetch(base+'/post',{credentials:'same-origin',cache:'no-store',signal:ctrl.signal}).then(async r=>{const j=await r.json();if(!r.ok)throw Error(j.detail||j.error||'Could not load posting details');return j}).then(j=>{if(!ctrl.signal.aborted&&alive.current){setInfo(j);setError('')}}).catch(x=>{if(!ctrl.signal.aborted&&alive.current)setError(x.message||'Could not load caption.')});
+    return()=>{alive.current=false;ctrl.abort();prep.current?.abort();file.current=null;operation.current=false}},[e.id]);
+  const saved=info?.captions?.[app],text=drafts[app]??saved?.caption??info?.caption??'',dirty=Object.hasOwn(drafts,app)&&text!==(saved?.caption??info?.caption??'');
+  const ready=info?.delivery_ready===true,sha=info?.render_sha256,cap=16*1024*1024;
+  const sharePossible=ready&&Number.isSafeInteger(info?.video_bytes)&&info.video_bytes>0&&info.video_bytes<=cap&&typeof navigator.share==='function'&&typeof navigator.canShare==='function'&&!!globalThis.crypto?.subtle;
+  const saveCaption=async()=>{if(operation.current||!ready||!text.trim())return;operation.current=true;setBusy('caption');setNote('');setError('');
+    const platform=app;try{const j=await send(base+'/caption',{platform,caption:text,render_sha256:sha});if(alive.current){setInfo(j);setDrafts(old=>{const copy={...old};delete copy[platform];return copy});setNote('Saved '+APPS[platform]+' caption for this exact video.')}}
+    catch(x){if(alive.current)setError(x.message)}finally{operation.current=false;if(alive.current)setBusy('')}};
+  const copy=async()=>{try{if(!navigator.clipboard?.writeText)throw Error();await navigator.clipboard.writeText(text);setNote('Caption copied.')}catch{setNote('Clipboard unavailable. Select the caption and copy it manually.')}};
+  const prepare=async()=>{
+    if(operation.current||!sharePossible)return;operation.current=true;setBusy('prepare');setNote('');setError('');setPrepared(false);file.current=null;
+    const c=new AbortController();prep.current=c;let reader;
+    try{
+      const r=await fetch(base+'/video',{credentials:'same-origin',cache:'no-store',signal:c.signal});
+      if(!r.ok||!r.body||!r.headers.get('content-type')?.startsWith('video/'))throw Error('Video unavailable for sharing.');
+      const declared=Number(r.headers.get('content-length')||0);if(declared&&declared!==info.video_bytes)throw Error('Video size changed. Refresh the episode.');
+      reader=r.body.getReader();let size=0;const chunks=[];
+      while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>cap||size>info.video_bytes){await reader.cancel();throw Error('Video exceeds the safe share limit. Use Download instead.')}chunks.push(value)}
+      if(size!==info.video_bytes)throw Error('Video size changed. Refresh the episode.');
+      const blob=new Blob(chunks,{type:r.headers.get('content-type').split(';')[0]});
+      const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer())),b=>b.toString(16).padStart(2,'0')).join('');
+      if(digest!==sha)throw Error('Video hash does not match the approved render. Refresh before sharing.');
+      const candidate=new File([blob],'video-'+e.id+(blob.type==='video/webm'?'.webm':blob.type==='video/quicktime'?'.mov':'.mp4'),{type:blob.type});
+      if(!navigator.canShare({files:[candidate]}))throw Error('This phone cannot share the prepared video. Use Download instead.');
+      if(alive.current&&!c.signal.aborted){file.current={file:candidate,sha};setPrepared(true);setNote('Video verified and ready. Tap Share video to open the phone share sheet.')}
+    }catch(x){if(alive.current&&!c.signal.aborted)setError(x.message||'Could not prepare the video. Use Download instead.')}
+    finally{try{reader?.releaseLock()}catch{}operation.current=false;if(alive.current)setBusy('')}
   };
-  const record=async ev=>{ev.preventDefault();try{setInfo(await send('/api/episodes/'+e.id+'/posted',{platform:app,url,views}));setUrl('');setViews('');setNote('Saved.')}catch(x){setNote(x.message)}};
+  const share=async()=>{
+    if(!file.current||file.current.sha!==sha||dirty||operation.current)return;
+    try{await navigator.share({files:[file.current.file],text});setNote('Share sheet finished. Confirm any post in the destination app.')}catch(x){setNote(x.name==='AbortError'?'Sharing cancelled.':'The phone could not share the video. Use Download instead.')}
+    finally{file.current=null;setPrepared(false)}
+  };
+  const record=async ev=>{ev.preventDefault();if(operation.current)return;operation.current=true;setBusy('record');setError('');
+    try{const j=await send(base+'/posted',{platform:app,url,views});if(alive.current){setInfo(j);setUrl('');setViews('');setNote('Manual post record saved. Views are not verified.')}}catch(x){if(alive.current)setError(x.message)}finally{operation.current=false;if(alive.current)setBusy('')}};
   return <div className="post-it"><h3>Post it</h3>
-    <textarea rows="5" value={text} onChange={v=>setText(v.target.value)} aria-label="Caption"/>
+    {error&&<p role="alert">{error}</p>}
+    <label>Platform <select value={app} onChange={v=>setApp(v.target.value)} disabled={!!busy} aria-label="App">{Object.entries(APPS).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
+    <textarea rows="5" value={text} maxLength={1800} onChange={v=>setDrafts(d=>({...d,[app]:v.target.value}))} aria-label="Caption" disabled={!info||!!busy}/>
+    <small>{saved?.saved&&!dirty?'Saved caption for this approved render':dirty?'Unsaved caption changes':'Suggested caption'} · {text.length}/1,800</small>
+    <div className="row"><button className="btn primary" disabled={!ready||!!busy||!text.trim()||(!dirty&&saved?.saved)} onClick={saveCaption}>{busy==='caption'?'Saving…':'Save caption'}</button><button className="btn outline" disabled={!text} onClick={copy}>Copy caption</button></div>
     <p className="muted">The voice is computer made. If the app offers an AI label, switch it on before you post.</p>
-    <button className="btn primary wide" onClick={share}>Share video and copy caption</button>
-    {info?.posted?.map(p=><p key={p.platform}>Posted on {APPS[p.platform]}{p.views!=null?', '+p.views+' views':''} {p.url&&<a href={p.url} target="_blank" rel="noreferrer">open</a>}</p>)}
-    <form onSubmit={record}><select value={app} onChange={v=>setApp(v.target.value)} aria-label="App">{Object.entries(APPS).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select>
-      <input value={url} onChange={v=>setUrl(v.target.value)} placeholder="Link to the post" aria-label="Link to the post"/>
-      <input value={views} onChange={v=>setViews(v.target.value)} placeholder="Views" inputMode="numeric" aria-label="Views"/>
-      <button className="btn outline">Mark as posted</button></form>
+    <a className="btn primary wide" href={base+'/video'} download>Download video</a>
+    {ready&&<a className="btn outline wide" href={base+'/delivery.zip'} download>Download delivery packet (metadata only)</a>}
+    {sharePossible?prepared?<button className="btn outline wide" disabled={!!busy||dirty||!saved?.saved} onClick={share}>Share verified video</button>:<button className="btn outline wide" disabled={!!busy||dirty||!saved?.saved} onClick={prepare}>{busy==='prepare'?'Preparing and checking video…':'Prepare phone share (up to 16 MB)'}</button>:<p className="muted">Use Download and Copy caption separately. Native file sharing is not available for this device or video size.</p>}
+    {info&&!ready&&<p className="muted">Caption saving and delivery packet require an available, approved full-quality video.</p>}
+    {info?.posted?.map(p=><p key={p.platform}>Recorded on {APPS[p.platform]}{p.views!=null?', '+p.views+' views (manual, unverified)':''} {p.url&&<a href={p.url} target="_blank" rel="noreferrer">open</a>}</p>)}
+    <form onSubmit={record}><input value={url} onChange={v=>setUrl(v.target.value)} placeholder="Link to the post" aria-label="Link to the post"/>
+      <input value={views} onChange={v=>setViews(v.target.value)} placeholder="Manual views (unverified)" inputMode="numeric" aria-label="Manual views (unverified)"/>
+      <button className="btn outline" disabled={!!busy||!info}>Record as posted manually</button></form>
     {note&&<p role="status">{note}</p>}
   </div>;
 }
@@ -81,7 +116,7 @@ function Kit(){
 
 function NewIdea({onMade}){
   const [idea,setIdea]=useState(''),[note,setNote]=useState('');
-  const go=async e=>{e.preventDefault();try{const j=await send('/api/ideas/own',{idea});setIdea('');onMade(j.episode_id)}catch(x){setNote(x.message)}};
+  const go=async e=>{e.preventDefault();try{const j=await send('/api/ideas/own',{idea});setIdea('');if(Number.isSafeInteger(j.episode_id)&&j.episode_id>0)onMade(j.episode_id);else if(j.queued&&j.brief_id!=null)setNote(j.say||'Queued as a World Story creative brief. Open World Story to follow the writer.');else setNote('The studio has not confirmed an episode or brief. Refresh before trying again.')}catch(x){setNote(x.message)}};
   return <section className="panel"><h2>Your idea</h2><form className="post-it" onSubmit={go}><textarea rows="3" value={idea} onChange={e=>setIdea(e.target.value)} placeholder="A parking meter that will only accept compliments" aria-label="Describe your idea"/><button className="btn primary wide">Put it on the line</button></form>{note&&<p role="status">{note}</p>}</section>;
 }
 

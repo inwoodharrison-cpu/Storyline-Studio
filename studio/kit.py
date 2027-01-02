@@ -31,6 +31,10 @@ def init(store):
         c.execute("""CREATE TABLE IF NOT EXISTS posted(
           id INTEGER PRIMARY KEY, episode_id INTEGER NOT NULL, platform TEXT NOT NULL, url TEXT NOT NULL,
           views INTEGER, created_at TEXT NOT NULL, UNIQUE(episode_id,platform))""")
+        c.execute("""CREATE TABLE IF NOT EXISTS post_captions(
+          episode_id INTEGER NOT NULL REFERENCES episodes(id), platform TEXT NOT NULL,
+          render_sha256 TEXT NOT NULL, caption TEXT NOT NULL, updated_at TEXT NOT NULL,
+          PRIMARY KEY(episode_id,platform,render_sha256))""")
         for key, name in CAST_NAMES.items():
             c.execute("INSERT OR IGNORE INTO kit_items(kind,key,name,recipe,status,created_at) VALUES('cast',?,?,?,?,?)",
                       ("cast:" + key, name, json.dumps({"lead": key, "look": LOOK}), "approved" if key in NEWCOMERS else "new", utc_now()))  # the owner has already said yes to the newcomers
@@ -158,6 +162,21 @@ ASKS = ("Send this to someone it has happened to.", "Has this ever happened to y
         "Tag the person who would do this.", "Be honest, how far would you have gone?")
 
 
+def _credits(episode):
+    # The legacy in-game camera records renderer="game_studio" rather than
+    # a renderer metadata dictionary. It has no conditional rig/voice labels.
+    render=episode.get("render") or {};metadata=render.get("metadata") or {}
+    renderer=metadata.get("renderer") if isinstance(metadata,dict) else None
+    if not isinstance(renderer,dict):return []
+    from studio.social_queue import required_credits
+    # Preserve required narration attribution even if an old record lacks
+    # the optional cast list.
+    cast=renderer.get("character_ids")
+    normalized={**episode,"render":{**render,"metadata":{**metadata,"renderer":{**renderer,
+                "character_ids":cast if isinstance(cast,(list,tuple)) else []}}}}
+    return required_credits(normalized)
+
+
 def caption(episode):
     """The opening line, a question people want to answer, and tags about this video."""
     from studio.things import mentioned
@@ -165,12 +184,7 @@ def caption(episode):
     hook = re.split(r"(?<=[.?!])\s", story)[0]
     about = list(dict.fromkeys(mentioned(story)))[:2]
     tags = ["#whattodoif", "#comedy", "#animation", "#britishhumour"] + ["#" + w.replace("_", "") for w in about]
-    credits = []
-    try:
-        from studio.social_queue import required_credits
-        credits = required_credits(episode)
-    except (KeyError, TypeError):
-        pass
+    credits = _credits(episode)
     from studio.igtools import clean
     body = [clean(hook[:200]), ASKS[episode["id"] % len(ASKS)]]
     return "\n".join([*body, ".", " ".join(tags), *credits])[:1800]
@@ -189,12 +203,62 @@ def best_lines(store, limit=3):
     return out
 
 
+def _delivery_ready(store, episode):
+    """Cheap read-only availability indicator; save/export additionally hash the exact file."""
+    r=episode.get("render") or {}
+    if (episode.get("approval") or {}).get("decision")!="approved" or (r.get("metadata") or {}).get("quality")!="full":
+        return False
+    try:
+        path=(store.render_root/r["path"]).resolve()
+        return bool(re.fullmatch(r"[0-9a-f]{64}",r["sha256"]) and path.is_relative_to(store.render_root)
+                    and path.is_file() and path.stat().st_size==r["bytes"] and r["bytes"]>0)
+    except (OSError,TypeError,KeyError,ValueError):return False
+
+
+def _caption_rows(c, episode):
+    sha=(episode.get("render") or {}).get("sha256")
+    rows={r["platform"]:dict(r) for r in c.execute(
+        "SELECT platform,caption,updated_at FROM post_captions WHERE episode_id=? AND render_sha256=?",(episode["id"],sha))}
+    default=caption(episode)
+    return {p:{"caption":rows[p]["caption"] if p in rows else default,
+               "saved":p in rows,"updated_at":rows[p]["updated_at"] if p in rows else None} for p in PLATFORMS}
+
+
 def post_view(store, episode_id):
     init(store)
-    episode = store.get_episode(episode_id)
     with store.connect() as c:
-        done = [dict(r) for r in c.execute("SELECT platform,url,views FROM posted WHERE episode_id=?", (episode_id,))]
-    return {"caption": caption(episode), "posted": done}
+        episode=store._episode(c,episode_id)
+        done = [{**dict(r),"verified":False} for r in c.execute("SELECT platform,url,views FROM posted WHERE episode_id=?", (episode_id,))]
+        captions=_caption_rows(c,episode)
+    r=episode.get("render") or {}
+    return {"caption":caption(episode),"captions":captions,"posted":done,"metrics_verified":False,
+            "episode_id":episode_id,"render_sha256":r.get("sha256"),"video_bytes":r.get("bytes"),
+            "delivery_ready":_delivery_ready(store,episode)}
+
+
+def save_caption(store, episode_id, payload):
+    """Persist a manual platform caption for the exact approved full artifact."""
+    if not isinstance(payload,dict) or payload.get("platform") not in PLATFORMS:
+        raise WorkflowError("Choose TikTok, Instagram or YouTube.")
+    p=payload["platform"];value=payload.get("caption");wanted=payload.get("render_sha256")
+    if not isinstance(value,str) or not value.strip() or len(value)>1800:
+        raise WorkflowError("Caption must be 1–1800 characters.")
+    value=value.strip()
+    from studio.social_queue import checked_path
+    init(store);episode=store.get_episode(episode_id)
+    if not _delivery_ready(store,episode):raise WorkflowError("Approve an available full-quality video first.")
+    path,sha=checked_path(store,episode)
+    if wanted!=sha:raise WorkflowError("The approved video changed. Refresh before saving.")
+    for credit in _credits(episode):
+        if credit not in value:value+="\n"+credit
+    if len(value)>1800:raise WorkflowError("Leave room for the required creator credits (1800 characters total).")
+    with store.connect(True) as c:
+        latest=store._episode(c,episode_id)
+        if (latest.get("render") or {}).get("sha256")!=sha or latest.get("approval")!=episode.get("approval") or not _delivery_ready(store,latest):
+            raise WorkflowError("The approved video changed. Refresh before saving.")
+        c.execute("INSERT INTO post_captions VALUES(?,?,?,?,?) ON CONFLICT(episode_id,platform,render_sha256) DO UPDATE SET caption=excluded.caption,updated_at=excluded.updated_at",
+                  (episode_id,p,sha,value,utc_now()))
+    return post_view(store,episode_id)
 
 
 def mark_posted(store, episode_id, platform, url, views=None):

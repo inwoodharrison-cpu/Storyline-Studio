@@ -23,7 +23,7 @@ import zipfile
 VERSION=1
 TABLES=frozenset("""sources episodes events metric_posts metrics milestones render_job_attempts
 studio_growth_manual studio_autopilot studio_daily_runs world_writer_jobs world_worker
-world_writer_attempts world_batch_days
+world_writer_attempts world_batch_days world_briefs post_captions
 social_jobs kit_items posted edit_notes post_plan agent_orders character_approvals
 episode_cast character_builds walk_xp walk_save""".split())
 MAX_RECORDS=5000
@@ -206,6 +206,8 @@ def _neutralize(c):
         if "lease_id" in {r[1] for r in c.execute("PRAGMA table_info(world_writer_jobs)")}:
             c.execute("UPDATE world_writer_jobs SET lease_id=NULL,claimed_at=NULL")
         changes["writer_jobs_paused"]=c.execute("""UPDATE world_writer_jobs SET state='failed',error='Restored copy: review and resubmit pending request' WHERE state IN ('requested','claimed')""").rowcount
+    if "world_briefs" in tables:
+        changes["owner_briefs_paused"]=c.execute("""UPDATE world_briefs SET state='failed',error='Restored copy: review and retry the original brief' WHERE state IN ('queued','writing')""").rowcount
     if "world_worker" in tables:
         changes["worker_heartbeats_removed"]=c.execute("DELETE FROM world_worker").rowcount
     if "social_jobs" in tables:

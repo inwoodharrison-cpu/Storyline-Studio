@@ -19,7 +19,7 @@ def plan_fixture():
         "Everyone gives him another coin so he can rescue the trapped shoppers.",
         "He floats above the street with the chair balanced underneath him.",
         "The shopkeeper says he has made enough money for a larger shop.",
-        "Grandad smiles and walks away. He just wanted a bigger chair."
+        "Grandad smiles and walks away. He just wanted a bigger chair, so Grandma could finally sit beside him in comfort."
     ]
     cast=["ears","ginger","wide","pine","grandad"]
     out=[]
@@ -59,7 +59,9 @@ class WorldStoryTests(unittest.TestCase):
         self.assertTrue(attempt>0)
         self.store.finish_render_job(attempt,"interrupted")
         with self.assertRaises(WorkflowError):self.store.start_render_job(e["id"],"full","kokoro")
-        self.assertEqual(self.pipeline.status()["queued_scripts"],1)
+        self.assertEqual(self.pipeline.status()["interrupted"],1)
+        self.assertTrue(self.pipeline.status()["recent"][0]["retryable"])
+        self.assertIsNone(world_story.eligible(self.store,self.style))
         f=factory.view(self.store,{},needs_ok=self.style.needs_ok)
         self.assertEqual(f["episodes"][0]["format"],"world");self.assertFalse(f["episodes"][0]["needs_ok"])
         # Attempt to use old script-only editor is refused, not silently converted.
