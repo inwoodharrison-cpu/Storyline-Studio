@@ -119,7 +119,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
     const spawn=()=>{if(mode!=='pick')return;sound.wake();sound.reel();mode='spawn';since=0;setPhase('play');canvas.style.cursor='';
       const face=stage.close(me);
       cast=all.filter(c=>c!==me);cast.forEach((c,i)=>{const at=ROAM[(i*2+1)%ROAM.length];c.g.position.set(at[0],0,at[1]);c.g.visible=true;c.shade.position.y=.09;c.call=c.wave=c.due=0});
-      Object.assign(player,{x:STAGE.x,z:STAGE.z,y:me.g.position.y,vx:0,vz:0,vy:7.4,grounded:false,face,on:null,board:false,slide:0});const reach=2.3+me.t.info.height*1.4;Object.assign(cam,{yaw:0,pitch:.24,dist:reach,arm:reach});focus.set(player.x,1.5,player.z);from.copy(camera.position);fromAim.copy(stage.aim);game.travel('backlot',{x:0,y:0,z:11,yaw:0})};
+      Object.assign(player,{x:STAGE.x,z:STAGE.z,y:me.g.position.y,vx:0,vz:0,vy:7.4,grounded:false,face,on:null,board:false,slide:0});const reach=2.3+me.t.info.height*1.4;Object.assign(cam,{yaw:0,pitch:.24,dist:reach,arm:reach});focus.set(player.x,1.5,player.z);from.copy(camera.position);fromAim.copy(stage.aim);game.travel('backlot',{x:0,y:13,z:18,yaw:0})};
     const from=new THREE.Vector3(),fromAim=new THREE.Vector3(),aim=new THREE.Vector3(),toward=new THREE.Vector3();
     const dust=[...Array(14)].map(()=>{const m=new THREE.Mesh(new THREE.SphereGeometry(.16,8,6),new THREE.MeshBasicMaterial({color:'#f7e3c4',transparent:true,opacity:0,depthWrite:false}));scene.add(m);return{m,life:0}});let puffAt=0;
     const keys=new Set(),stickV={x:0,y:0};let raf=0,last=performance.now(),slow=0,frames=0,near=null,nearKey='';

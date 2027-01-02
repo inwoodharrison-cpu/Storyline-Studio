@@ -17,7 +17,7 @@ const H=-PI/2;
 // Every place: its spot on the map, and where fast travel puts you (world, x, z, the way you face).
 const gate=i=>{const a=(i-2.5)*.5,g=sin(a),c=cos(a),x=g*29,z=5-c*29;return{at:[g*3.8,.5-c*3.5],to:['backlot',x-g*6,z+c*6,a*-1+0]}};
 export const PLACES_ON_MAP=[
-  {id:'plaza',name:'Spawn plaza',say:'The middle of the city',color:GLOW,at:[0,.4],to:['backlot',0,11,0],r:1.2},
+  {id:'plaza',name:'Spawn plaza',say:'The middle of the city',color:GLOW,at:[0,.4],to:['backlot',0,18,0],r:1.2},
   {id:'factory',name:'The Factory',say:'Where everything gets made',color:ORANGE,at:[1,-9.4],to:['factory'],r:2},
   {id:'tower',name:'The Tower',say:'The factory yard and the spiral',color:GLOW,at:[-4.2,-10.9],to:['backlot',-18,-80,.6],r:1.1},
   {id:'cafe',name:'Cafe',say:'Sit down for a coffee',color:'#ffb45e',at:[-2.9,-6],to:['backlot',-27,-49,0]},
