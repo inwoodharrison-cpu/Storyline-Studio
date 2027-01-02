@@ -1,6 +1,10 @@
 // Most sounds are made on the spot; the board's boost is recorded (Earshot library). Each world has its own tune.
 import boostGo from './sfx/boost_go.ogg?url';
 import boostLoop from './sfx/boost_loop.ogg?url';
+import stepStone from './sfx/step_stone.ogg?url';
+import stepSoft from './sfx/step_soft.ogg?url';
+import whooshSoft from './sfx/whoosh_soft.ogg?url';
+import thud from './sfx/thud.ogg?url';
 const TUNES={
   backlot:{bpm:104,root:48,scale:[0,2,4,7,9],wave:'triangle',chords:[0,-3,5,7]},breakfast:{bpm:118,root:53,scale:[0,2,4,7,9],wave:'triangle',chords:[0,5,-3,7]},garden:{bpm:96,root:50,scale:[0,2,4,7,9],wave:'sine',chords:[0,-3,-5,2]},
   pillows:{bpm:78,root:55,scale:[0,2,4,7,11],wave:'sine',chords:[0,-4,-7,-2]},laundry:{bpm:126,root:48,scale:[0,2,5,7,9],wave:'square',chords:[0,5,0,7]},neon:{bpm:112,root:45,scale:[0,3,5,7,10],wave:'sawtooth',chords:[0,-4,3,-2]},boss:{bpm:148,root:40,scale:[0,1,3,7,8],wave:'sawtooth',chords:[0,0,1,-2]}};
@@ -22,9 +26,17 @@ export function noises(on,music){
     if(on_&&!jet&&loop){const src=c.createBufferSource(),g=c.createGain();src.buffer=loop;src.loop=true;g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(.5,at+.18);src.connect(g).connect(out);src.start();jet={src,g}}
     else if(!on_&&jet){const old=jet;jet=null;old.g.gain.cancelScheduledValues(at);old.g.gain.setValueAtTime(old.g.gain.value,at);old.g.gain.linearRampToValueAtTime(0,at+.3);old.src.stop(at+.35)}
   }
+  // Moving about uses recordings, never the same pitch twice, so running does not tick like a clock.
+  const FEET={stone:stepStone,soft:stepSoft,whoosh:whooshSoft,thud};
+  const hear=(name,vol,rate=1,low=0)=>{const c=ready();if(!c)return false;const b=clip(name,FEET[name]);if(!b)return false;const s=c.createBufferSource(),g=c.createGain();s.buffer=b;s.playbackRate.value=rate*(.92+Math.random()*.16);g.gain.value=vol;
+    if(low){const f=c.createBiquadFilter();f.type='lowpass';f.frequency.value=low;s.connect(f).connect(g)}else s.connect(g);g.connect(out);s.start();return true};
+  let foot=0;
   let lastCoin=0,coinRun=0;
-  return{wake:ready,
-    step:run=>puff((run?900:620)*(.85+Math.random()*.3),.09,run?.22:.14),jump:()=>tone(220,480,.18,.12,'triangle'),flip:()=>{tone(330,760,.2,.12,'triangle');puff(1400,.18,.1,{to:3000,type:'bandpass'})},land:()=>puff(300,.16,.35),
+  return{wake:()=>{const c=ready();if(c)for(const[n,u]of Object.entries(FEET))clip(n,u);return c},
+    step:run=>{foot^=1;hear(foot?'soft':'stone',run?.2:.12,foot?.95:.82,run?2600:1800)},
+    jump:()=>{hear('whoosh',.22,1.15,3200);hear('soft',.22,.8,1400)},flip:()=>{hear('whoosh',.3,1.5);tone(520,700,.16,.025)},land:()=>{hear('thud',.3,.8,1200);hear('soft',.2,.75,1600)},
+    // A slide is one long skid of boot on floor, fading as you slow.
+    slide:()=>{hear('whoosh',.25,.7,2400);puff(1500,.75,.2,{to:280,type:'bandpass',q:.9});puff(420,.6,.14,{to:120})},
     reel:()=>[660,880,1320].forEach((f,i)=>tone(f,f,.18,.1,'sine',i*.07)),open:()=>tone(420,700,.12,.09,'triangle'),hi:()=>{tone(520,780,.14,.1,'square');tone(780,620,.16,.08,'square',.13)},horn:()=>{tone(311,300,.5,.13,'sawtooth');tone(392,380,.5,.1,'sawtooth')},
     // Coins in a row climb the scale.
     coin(){const n=performance.now();coinRun=n-lastCoin<900?Math.min(coinRun+1,11):0;lastCoin=n;const f=hz(76+[0,2,4,5,7,9,11,12,14,16,17,19][coinRun]);tone(f,f,.1,.09,'square');tone(f*1.5,f*1.5,.16,.07,'square',.05)},

@@ -13,6 +13,7 @@ import {createLoadout} from './loadout.js';
 import {createGear,COUNT,ITEM} from './gear.js';
 import {MOVES,moveName} from './tricks.js';
 import {createArmoury} from './armoury.js';
+import {warm} from '../walkWarm.js';
 import {buildArenaMap,MAPS} from './maps.js';
 import {createNav,think,SKILL,NAMES} from './bots.js';
 import {createSfx} from './sfx.js';
@@ -87,6 +88,7 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
   // ---------- effects ----------
   function makeFx(scene,disposables,flare){
     const dot=(()=>{const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d'),r=g.createRadialGradient(32,32,0,32,32,32);r.addColorStop(0,'#fff');r.addColorStop(.35,'rgba(255,255,255,.6)');r.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=r;g.fillRect(0,0,64,64);return new THREE.CanvasTexture(c)})();
+    const lamps=[0,1,2].map(()=>{const l=new THREE.PointLight('#fff',0,12,2);l.userData.t=0;scene.add(l);return l});let lamp=0;
     const live=[],wait=[],add=(o,life,tick)=>{scene.add(o);live.push({o,life,max:life,tick})};
     const traceGeo=new THREE.BoxGeometry(1,1,1),holeC=document.createElement('canvas');holeC.width=holeC.height=64;{const g=holeC.getContext('2d'),r=g.createRadialGradient(32,32,0,32,32,32);r.addColorStop(0,'rgba(0,0,0,.95)');r.addColorStop(.25,'rgba(15,12,18,.9)');r.addColorStop(.45,'rgba(120,130,160,.35)');r.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=r;g.fillRect(0,0,64,64);g.strokeStyle='rgba(0,0,0,.55)';for(let i=0;i<9;i++){g.beginPath();g.moveTo(32,32);g.lineTo(32+cos(i*2.4)*(14+i*2),32+sin(i*2.4)*(14+i*2));g.stroke()}}
     const holeTex=new THREE.CanvasTexture(holeC),holeGeo=new THREE.PlaneGeometry(.17,.17),holeMat=new THREE.MeshBasicMaterial({map:holeTex,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}),holes=[];
@@ -107,9 +109,9 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
       flash(p){const s=new THREE.Sprite(new THREE.SpriteMaterial({map:flare,color:new THREE.Color(3,2.2,1.4),transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));s.position.copy(p);s.scale.setScalar(.55);s.material.rotation=random()*6;add(s,.05)},
       boom(x,y,z,r,color){burst(x,y+.3,z,color,90,r*1.6,.22,7,.7);burst(x,y+.3,z,'#fff1c0',40,r*2.4,.1,14,.5);for(let i=0;i<9;i++)puff(x+(random()-.5)*r*.6,y+.4+random(),z+(random()-.5)*r*.6,'#2b2f45',1.2,2.2,1.4+random(),.55);
         const m=new THREE.MeshBasicMaterial({color:new THREE.Color(color).multiplyScalar(2),transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}),o=new THREE.Mesh(new THREE.SphereGeometry(1,24,16),m);o.position.set(x,y+.4,z);add(o,.28,e=>{const k=1-e.life/e.max;o.scale.setScalar(.4+k*r*.8);m.opacity=(1-k)*.8});
-        const l=new THREE.PointLight(color,300,r*4,2);l.position.set(x,y+1.4,z);add(l,.25,e=>l.intensity=300*e.life/e.max)},
+        const l=lamps[lamp++%lamps.length];l.color.set(color);l.distance=r*4;l.position.set(x,y+1.4,z);l.userData.t=.25},
       strike(x,y,z){const m=new THREE.MeshBasicMaterial({color:new THREE.Color('#46b4ff').multiplyScalar(2.6),transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}),o=new THREE.Mesh(new THREE.CylinderGeometry(.5,.5,40,16,1,true),m);o.position.set(x,y+20,z);add(o,.6,e=>{m.opacity=e.life/e.max;o.scale.x=o.scale.z=.3+e.life/e.max})},
-      tick(dt){for(let i=wait.length-1;i>=0;i--)if((wait[i].t-=dt)<=0)wait.splice(i,1)[0].arrive();for(let i=live.length-1;i>=0;i--){const e=live[i];e.life-=dt;if(e.life<=0){scene.remove(e.o);e.o.geometry&&e.o.geometry!==traceGeo&&e.o.geometry.dispose?.();e.o.material?.dispose?.();live.splice(i,1)}else e.tick?.(e,dt)}}};
+      tick(dt){for(const l of lamps){l.userData.t=max(0,l.userData.t-dt);l.intensity=1200*l.userData.t}for(let i=wait.length-1;i>=0;i--)if((wait[i].t-=dt)<=0)wait.splice(i,1)[0].arrive();for(let i=live.length-1;i>=0;i--){const e=live[i];e.life-=dt;if(e.life<=0){scene.remove(e.o);e.o.geometry&&e.o.geometry!==traceGeo&&e.o.geometry.dispose?.();e.o.material?.dispose?.();live.splice(i,1)}else e.tick?.(e,dt)}}};
   }
 
   // ---------- people ----------
@@ -565,7 +567,7 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
 
   // ---------- the match ----------
   async function startMatch(practice=false){practice=practice===true;
-    const mine=++token;state='loading';hud.hideMenu();hud.say('Loading',MAPS[S.map].name);await loadGuns();if(mine!==token||!open)return;
+    const mine=++token;state='loading';fresh=null;hud.hideMenu();hud.say('Loading',MAPS[S.map].name);await loadGuns();if(mine!==token||!open)return;
     makeWorld(S.map);moves=createMoves();score=[0,0];time=LENGTH;clock=0;paused=false;acc=0;view.third=false;view.fov=78;viewGuns.clear();
     const mineToy=who()%TOYS.length,others=TOYS.map((_,i)=>i).filter(i=>i!==mineToy),names=[...NAMES].sort(()=>random()-.5);
     actors=[];me=makeActor('You',0,mineToy,true);actors.push(me);
@@ -583,7 +585,10 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
     for(const a of actors)spawn(a,true);
     gear=createGear({scene,fx,sfx,actors,me,match,hud,trace,heightOf,eyeOf,damage,explode,flash,smoke,xp});
     if(practice)standTargets();hud.range(null);
-    hud.drawMap(map);state='pick';ready=true;
+    hud.drawMap(map);
+    await new Promise(r=>setTimeout(r,40));if(mine!==token||!open)return;fit();
+    try{warm(scene,()=>warm(vm.scene,()=>composer.render(.016)))}catch(e){console.warn('arena warm-up',e)}
+    state='pick';ready=true;
     chooseClass('Choose your class',toLobby,'Deploy');
   }
   // Still targets in front of you, and everything topped up.
@@ -600,7 +605,10 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
   }
   const menus={who:()=>whoName(who()),card:myCard,tag(v){S.tag=v.slice(0,14);save(S)},knifeCamo(k){sfx.ui();S.kcamo={...S.kcamo,[S.knife]:k};save(S)},wear(k,v){sfx.ui();S[k]=v;save(S)},loadout:()=>{sfx.ui();openLoadout()},set(k,v){sfx.ui();S[k]=v;save(S);if(k==='map')preview();hud.lobby(S,menus)},start:()=>startMatch(),practice:()=>startMatch(true),leave:()=>onExit()};
   // The menu shows the chosen map turning behind it, with your gun in front.
-  async function preview(){const mine=++token;await loadGuns();if(mine!==token||!open||state!=='lobby')return;makeWorld(S.map);orbit=0;previewGun()}
+  let fresh=null; // a map already built and waiting, so the lobby opens on it at once
+  async function preview(){const mine=++token;await loadGuns();if(mine!==token||!open||state!=='lobby')return;if(fresh!==S.map)makeWorld(S.map);fresh=null;orbit=0;previewGun()}
+  // Called while the game is still loading: the guns, the map and its shaders.
+  async function prepare(){await loadGuns();if(open)return;makeWorld(S.map);camera.position.set(map.X,14,map.Z*.75);camera.lookAt(0,0,0);composer.setSize(renderer.domElement.width,renderer.domElement.height,false);warm(scene,()=>composer.render(.016));sized[0]=sized[1]=0;fresh=S.map}
   let showcase=null;
   function previewGun(){if(!vm)return;const camo=S.camo[S.primary]||'stock';showcase=makeGun(S.primary);showcase.camo(unlocked(S,S.primary,camo)?camo:'stock');showcase.attach(S.classes[S.slot].att);vm.scene.children.filter(o=>o.userData.show).forEach(o=>vm.scene.remove(o));showcase.root.userData.show=true;vm.scene.add(showcase.root)}
   function toLobby(){shutArmoury();useChar(S,'c'+who()%TOYS.length);save(S);hud.count(null);hud.range(null);hud.trick(0);hud.killcam(null);hud.flash(0);hud.nades([]);state='lobby';paused=false;hud.playing(false);hud.scoreboard(null);hud.dead(null);unlock();hud.lobby(S,menus);preview()}
@@ -666,7 +674,8 @@ export function createArena(renderer,host,{onExit,who=()=>0,whoName=i=>'Director
   return{
     get open(){return open},get playing(){return open&&state==='play'&&!paused},get state(){return state},
     show(){if(open)return;open=true;host.hidden=false;addEventListener('keydown',kd);addEventListener('keyup',ku);document.addEventListener('pointerlockchange',plc);sfx.wake();toLobby()},
-    hide(){if(!open)return;open=false;token++;state='off';host.hidden=true;removeEventListener('keydown',kd);removeEventListener('keyup',ku);document.removeEventListener('pointerlockchange',plc);keys.clear();unlock();hud.playing(false);hud.hideMenu();clear()},
+    prepare,
+    hide(){if(!open)return;const keep=state==='lobby'&&map;open=false;token++;state='off';host.hidden=true;removeEventListener('keydown',kd);removeEventListener('keyup',ku);document.removeEventListener('pointerlockchange',plc);keys.clear();unlock();hud.playing(false);hud.hideMenu();if(keep){if(showcase){vm.scene.remove(showcase.root);showcase=null}fresh=map.key}else clear()},
     press,release,
     set muted(m){sfx.muted=m},
     frame(dt,t){

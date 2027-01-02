@@ -37,7 +37,7 @@ const DESIGNS={
       for(const s of[-1,1]){skin(q).box(DARK,1.1,3.2,1.2,s*3.8,1.6,-.2,0,.14);q.box('#ff4d4d',.55,2.6,.6,s*4.15,4,-.2,0,.1,-s*.18);q.box(DARK,.36,2.2,.4,s*4.15,6,-.2,0,.08,s*.16);q.box(PEARL,.16,1.5,.2,s*3.65,7.4,-.2,0,.05,s*.4);q.flat('#ff4d4d',.1,2.4,.06,s*3.45,1.7,.42,0,true);q.ball('#ffd23a',.2,s*3.8,3.4,.1,1,1,1,true)}},
     live(add){for(const[len,speed]of[[1.5,.5],[1.05,.045]])add(k=>{skin(k).box(PEARL,.2,len,.12,0,len/2+2.75,0,0,.05);k.flat('#ff4d4d',.08,len*.8,.04,0,len/2+2.75,.08,0,true);k.ball('#ffd23a',.16,0,2.75,0,1,1,1,true)},[0,CY,-.05+speed*.2],(m,t)=>m.rotation.z=-t*speed)}}
 };
-DESIGNS.factory=DESIGNS.backlot;
+DESIGNS.factory=DESIGNS.backlot;DESIGNS.arena=DESIGNS.backlot;
 
 const VERT='varying vec2 u;varying vec3 v;void main(){u=uv*2.-1.;v=(inverse(modelViewMatrix)*vec4(0.,0.,0.,1.)).xyz-position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}';
 // A real window onto the world (it shifts as you walk past), with procedural-noise plasma winding round the rim.

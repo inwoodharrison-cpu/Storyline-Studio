@@ -75,6 +75,8 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
   const live=useRef({}),api=useRef({}),atlasEl=useRef(null),arenaEl=useRef(null);
   const pickOne=i=>{if(i===who)return;setWho(i);save('who',i);api.current.choose?.(i)};
   const [filming,setFilming]=useState(false);
+  // A panel on top needs a real pointer: let the mouse go whenever one opens.
+  useEffect(()=>{if((blocked||filming||menu||result||(screen&&screen!=='arena'))&&document.pointerLockElement)document.exitPointerLock()},[blocked,filming,menu,result,screen]);
   live.current={pickOne,note,claim,screen:screen||result||(filming?'studio':''),board,tracked,data,next,words,blocked,opts,menu,run,who,onStation,onEpisode,onNext,reels};
   useEffect(()=>{save('opts',opts)},[opts]);
   useEffect(()=>{if(blocked||menu||screen||result||filming){if(document.pointerLockElement)document.exitPointerLock();api.current.release?.()}},[blocked,menu,screen,result,filming]);
@@ -96,7 +98,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
     const pmrem=new THREE.PMREMGenerator(renderer);scene.environment=pmrem.fromScene(new RoomEnvironment(),.04).texture;scene.environmentIntensity=.42;pmrem.dispose();
     const camera=new THREE.PerspectiveCamera(60,1,.08,900);camera.layers.enable(1);
     const scenery=()=>scene.add(indoors);const look_=createLook(renderer,scene,camera,HALL),indoors=new THREE.Group(),world=createWorld(indoors,stations,scene),sound=noises(()=>live.current.opts.sound,()=>live.current.opts.music);world.dress().catch(e=>console.error('dress',e));
-    scene.add(camera);const fx=createFx(scene),hands=createHands(camera),board_=createBoard(),boardMesh=board_.g,ride_=createRide();let climb=0,nitro=1,onRail=false,dry=false;const ahead={p:new THREE.Vector3(),t:new THREE.Vector3(),up:new THREE.Vector3(),side:new THREE.Vector3()},tilt=new THREE.Quaternion(),yawQ=new THREE.Quaternion(),Y=new THREE.Vector3(0,1,0);boardMesh.visible=false;scene.add(boardMesh,board_.ribbon);
+    scene.add(camera);const fx=createFx(scene),hands=createHands(camera),board_=createBoard(),boardMesh=board_.g,ride_=createRide();let climb=0,nitro=1,onRail=false,dry=false;const ahead={p:new THREE.Vector3(),t:new THREE.Vector3(),up:new THREE.Vector3(),side:new THREE.Vector3()},tilt=new THREE.Quaternion(),yawQ=new THREE.Quaternion(),Y=new THREE.Vector3(0,1,0);boardMesh.visible=false;board_.light.intensity=0;scene.add(board_.light,boardMesh,board_.ribbon);
         const player={x:0,z:2.5,y:0,vy:0,vx:0,vz:0,face:Math.PI,phase:0,stride:0,coyote:0,buffer:0,air:0,squash:0,held:false,grounded:true,on:null,board:false,boing:false};scenery();
     const cam={yaw:0,pitch:.3,dist:6.2,arm:6.2};
     const ROAM=[[-18,-6],[-3,-6],[12,-7],[19,0],[10,1],[-4,2],[-17,1],[-26,-8],[24,-8],[-12,-2.5],[4,-2.5],[18,18],[-18,18],[-2,19]];
@@ -115,7 +117,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
     const spawn=()=>{if(mode!=='pick')return;sound.wake();sound.reel();mode='spawn';since=0;setPhase('play');canvas.style.cursor='';
       const face=stage.close(me);
       cast=all.filter(c=>c!==me);cast.forEach((c,i)=>{const at=ROAM[(i*2+1)%ROAM.length];c.g.position.set(at[0],0,at[1]);c.g.visible=true;c.shade.position.y=.09;c.call=c.wave=c.due=0});
-      Object.assign(player,{x:STAGE.x,z:STAGE.z,y:me.g.position.y,vx:0,vz:0,vy:7.4,grounded:false,face,on:null,board:false,slide:0});const reach=2.3+me.t.info.height*1.4;Object.assign(cam,{yaw:0,pitch:.24,dist:reach,arm:reach});focus.set(player.x,1.5,player.z);from.copy(camera.position);fromAim.copy(stage.aim)};
+      Object.assign(player,{x:STAGE.x,z:STAGE.z,y:me.g.position.y,vx:0,vz:0,vy:7.4,grounded:false,face,on:null,board:false,slide:0});const reach=2.3+me.t.info.height*1.4;Object.assign(cam,{yaw:0,pitch:.24,dist:reach,arm:reach});focus.set(player.x,1.5,player.z);from.copy(camera.position);fromAim.copy(stage.aim);game.travel('backlot',{x:0,y:0,z:11,yaw:0})};
     const from=new THREE.Vector3(),fromAim=new THREE.Vector3(),aim=new THREE.Vector3(),toward=new THREE.Vector3();
     const dust=[...Array(14)].map(()=>{const m=new THREE.Mesh(new THREE.SphereGeometry(.16,8,6),new THREE.MeshBasicMaterial({color:'#f7e3c4',transparent:true,opacity:0,depthWrite:false}));scene.add(m);return{m,life:0}});let puffAt=0;
     const keys=new Set(),stickV={x:0,y:0};let raf=0,last=performance.now(),slow=0,frames=0,near=null,nearKey='';
@@ -129,7 +131,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
     // Phones keep their own buttons where the instruments would sit.
     const touchOnly=matchMedia('(pointer:coarse)').matches,deck=createDeck(renderer);
     // The map is built the first time it is opened.
-    let atlas=null;const theMap=()=>atlas||(atlas=createMap(renderer,atlasEl.current,{level:live.current.opts.graphics==='low'?'low':'high',onClose:()=>setScreen(''),onGo:p=>{setScreen('');sound.grow();const[world,x,z,yaw]=p.to;if(world==='arena'){setScreen('arena');return}game.travel(world,x==null?{...(world==='factory'?{x:0,y:0,z:2.5,yaw:0}:{})}:{x,y:0,z,yaw})}}));
+    let atlas=null;const theMap=()=>atlas||(atlas=createMap(renderer,atlasEl.current,{level:live.current.opts.graphics==='low'?'low':'high',onClose:()=>setScreen(''),onGo:p=>{setScreen('');sound.grow();const[world,x,z,yaw]=p.to;if(world==='arena'){release();setScreen('arena');return}game.travel(world,x==null?{...(world==='factory'?{x:0,y:0,z:2.5,yaw:0}:{})}:{x,y:0,z,yaw})}}));
     // What the instruments show, read from the game each frame.
     const drawDeck=(dt,t,l,o)=>{const w=l.who,m=moves.m,sp=Math.hypot(player.vx,player.vz),st_=m.mantle?'mantle':player.board?'ride':m.stance!=='stand'?m.stance:!player.grounded?'air':m.sprinting?(m.tac?'tac':'sprint'):sp>.5?'walk':'stand';
       let turn=cam.yaw-deckYaw;turn=Math.atan2(Math.sin(turn),Math.cos(turn))/(dt||1);deckYaw=cam.yaw;
@@ -161,7 +163,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
       heading:()=>Math.hypot(player.vx,player.vz)>1?Math.atan2(player.vx,player.vz):live.current.opts.first?cam.yaw+Math.PI:player.face,aimYaw:()=>cam.yaw+Math.PI,shake:k=>{trauma=Math.min(1,trauma+k)},kick:k=>{kick=k},hitch:k=>{hit=Math.max(hit,k)},damp,say:setToast,
       blast:(...v)=>game.blast(...v),stun:(...v)=>game.stun(...v),drag:(...v)=>game.drag(...v),floorAt:(x,y,z)=>game.under(x,y,z).top,foeNear:(...v)=>game.foeNear(...v),used:(w,i)=>{dance='';setHud(h=>h.used?h:{...h,used:true})}};
     const powers=game.powers=createPowers(g);
-    game.changed=p=>{const home=p.key==='factory';if(!home)game.places.made.backlot?.quiet?.();
+    game.changed=p=>{const home=p.key==='factory';if(mode==='spawn'){mode='play';stage.fade(0);camera.clearViewOffset()}if(!home)game.places.made.backlot?.quiet?.();
       // Out in town the cast are in its buildings; back home they return to the floor.
       cast.forEach((c,i)=>{const r=p.residents?.[i];c.g.visible=home||!!r;c.shade.visible=c.g.visible;c.call=c.due=c.wave=0;c.smooth=0;if(r){c.g.position.set(r.x,0,r.z);c.g.rotation.y=r.ry;c.shade.position.y=.09}else if(home){const at=ROAM[(i*2+1)%ROAM.length];c.g.position.set(at[0],0,at[1])}});look_.mood(home?null:p.look);saddle(p);setReelsShown(home);nearKey='';setPrompt(null)};
     const setReelsShown=()=>{};
@@ -177,7 +179,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
     const ground=()=>OPEN_GROUND.includes(game.place.key)?OPEN:PACED;
     // Crouch: a tap slides out of a sprint or ducks; held, it dives or goes prone.
     const crouch=()=>{if(mode!=='play'||g.busy||player.board||moves.m.mantle)return;const speed=Math.hypot(player.vx,player.vz),r=moves.press({grounded:player.grounded,speed,yaw:Math.atan2(player.vx,player.vz),sprinting:moves.m.sprinting,P:ground()});
-      if(r==='slide'){kick=Math.max(kick,7);sound.dash();pad.rumble(.35,.5,160)}else if(r==='cancel'){sound.tick()}};
+      if(r==='slide'){kick=Math.max(kick,7);sound.slide();pad.rumble(.35,.5,160)}else if(r==='cancel'){sound.tick()}};
     const uncrouch=()=>moves.release();
     const slip=()=>{crouch();uncrouch()};
     const prone=()=>{if(mode!=='play'||g.busy||player.board||!player.grounded)return;moves.m.stance=moves.m.stance==='prone'?'crouch':'prone'};
@@ -200,6 +202,15 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
     const boogie=()=>{dance=DANCES[danceN++%DANCES.length];sound.start()};
     window.__walkStance=()=>moves.m.stance;api.current={outfit,jump,crouch,uncrouch,jumpEnd:()=>{player.held=false},call,act,view,release,wave,choose,spawn,toPick,power,slip,ride,boogie,snap:()=>{photo=true},travel:(k,at)=>game.travel(k,at),retry:()=>game.retry(),buy:k=>game.buy(k),wear:k=>game.wear(k),hover:i=>stage.hover(i),cheer:()=>{cheering=1.6;sound.reel()}};
     game.cheer=()=>{cheering=2.4};
+    // Only what is on screen, plus the board, has its shaders built. Drawing everything at once ran graphics memory out.
+    const warmUp=()=>{const rt=new THREE.WebGLRenderTarget(4,4,{type:THREE.HalfFloatType}),was=renderer.getRenderTarget(),shown=[boardMesh,board_.ribbon].map(o=>[o,o.visible]);
+      for(const[o]of shown)o.visible=true;camera.updateMatrixWorld();renderer.setRenderTarget(rt);renderer.compile(scene,camera);renderer.setRenderTarget(was);rt.dispose();for(const[o,v]of shown)o.visible=v};
+    game.warm=()=>{try{warmUp()}catch(e){console.warn('warm-up',e)}};game.onArena=()=>{release();setScreen('arena')};
+    // The factory and the city are built and warmed before the game is shown, so neither stops the game later.
+    let warming=true;
+    Promise.all([world.dress(),game.places.load('backlot')]).catch(e=>console.warn('load',e)).then(async()=>{const frame_=()=>new Promise(r=>setTimeout(r,30));
+      try{game.places.get('backlot');await frame_();game.warm();const m=theMap();m.show({place:'factory',x:0,z:2.5});m.settle();m.frame(.016,0);m.render(.016);m.hide();look_.mood(null)}catch(e){console.warn('warm-up',e)}
+      warming=false});
     window.__walk={portrait:o=>portrait(renderer,null,{...o,build:buildDirector}),map:()=>theMap(),arena:()=>theArena(),openArena:()=>setScreen('arena'),openMap:()=>setScreen('map'),outfit:(i,n)=>api.current.outfit(i,n),studio:()=>studio,renderer,scene,camera,load:()=>Promise.all([game.places.loadAll(),world.dress()]),info:()=>{renderer.info.autoReset=false;renderer.info.reset();look_.render(.016);const r={...renderer.info.render};renderer.info.autoReset=true;return r},player,cam,world,all,spawn,stage,game,powers,keys,act,near:()=>near,teleport:(x,z,yaw,y=0)=>{Object.assign(player,{x,z,y,vx:0,vz:0,vy:0,on:null});focus.set(x,y+1,z);if(yaw!=null)cam.yaw=yaw},
       // Runs the game forward without drawing, so a whole level can be checked in seconds.
       run:(n,dt=1/60)=>{for(let i=0;i<n;i++){T+=dt;since+=dt;padTick(dt);step(dt,T,live.current,live.current.opts)}}};
@@ -260,16 +271,16 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
     const marker=new THREE.Group(),paint=()=>new THREE.MeshBasicMaterial({transparent:true,opacity:.92,depthWrite:false,toneMapped:false});
     const point_=new THREE.Mesh(new THREE.OctahedronGeometry(.34),paint());point_.scale.y=1.5;const floor_=new THREE.Mesh(new THREE.RingGeometry(.75,.95,48),paint());floor_.rotation.x=-Math.PI/2;floor_.position.y=.13;marker.add(point_,floor_);marker.visible=false;scene.add(marker);let shown=false,dataAt=null;
     // The controller is read every frame, including while a menu is open.
-    function padTick(dt){const ps=pad.poll(dt,padDown,padUp);if(ps.on&&covered()&&!arena?.playing){navWait-=dt;const d=ps.ly<-.6?'up':ps.ly>.6?'down':ps.lx<-.6?'left':ps.lx>.6?'right':null;if(!d)navWait=0;else if(navWait<=0){navigate(d);navWait=.22}}}
+    function padTick(dt){const ps=pad.poll(dt,padDown,padUp);if(ps.on&&covered()&&!arena?.playing&&live.current.screen!=='map'){navWait-=dt;const d=ps.ly<-.6?'up':ps.ly>.6?'down':ps.lx<-.6?'left':ps.lx>.6?'right':null;if(!d)navWait=0;else if(navWait<=0){navigate(d);navWait=.22}}}
     window.__deck=(who)=>drawDeck(1/60,T,{...live.current,who:who??live.current.who},live.current.opts);
     function frame(now){
-      raf=requestAnimationFrame(frame);const dt=Math.min(.05,(now-last)/1000);last=now;if(studio.rolling)return;
+      raf=requestAnimationFrame(frame);const dt=Math.min(.05,(now-last)/1000);last=now;if(studio.rolling||warming)return;
       padTick(dt);T+=dt;const t=T,l=live.current,o=l.opts;
       if(l.data&&l.data!==dataAt){dataAt=l.data;world.update(l.data,l.words)}
       since+=dt;
       if(mode==='pick'){
         stage.frame(t,dt,host.clientWidth,host.clientHeight);
-        for(const r of world.reels)r.g.visible=false;hands.tick(0,false,{});boardMesh.visible=board_.ribbon.visible=false;sound.hum(0);shared.arm.value=0;
+        for(const r of world.reels)r.g.visible=false;hands.tick(0,false,{});boardMesh.visible=board_.ribbon.visible=false;board_.light.intensity=0;sound.hum(0);shared.arm.value=0;
         const name=tag.current,over=stage.tag(host.clientWidth,host.clientHeight);
         if(name){if(over){name.textContent=NAMES[over.i];name.style.setProperty('--own',PICKS[over.i].color);name.style.transform='translate('+over.x+'px,'+over.y+'px)';name.dataset.on=1}else delete name.dataset.on}
         world.tick(t,dt,STAGE.x,STAGE.z);look_.follow(STAGE.x,STAGE.z);if(o.graphics!==graphics){graphics=o.graphics;ratio=0;size()}fx.tick(dt);
@@ -285,7 +296,7 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
       slow=slow*.95+(dt>.024?1:0)*.05;if(slow>.6&&frames>150){if(ratio>1){ratio=Math.max(1,ratio-.2);size()}else if(o.graphics==='auto'&&auto!=='low'){auto=LEVELS[LEVELS.indexOf(auto)-1];size()}slow=0;frames=150}
       if(o.graphics!==graphics){graphics=o.graphics;ratio=0;size()}
       look_.follow(player.x,player.z,game.place.key==='factory'?0:player.y);game.place.sky?.position.copy(camera.position);look_.drain(powers.st.freeze>0?Math.min(1,powers.st.freeze*2):0);
-      if(l.screen==='map'){const m=theMap();if(!m.open)m.show({place:game.place.key,x:player.x,z:player.z});m.frame(dt,t);m.render(dt)}
+      if(l.screen==='map'){const m=theMap();if(!m.open)m.show({place:game.place.key,x:player.x,z:player.z});m.stick(pad.state.lx,pad.state.ly,pad.state.rx,pad.state.ry,dt);m.frame(dt,t);m.render(dt)}
       else{if(atlas?.open)atlas.hide();if(!l.blocked){look_.render(dt);if(mode==='play'&&!l.menu&&!l.screen&&!touchOnly)drawDeck(dt,t,l,o)}}
       if(photo){photo=false;sound.shutter();canvas.toBlob(b=>{if(!b)return;const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='storyline-'+Date.now()+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000);setToast('Photo saved')},'image/png')}
       if(!shown){shown=true;setReady(true)}
@@ -395,7 +406,8 @@ export default function Walk({data,stations,next,words,blocked,onStation,onEpiso
       if(onRail){me.g.quaternion.copy(rail.quat).multiply(yawQ.setFromAxisAngle(Y,1.25+off.spin));me.g.position.copy(rail.pos).addScaledVector(rail.f.up,lift+hop)}else if(Math.abs(me.g.rotation.x)>1e-3)me.g.rotation.x=0;
       // Motion blur only when you are really moving.
       shared.blur=mode==='play'&&speed>8;
-      boardMesh.visible=player.board&&mode==='play'&&!o.first;if(boardMesh.visible){board_.dress(store.current.now.board);boardMesh.position.set(player.x,player.y+lift-.04,player.z);boardMesh.rotation.set(0,player.face+off.spin,0);board_.tilt.rotation.set(ride_.pitch,0,ride_.roll+Math.sin(t*19)*ride_.wobble*.3);board_.flip.rotation.set(0,off.yaw,off.roll);if(onRail){boardMesh.quaternion.copy(rail.quat).multiply(yawQ.setFromAxisAngle(Y,off.spin));boardMesh.position.copy(rail.pos).addScaledVector(rail.f.up,lift-.04)}const drop=player.y+lift-Math.max(floor,0);board_.fit(player.tall);board_.glow(t,ride_.boosting||speed>26?1:Math.min(.4,speed/34),floor>-90?drop:9)}
+      boardMesh.visible=player.board&&mode==='play';if(boardMesh.visible){board_.dress(store.current.now.board);{const ahead_=o.first?.55:0;boardMesh.position.set(player.x+Math.sin(player.face)*ahead_,player.y+lift-.04,player.z+Math.cos(player.face)*ahead_)}boardMesh.rotation.set(0,player.face+off.spin,0);board_.tilt.rotation.set(ride_.pitch,0,ride_.roll+Math.sin(t*19)*ride_.wobble*.3);board_.flip.rotation.set(0,off.yaw,off.roll);if(onRail){boardMesh.quaternion.copy(rail.quat).multiply(yawQ.setFromAxisAngle(Y,off.spin));boardMesh.position.copy(rail.pos).addScaledVector(rail.f.up,lift-.04)}const drop=player.y+lift-Math.max(floor,0);board_.fit(player.tall);board_.glow(t,ride_.boosting||speed>26?1:Math.min(.4,speed/34),floor>-90?drop:9)}
+      if(boardMesh.visible)board_.light.position.set(boardMesh.position.x,boardMesh.position.y-.3,boardMesh.position.z);else board_.light.intensity=0;
       board_.streak(ride_.boosting||speed>26?1:Math.min(.45,Math.max(0,speed-5)/22),boardMesh.visible);
       waving=Math.max(0,waving-dt);me.waveAmount=damp(me.waveAmount??0,waving>0?1:0,11,dt);
       const stance=mm.mantle?'mantle':sliding?'slide':diving?'dive':mm.stance==='prone'?'prone':mm.stance==='crouch'?'crouch':mm.sprinting&&mm.tac&&player.grounded?'tac':null;

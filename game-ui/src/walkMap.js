@@ -254,46 +254,62 @@ export function createMap(renderer,host,{onGo,onClose,level='high'}){
   for(const p of places){p.label=el('button','atlas-label',p.name,labels);p.label.style.setProperty('--c',p.color);p.label.tabIndex=-1}
   const youTag=el('i','atlas-you','You are here',labels);
 
-  let open=false,sel=null,yaw=0,zoom=1,w=1,h=1,dist=30,age=0,dive=null,speed=0,hereId='plaza';
-  const target=V(.5,0,-1.6),look=V(0,0,0),prev=V(0,0,0),dir=V(0,0,0),v=V(0,0,0),ray=new THREE.Raycaster();
+  let open=false,sel=null,yaw=0,zoom=1,goalYaw=0,goalZoom=1,w=1,h=1,dist=30,age=0,dive=null,speed=0,hereId='plaza';
+  const home=V(.5,0,-1.6),target=home.clone(),goal=home.clone(),glide=V(0,0,0),held=new Set(),look=V(0,0,0),prev=V(0,0,0),dir=V(0,0,0),v=V(0,0,0),ray=new THREE.Raycaster();
   const pitch=()=>w<h?1.17:.86;
   const aim=(d,y=yaw)=>{const p=pitch();camera.position.set(target.x+sin(y)*cos(p)*d,target.y+sin(p)*d,target.z+cos(y)*cos(p)*d);camera.lookAt(target);camera.updateMatrixWorld()};
   // Step back just far enough for every place to be on the screen, whatever its shape.
   const fit=()=>{let a=8,b=140;for(let i=0;i<22;i++){const m=(a+b)/2;aim(m,0);const ok=places.every(p=>[0,p.top].every(y=>{v.set(p.at[0],y,p.at[1]).project(camera);return Math.abs(v.x)<(w<h?.9:.88)&&v.y<(w<h?.8:.82)&&v.y>(w<h?-.62:-.74)}));if(ok)b=m;else a=m}dist=b};
+  // Moving about: slide the ground by screen pixels, turn, and zoom towards what you point at.
+  const clampGoal=()=>{goal.x=max(-11,min(11,goal.x));goal.z=max(-13,min(9,goal.z));goalZoom=max(.3,min(1.25,goalZoom))};
+  const slide=(dx,dy)=>{const per=2*Math.tan(.2967)*dist*goalZoom/h,fwd=dy*per/Math.sin(pitch()),side=-dx*per;goal.x+=cos(goalYaw)*side-sin(goalYaw)*fwd;goal.z+=-sin(goalYaw)*side-cos(goalYaw)*fwd;clampGoal()};
+  const zoomAt=(factor,x,y)=>{const was=goalZoom;goalZoom=max(.3,min(1.25,goalZoom*factor));if(x!=null){const r=surf.getBoundingClientRect(),k=1-goalZoom/was;slide(-(x-r.left-r.width/2)*k,-(y-r.top-r.height/2)*k)}};
   const select=p=>{if(sel===p)return;sel=p;for(const q of places)q.label.classList.toggle('on',q===p);card.classList.toggle('on',!!p);if(p){card.style.setProperty('--c',p.color);cName.textContent=p.name;cSay.textContent=p.say}surf.style.cursor=p?'pointer':'grab'};
   const travel=p=>{if(!p||dive)return;select(p);dive={p,t:0,from:camera.position.clone()}};
   const pick=(x,y)=>{const r=surf.getBoundingClientRect();ray.setFromCamera({x:(x-r.left)/r.width*2-1,y:-(y-r.top)/r.height*2+1},camera);const hit=ray.intersectObjects(places.map(p=>p.hit),false)[0];return hit?places.find(p=>p.id===hit.object.userData.id):null};
-  let drag=null;
-  surf.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,yaw,moved:false};surf.setPointerCapture?.(e.pointerId)});
-  surf.addEventListener('pointermove',e=>{if(drag){const dx=e.clientX-drag.x;if(Math.abs(dx)+Math.abs(e.clientY-drag.y)>8)drag.moved=true;if(drag.moved)yaw=max(-.6,min(.6,drag.yaw-dx*.004));return}if(e.pointerType==='mouse')select(pick(e.clientX,e.clientY))});
-  surf.addEventListener('pointerup',e=>{const d=drag;drag=null;if(!d||d.moved)return;const p=pick(e.clientX,e.clientY);if(e.pointerType==='mouse'){if(p)travel(p)}else if(p&&p===sel)travel(p);else select(p)});
-  surf.addEventListener('wheel',e=>{e.preventDefault();zoom=max(.6,min(1.15,zoom+e.deltaY*.0006))},{passive:false});
+  let drag=null;const fingers=new Map();let pinch=0;
+  surf.addEventListener('contextmenu',e=>e.preventDefault());
+  surf.addEventListener('pointerdown',e=>{fingers.set(e.pointerId,e);surf.setPointerCapture?.(e.pointerId);glide.set(0,0,0);drag={x:e.clientX,y:e.clientY,lx:e.clientX,ly:e.clientY,moved:false,turn:e.button===2||e.shiftKey}});
+  surf.addEventListener('pointermove',e=>{if(fingers.has(e.pointerId))fingers.set(e.pointerId,e);
+    if(fingers.size===2){const[a,b]=[...fingers.values()],d=hypot(a.clientX-b.clientX,a.clientY-b.clientY);if(pinch)zoomAt(pinch/d,(a.clientX+b.clientX)/2,(a.clientY+b.clientY)/2);pinch=d;if(drag)drag.moved=true;return}
+    if(drag){if(hypot(e.clientX-drag.x,e.clientY-drag.y)>6)drag.moved=true;const dx=e.clientX-drag.lx,dy=e.clientY-drag.ly;drag.lx=e.clientX;drag.ly=e.clientY;
+      if(drag.moved){surf.style.cursor='grabbing';if(drag.turn)goalYaw-=dx*.006;else{const bx=goal.x,bz=goal.z;slide(dx,dy);glide.set(goal.x-bx,0,goal.z-bz);drag.at=performance.now()}}return}
+    if(e.pointerType==='mouse')select(pick(e.clientX,e.clientY))});
+  const lift=e=>{fingers.delete(e.pointerId);if(fingers.size<2)pinch=0};
+  surf.addEventListener('pointercancel',e=>{lift(e);drag=null;glide.set(0,0,0)});
+  surf.addEventListener('pointerup',e=>{lift(e);const d=drag;drag=null;if(!d)return;surf.style.cursor='grab';if(d.moved){if(performance.now()-(d.at||0)>80)glide.set(0,0,0);return}const p=pick(e.clientX,e.clientY);if(e.pointerType==='mouse'){if(p)travel(p)}else if(p&&p===sel)travel(p);else select(p)});
+  surf.addEventListener('wheel',e=>{e.preventDefault();zoomAt(Math.exp(e.deltaY*.0012),e.clientX,e.clientY)},{passive:false});
   for(const p of places){p.label.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse')select(p)});p.label.addEventListener('click',e=>{if(e.pointerType&&e.pointerType!=='mouse'&&sel!==p)select(p);else travel(p)})}
   go.addEventListener('click',()=>travel(sel));close.addEventListener('click',()=>onClose());
   // Arrows and the controller step to the nearest place that way on the screen.
   const screenOf=p=>{v.set(p.at[0],p.top*.6,p.at[1]).project(camera);return{x:v.x*w/2,y:-v.y*h/2}};
-  const move=(dx,dy)=>{if(!sel)return select(places.find(p=>p.id===hereId)||places[0]);const o=screenOf(sel);let best=null,bs=1e9;for(const p of places){if(p===sel)continue;const s=screenOf(p),x=s.x-o.x,y=s.y-o.y,f=x*dx+y*dy,side=Math.abs(x*dy-y*dx);if(f<=4)continue;const score=f+side*2.2;if(score<bs){bs=score;best=p}}if(best)select(best)};
+  const move=(dx,dy)=>{if(!sel)return select(places.find(p=>p.id===hereId)||places[0]);const o=screenOf(sel);let best=null,bs=1e9;for(const p of places){if(p===sel)continue;const s=screenOf(p),x=s.x-o.x,y=s.y-o.y,f=x*dx+y*dy,side=Math.abs(x*dy-y*dx);if(f<=4)continue;const score=f+side*2.2;if(score<bs){bs=score;best=p}}if(best){select(best);if(goalZoom<.95){goal.set(best.at[0],0,best.at[1]);clampGoal()}}};
   const press=n=>{if(n==='left')move(-1,0);else if(n==='right')move(1,0);else if(n==='up')move(0,-1);else if(n==='down')move(0,1);else if(n==='a')travel(sel);else if(n==='b'||n==='back'||n==='start')onClose()};
-  const KEY={ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',ArrowUp:'up',KeyW:'up',ArrowDown:'down',KeyS:'down',Enter:'a',Space:'a',KeyE:'a',KeyM:'b',Tab:'b',Escape:'b'};
-  const key=e=>{if(!open)return;const n=KEY[e.code];if(!n)return;e.preventDefault();if(!e.repeat||n.length>1)press(n)};
+  const KEY={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down',Enter:'a',Space:'a',KeyE:'a',KeyM:'b',Tab:'b',Escape:'b'};
+  const MOVE=/^(Key[WASDQR])$/,unkey=e=>held.delete(e.code);
+  const key=e=>{if(!open)return;if(MOVE.test(e.code)){e.preventDefault();held.add(e.code);return}const n=KEY[e.code];if(!n)return;e.preventDefault();if(!e.repeat||n.length>1)press(n)};
   const size=(W,Hh,ratio)=>{if(W===w&&Hh===h)return;w=W;h=Hh;camera.aspect=w/h;camera.fov=34;camera.updateProjectionMatrix();composer.setSize(w,h,false);host.classList.toggle('tall',w<h);host.classList.toggle('small',min(w,h)<560);fit()};
 
   return{
     scene,camera,press,places,settle(){age=9},
     get open(){return open},get selected(){return sel?.id},
     // at: where you are now, as {place, x, z}
-    show(at){open=true;age=0;dive=null;yaw=0;zoom=1;w=0;host.hidden=false;host.classList.remove('diving');
+    show(at){open=true;age=0;dive=null;yaw=goalYaw=0;zoom=goalZoom=1;target.copy(home);goal.copy(home);glide.set(0,0,0);held.clear();drag=null;fingers.clear();w=0;host.hidden=false;host.classList.remove('diving');
       const lv=places.find(p=>p.id===at.place);let x=at.x/10,z=max(-12,at.z/10);hereId='plaza';
       if(at.place==='factory'){const f=places.find(p=>p.id==='factory');x=f.at[0];z=f.at[1];hereId='factory'}else if(lv){x=lv.at[0];z=lv.at[1];hereId=lv.id}else{let bd=1.6;for(const p of places){const d=hypot(x-p.at[0],z-p.at[1]);if(d<bd){bd=d;hereId=p.id}}}
-      const near=places.find(p=>p.id===hereId);here.position.set(x,0,z);here.userData.y=near&&hypot(x-near.at[0],z-near.at[1])<1?near.top+.25:.5;sel=undefined;select(null);addEventListener('keydown',key)},
-    hide(){open=false;drag=null;dive=null;host.hidden=true;removeEventListener('keydown',key)},
+      const near=places.find(p=>p.id===hereId);here.position.set(x,0,z);here.userData.y=near&&hypot(x-near.at[0],z-near.at[1])<1?near.top+.25:.5;sel=undefined;select(null);addEventListener('keydown',key);addEventListener('keyup',unkey)},
+    stick(lx,ly,rx,ry,dt){const dz=v=>Math.abs(v)<.15?0:v;if(dz(lx)||dz(ly))slide(-dz(lx)*dt*h*.9,-dz(ly)*dt*h*.9);goalYaw-=dz(rx)*dt*2;if(dz(ry))zoomAt(Math.exp(dz(ry)*dt*1.6))},
+    hide(){open=false;drag=null;dive=null;held.clear();host.hidden=true;removeEventListener('keydown',key);removeEventListener('keyup',unkey)},
     frame(dt,t){
       size(host.clientWidth||1,host.clientHeight||1);age+=dt;
       for(const f of tick)f(t);
+      {const ax=(held.has('KeyD')?1:0)-(held.has('KeyA')?1:0),ay=(held.has('KeyS')?1:0)-(held.has('KeyW')?1:0);if(ax||ay)slide(-ax*dt*h*.9,-ay*dt*h*.9);goalYaw+=((held.has('KeyQ')?1:0)-(held.has('KeyR')?1:0))*dt*1.8;
+        if(!drag&&glide.lengthSq()>1e-6){goal.add(glide);glide.multiplyScalar(Math.exp(-dt*7));clampGoal()}
+        const k=1-Math.exp(-dt*(drag?35:14));target.lerp(goal,k);yaw+=(goalYaw-yaw)*k;zoom+=(goalZoom-zoom)*k}
       for(const p of places){const on=p===sel?1:0;p.k+=(on-p.k)*min(1,dt*10);p.g.position.y=p.k*.22;p.g.scale.setScalar(1+p.k*.13);p.ringMat.opacity=p.k*(.75+sin(t*6)*.25);p.ring.scale.setScalar(1+p.k*(.05+sin(t*4)*.025));p.pillar.material.uniforms.k.value=p.k*.6;p.pillar.visible=p.k>.01}
       // Fly in when it opens, and dive at the place you picked.
-      const u=min(1,age/.9),e=1-Math.pow(1-u,3);prev.copy(camera.position);aim(dist*zoom*(1.6-.6*e)*(w>h?.93:1),yaw+(1-e)*-.5+sin(t*.17)*.015);
-      if(dive){dive.t+=dt;const k=min(1,dive.t/.5),c=k*k*k;look.set(dive.p.at[0],.4,dive.p.at[1]);dir.copy(dive.from).sub(look).setLength(3.4).add(look);camera.position.lerpVectors(dive.from,dir,c);v.copy(target).lerp(look,min(1,k*1.8));camera.lookAt(v);camera.updateMatrixWorld();host.classList.add('diving');
+      const u=min(1,age/.35),e=1-Math.pow(1-u,3);prev.copy(camera.position);aim(dist*zoom*(1.6-.6*e)*(w>h?.93:1),yaw+(1-e)*-.5+sin(t*.17)*.015);
+      if(dive){dive.t+=dt;const k=min(1,dive.t/.22),c=k*k*k;look.set(dive.p.at[0],.4,dive.p.at[1]);dir.copy(dive.from).sub(look).setLength(3.4).add(look);camera.position.lerpVectors(dive.from,dir,c);v.copy(target).lerp(look,min(1,k*1.8));camera.lookAt(v);camera.updateMatrixWorld();host.classList.add('diving');
         if(k>=1){const p=dive.p;dive=null;onGo(p)}}
       speed=camera.position.distanceTo(prev)/max(dt,.001);rush.uniforms.get('amt').value=age<.05?0:min(.075,speed*.0016);grade.uniforms.get('seed').value=t%10;
       const tall=w<h||min(w,h)<560,placed=[];

@@ -42,7 +42,7 @@ const NEED={
   laundry:['washer','washer2','basket','basket2','cleaner','bleach','duck','bucket','broom'],
   neon:['vending','payphone','phonebox','aircon','bins','utility','streetlamp'],
   boss:['alarm','pocketwatch'],
-  backlot:['treewood','shrub2','gazania','fern','dandelion','mossrocks','streetlamp','bench','picnic','crate','crate2','barrel','football','balloon','cinecam','projector','chalkboard','floodlights','sofa','treasure','megaphone','aircon','shutter','bins','phonebox','pot','toadstool','sunflower','washer2','pillow','bed','vending','alarm','croissant','pancakes','teaset']};
+  backlot:['apple','cake','lemon','mug','board','bananas','basket','books','broom','duck','jug','lamp','orange','pouffe','teddy','washer','treewood','shrub2','gazania','fern','dandelion','mossrocks','streetlamp','bench','picnic','crate','crate2','barrel','football','balloon','cinecam','projector','chalkboard','floodlights','sofa','treasure','megaphone','aircon','shutter','bins','phonebox','pot','toadstool','sunflower','washer2','pillow','bed','vending','alarm','croissant','pancakes','teaset']};
 const AIR={backlot:['pollen'],breakfast:['steam'],garden:['pollen','leaves'],pillows:['feathers'],laundry:['bubbles'],neon:['rain'],boss:['embers']};
 const GOLD='#ffc83d',INK='#241a4d',PAPER='#fff8ea',V=(x,y,z)=>new THREE.Vector3(x,y,z);
 const glass=(color,opacity=.35)=>new THREE.MeshBasicMaterial({color,transparent:true,opacity,depthWrite:false,side:THREE.DoubleSide,toneMapped:false});
@@ -115,7 +115,7 @@ function finishLine(p,x,y,z,yaw){
   const g=piece(q=>{for(const s of[-1,1]){q.with({metal:.45,rough:.3}).ring('#ffc83d',1.05,.17,s*2.3,1.25,0,0);for(let i=0;i<5;i++){const a=i*1.257;q.ring('#ffc83d',.27,.1,s*2.3+Math.cos(a)*.6,1.25+Math.sin(a)*.6,0,0)}q.cyl('#ffc83d',.2,.2,.3,s*2.3,1.25,0,Math.PI/2);q.with({rough:.5}).cyl(INK,.11,.15,4.4,s*2.3,2.2,-.25);q.ball('#ff4d9d',.24,s*2.3,4.5,-.25)}
     for(let r=0;r<2;r++)for(let i=0;i<10;i++)q.box((i+r)%2?INK:'#fff',.47,.42,.12,-2.12+i*.47,3.5+r*.42,-.25,0,.02);for(let i=0;i<8;i++)for(let r=0;r<2;r++)q.box((i+r)%2?INK:'#fff',.5,.05,.5,-1.75+i*.5,.02,-.25+r*.5,0,.01)});
   const s=sign(3,.85,100);s.position.set(0,5,-.2);s.userData.write(['Finish'],GOLD);g.add(s);g.position.set(x,y,z);g.rotation.y=yaw;p.group.add(g);return{x,y,z,yaw}}
-export const door=(p,key,x,z,yaw,color,title)=>gate(p,key,x,z,yaw,color,VIEWS[key],sign,title);
+export const door=(p,key,x,z,yaw,color,title)=>gate(p,key,x,z,yaw,color,VIEWS[key]||VIEWS.backlot,sign,title);
 const bob=(p,g,amp=.3,speed=1,turn=0)=>{const y=g.position.y,o=g.position.x+g.position.z;p.ticks.push((t,dt)=>{g.position.y=y+Math.sin(t*speed+o)*amp;g.rotation.y+=turn*dt})};
 
 // ---- the levels ----
@@ -241,6 +241,8 @@ function backlot(){
   // A gate to every level, in an arc.
   p.gates=LEVELS.map((l,i)=>{const a=(i-2.5)*.5,x=Math.sin(a)*29,z=5-Math.cos(a)*29,g=door(p,l.key,x,z,-a,l.color,l.title);const mx=Math.sin(a)*20.5,mz=5-Math.cos(a)*20.5;pave(4.6,11,mx,mz,-a)
     return{...g,level:i,key:l.key,title:l.title,color:l.color,r:2.4}});
+  // The way into the 5 v 5 Arena, just off the spawn plaza.
+  p.arenaDoor=door(p,'arena',11.5,8,-1.15,'#ff7a1a','Storyline Arena');p.arenaDoor.allow(true);
   site(p,SITES.shop,buildShop);
   buildTown(p);
   // Football: a pitch, a goal and a ball that rolls.

@@ -58,9 +58,9 @@ export function createGame({scene,factory,player,fx,sound,hud,store,who,tall,say
   // Close the curtain, change the set behind it, open it again.
   // A fast-travel spot that something is standing on gets shifted to the nearest clear ground.
   function nudge(a){const clear=(x,z)=>!api.blocked(x,z,.5,0,1.6)&&place.floor(x,z)>-1e9;if(clear(a.x,a.z))return;for(let r=1;r<9;r+=.6)for(let i=0;i<16;i++){const x=a.x+sin(i*PI/8)*r,z=a.z+cos(i*PI/8)*r;if(clear(x,z)){warp(x,a.y,z,a.yaw);return}}}
-  function travel(key,at){if(travelling)return;travelling=true;armed=false;release();sound.whoosh();wipe(true);const done=()=>{travelling=false;setTimeout(()=>wipe(false),90)};
+  function travel(key,at){if(key==='arena'){armed=false;api.onArena?.();return}if(travelling)return;travelling=true;armed=false;release();sound.whoosh();wipe(true);const done=()=>{travelling=false;setTimeout(()=>wipe(false),20)};
     // The curtain stays shut until that world's models have arrived.
-    Promise.all([key==='factory'?null:places.load(key),new Promise(r=>setTimeout(r,420))]).then(()=>{try{if(place.rail?.on)place.rail.off();enter(key,at)}finally{done()}},e=>{console.error(e);done();say('That world would not load. Check your connection and try again')})}
+    Promise.all([key==='factory'?null:places.load(key),new Promise(r=>setTimeout(r,140))]).then(()=>{try{if(place.rail?.on)place.rail.off();enter(key,at);api.warm?.()}finally{done()}},e=>{console.error(e);done();say('That world would not load. Check your connection and try again')})}
 
   function hurt(x,z){if(invul>0||powers().safe>0||!run||run.over)return;hearts--;invul=1.7;sound.ouch();shake(.7);hitch(.08);const d=hypot(player.x-x,player.z-z)||1;player.vx=(player.x-x)/d*11;player.vz=(player.z-z)/d*11;player.vy=6;player.grounded=false;fx.burst(player.x,player.y+1,player.z,16,{color:['#ff3d5f','#fff']});hud({hearts});if(hearts<=0)again()}
   function fall(){sound.splash();shared.splash.value.set(player.x,player.z,shared.time.value);fx.burst(player.x,place.fallAt+1,player.z,30,{color:place.splash||['#fff'],speed:7,up:9});shake(.4);
@@ -111,6 +111,7 @@ export function createGame({scene,factory,player,fx,sound,hud,store,who,tall,say
     near(){
       if(place===factory){if(hypot(player.x-door.x,player.z-door.z)<2.6)return{kind:'go',to:'backlot',say:'Go outside to the Backlot',color:'#37d6ff'};return null}
       if(place.home&&hypot(player.x-place.home.x,player.z-place.home.z)<3)return{kind:'go',to:'factory',say:'Back to the factory',color:'#8f7bff'};
+      if(place.arenaDoor&&hypot(player.x-place.arenaDoor.x,player.z-place.arenaDoor.z)<3.4)return{kind:'go',to:'arena',say:'Play 5 v 5 in the Arena',color:'#ff7a1a'};
       for(const g of place.gates||[])if(hypot(player.x-g.x,player.z-g.z)<3.4)return open(s(),g.level)?{kind:'go',to:g.key,say:'Play '+g.title,color:g.color}:{kind:'shut',say:'Finish '+LEVELS[g.level-1].title+' first',color:'#a9a3cf'};
       if(!race)for(const u of place.uses||[])if(hypot(player.x-u.x,player.z-u.z)<u.r)return u;return null},
     act(p){if(p.kind==='go')travel(p.to);else if(p.kind==='shut'){sound.no();say(p.say)}else if(p.kind==='race')api.startRace()},
@@ -135,7 +136,7 @@ export function createGame({scene,factory,player,fx,sound,hud,store,who,tall,say
       if(!race&&!travelling){let hit_=null,clear=true;
         const test=(g,act)=>{const d=hypot(player.x-g.x,player.z-g.z);if(d<3)clear=false;if(d<1.5&&player.y<(g.y||0)+3)hit_=act};
         if(place===factory)test(door,{kind:'go',to:'backlot'});
-        else{if(place.home)test(place.home,{kind:'go',to:'factory'});for(const g of place.gates||[])test(g,open(s(),g.level)?{kind:'go',to:g.key}:{kind:'shut',say:'Finish '+LEVELS[g.level-1].title+' first'})}
+        else{if(place.home)test(place.home,{kind:'go',to:'factory'});if(place.arenaDoor)test(place.arenaDoor,{kind:'go',to:'arena'});for(const g of place.gates||[])test(g,open(s(),g.level)?{kind:'go',to:g.key}:{kind:'shut',say:'Finish '+LEVELS[g.level-1].title+' first'})}
         if(clear)armed=true;else if(hit_&&armed){armed=false;api.act(hit_)}}
       if(place===factory)return;
       if(run&&!run.over){run.t+=wdt}

@@ -115,7 +115,7 @@ export function createBoard({lamp=true}={}){
         rp.set([p.x,p.y+half,p.z,p.x,p.y-half,p.z],o);rc.set([tint.r*f,tint.g*f,tint.b*f,tint.r*f,tint.g*f,tint.b*f],o)}});
     ribbonGeo.attributes.position.needsUpdate=ribbonGeo.attributes.color.needsUpdate=true;
   }
-  const light=new THREE.PointLight('#37d6ff',3.5,3.2,2);light.position.y=-.3;if(lamp)tilt.add(light);
+  const light=new THREE.PointLight('#37d6ff',3.5,3.2,2);light.position.y=-.3;
   let worn=null;const maps=new Map();
   function dress(key){
     const skin=boardSkin(key);if(worn===skin.key)return;worn=skin.key;
@@ -126,7 +126,8 @@ export function createBoard({lamp=true}={}){
   dress();
   // A small rider gets a small board and a tall one a long board.
   const fit=height=>{const k=Math.max(.72,Math.min(1.22,height/1.75));flip.scale.setScalar(1.22*k);pool.scale.setScalar(k);return k};
-  return{g,tilt,flip,dress,fit,ribbon,streak,
+  // The lamp is handed back to sit in the scene itself: a light that appears or vanishes makes every material rebuild, which froze the game.
+  return{light:lamp?light:null,g,tilt,flip,dress,fit,ribbon,streak,
     // power 0..1: how hard the pods are pushing.
     glow(t,power,drop=.5){deck.material[0].emissiveIntensity=1.1+power*1.4+Math.sin(t*5)*.25;flameMat.uniforms.t.value=t;flameMat.uniforms.power.value=power;for(const f of flames)f.scale.set(.8+power*.5,.1+power*power*.85+Math.sin(t*47)*.02*power,.8+power*.5);
       pool.position.y=-drop+.07;pool.material.opacity=Math.max(0,(.5+power*.45)*(1-Math.max(0,drop-.5)*.6));rings.forEach((r,i)=>{r.rotation.z=t*(6+i);r.scale.setScalar(1+Math.sin(t*14+i*2)*.06)});haze.opacity=.14+power*.3+Math.sin(t*23)*.02;light.intensity=2.5+power*6;for(const c of cones)c.scale.y=.8+power*.9}};

@@ -12,7 +12,7 @@
 .factory-line{position:absolute;top:68px;left:14px;right:14px;display:flex;z-index:2}
 .factory-line button{flex:1;position:relative;display:grid;place-items:center;height:28px;background:none;border:0;padding:0}
 .factory-pc{position:absolute;top:99px;left:8px;right:8px;text-align:center;font-size:12px;color:var(--dim);z-index:2;pointer-events:none;text-shadow:0 1px 3px #000}
-.factory-drawer{position:absolute;left:0;right:0;bottom:66px;max-height:calc(100% - 82px);overflow:auto;z-index:3;background:var(--panel);border-top:2px solid var(--cyan);border-radius:18px 18px 0 0;animation:rise .28s cubic-bezier(.2,.9,.3,1)}
+.factory-drawer{position:absolute;left:0;right:0;bottom:66px;max-height:calc(100% - 82px);overflow:auto;z-index:3;background:var(--panel);border-top:2px solid var(--cyan);border-radius:18px 18px 0 0;animation:rise .01s cubic-bezier(.2,.9,.3,1)}
 .factory-drawer .panel,.factory-drawer .assignment{background:transparent;border-color:var(--edge);box-shadow:none}
 .factory-drawer .btn.primary,.jarvis-bar .btn.primary{background:var(--pink);border-color:var(--pink);color:#1a0412}
 .factory-drawer .btn.outline,.jarvis-bar .btn.outline{border-color:var(--edge);color:var(--ink);background:#281c62}
